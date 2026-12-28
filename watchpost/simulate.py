@@ -23,7 +23,10 @@ import urllib.request
 from datetime import datetime, time, timedelta, timezone
 
 from .db import iso, utcnow
+<<<<<<< HEAD
 from .normalize import classify_web_request
+=======
+>>>>>>> upstream/main
 
 EMPLOYEES = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"]
 
@@ -118,7 +121,11 @@ def web_scan(day, rng):
                      message=f"GET {path} -> 404 [SYNTHETIC scanner probe]", bytes=162)
               for i, path in enumerate(SCAN_PROBES)]
     events += [_event(start + timedelta(seconds=30 * i), "web_scan", "web_request", None, f"10.0.1.{20 + i}",
+<<<<<<< HEAD
                       message=f"GET /app/dashboard -> 200 [SYNTHETIC]", bytes=5120) for i in range(4)]
+=======
+                      message="GET /app/dashboard -> 200 [SYNTHETIC]", bytes=5120) for i in range(4)]
+>>>>>>> upstream/main
     return events
 
 
@@ -134,6 +141,7 @@ def port_sweep(day, rng):
     return events
 
 
+<<<<<<< HEAD
 # Folder and file names a content-discovery wordlist would try. Deliberately none of these is a
 # substring of a SCAN_PATHS entry, so this scenario exercises web_path_discovery without also
 # tripping web_scanner: the point is enumeration that the scanner-pattern rule cannot see.
@@ -331,6 +339,8 @@ def rapid_discovery(day, rng):
     return events
 
 
+=======
+>>>>>>> upstream/main
 def impossible_travel(day, rng):
     return [
         _event(_at(day, 9, 0), "impossible_travel", "auth_success", "erin", "10.0.1.24", host="mail01",
@@ -620,8 +630,12 @@ SCENARIOS = {
                       "description": "Authorized internal scanner (10.0.50.5) - benign, but trips brute-force."},
     "noisy_scanner_repeat": {"build": noisy_scanner_repeat, "malicious": False, "expected": {},
                              "description": "The scanner's second pass later the same day."},
+<<<<<<< HEAD
     "web_scan": {"build": web_scan, "malicious": True,
                  "expected": {"web_scanner": "203.0.113.80", "web_injection_attempt": "203.0.113.80"},
+=======
+    "web_scan": {"build": web_scan, "malicious": True, "expected": {"web_scanner": "203.0.113.80"},
+>>>>>>> upstream/main
                  "description": "One IP probes /.env, /wp-login.php, .git and injection strings in a minute."},
     "port_sweep": {"build": port_sweep, "malicious": True, "expected": {"firewall_port_sweep": "198.51.100.140"},
                    "description": "The firewall blocks one IP on 20 different ports in 40 seconds."},
@@ -638,6 +652,7 @@ SCENARIOS = {
     "exfiltration": {"build": exfiltration, "malicious": True,
                      "expected": {"data_exfil_volume": "svc-deploy-tmp"},
                      "description": "About 2 GB read from cloud storage in 10 minutes; normal report reads alongside."},
+<<<<<<< HEAD
     # Appended last so the seeded rng sequence for the scenarios above is unchanged.
     "path_discovery": {"build": path_discovery, "malicious": True,
                        "expected": {"web_path_discovery": "203.0.113.61"},
@@ -697,6 +712,8 @@ SCENARIOS = {
                         "description": "One client fires a wordlist of 40 distinct paths in under ten "
                                        "seconds, all 404. The short, fast window is what the rapid rule "
                                        "keys on; the breadth rule also fires because the walk is wide."},
+=======
+>>>>>>> upstream/main
     "shadow_it": {"build": shadow_it, "malicious": True,
                   "expected": {"unsanctioned_cloud_service": "judy|personal-drive.example"},
                   "description": "judy uploads customer exports to a file-sharing service that is not sanctioned; "
@@ -820,6 +837,16 @@ def build(scenario_names=None, seed=7, now=None):
 
 # --- CLI ---------------------------------------------------------------------------
 
+<<<<<<< HEAD
+=======
+class NoIngestRedirect(urllib.request.HTTPRedirectHandler):
+    """Only send an authenticated batch to the operator's configured endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+>>>>>>> upstream/main
 def _is_loopback(url):
     host = urllib.parse.urlparse(url).hostname or ""
     return host in ("127.0.0.1", "localhost", "::1")
@@ -859,9 +886,19 @@ def main(argv=None):
         parser.error("an ingest token is required (--token or SIEM_INGEST_TOKEN)")
     if urllib.parse.urlparse(args.url).scheme not in ("http", "https"):
         parser.error("--url must be an http(s) URL")
+<<<<<<< HEAD
     if not _is_loopback(args.url) and not args.allow_remote:
         parser.error("refusing to send to a non-loopback URL without --allow-remote")
 
+=======
+    if not _is_loopback(args.url):
+        if not args.allow_remote:
+            parser.error("refusing to send to a non-loopback URL without --allow-remote")
+        if urllib.parse.urlparse(args.url).scheme != "https":
+            parser.error("a remote ingest endpoint requires HTTPS")
+
+    opener = urllib.request.build_opener(NoIngestRedirect)
+>>>>>>> upstream/main
     for name, events in batches.items():
         body = json.dumps({"source": f"demo:{name}", "synthetic": True, "events": events}).encode()
         request = urllib.request.Request(
@@ -869,7 +906,11 @@ def main(argv=None):
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
         )
         try:
+<<<<<<< HEAD
             with urllib.request.urlopen(request, timeout=30) as response:
+=======
+            with opener.open(request, timeout=30) as response:
+>>>>>>> upstream/main
                 result = json.load(response)
         except urllib.error.HTTPError as exc:
             print(f"{name}: HTTP {exc.code} {exc.read().decode()[:200]}", file=sys.stderr)

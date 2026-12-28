@@ -1,10 +1,20 @@
 """Static checks for the keyboard and accessibility pass (milestone 8).
 
+<<<<<<< HEAD
 There is no JS runtime in the Python suite, so these assert what is cheap to read from the files.
 The behavior itself (shortcuts, overflow at 390px, labels after render) is driven in a real browser
 by scripts/ui_check.js.
 """
 import re
+=======
+The read-order regression uses Node when available. Markup and style checks read the source.
+Keyboard and layout behavior (shortcuts, overflow at 390px, labels after render) is driven in a real browser
+by scripts/ui_check.js.
+"""
+import re
+import shutil
+import subprocess
+>>>>>>> upstream/main
 import unittest
 from pathlib import Path
 
@@ -12,8 +22,12 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
 def read(name):
+<<<<<<< HEAD
     # Explicit encoding: the assets contain non-ASCII, and Windows would default to cp1252.
     return (STATIC / name).read_text(encoding="utf-8")
+=======
+    return (STATIC / name).read_text()
+>>>>>>> upstream/main
 
 
 def function_body(source, name):
@@ -68,6 +82,34 @@ class IndexLandmarkTests(unittest.TestCase):
         self.assertRegex(self.html, r'id="nav-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="nav"')
 
 
+<<<<<<< HEAD
+=======
+class PanelReadTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_late_success_and_failure_cannot_commit(self):
+        helper = function_body(read("app.js"), "readView")
+        script = r"""
+const assert = require("node:assert/strict");
+const state = { user: {}, view: "events" };
+let viewRevision = 0;
+async function check() {
+  for (const next of ["alerts", "events"]) {
+    state.view = "events";
+    let release, fail;
+    const pending = readView("events", () => new Promise((resolve, reject) => { release = resolve; fail = reject; }));
+    state.view = next;
+    assert.equal(await readView(next, () => "current rows"), "current rows");
+    if (next === "alerts") release("old rows"); else fail(new Error("old error"));
+    assert.equal(await pending, undefined);
+  }
+  await assert.rejects(readView("events", () => Promise.reject(new Error("current error"))), /current error/);
+}
+check().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        subprocess.run(["node", "-e", helper + script], check=True)
+
+
+>>>>>>> upstream/main
 class ShortcutHandlerTests(unittest.TestCase):
     def setUp(self):
         self.app = read("app.js")

@@ -1,16 +1,28 @@
 import re
 import unittest
 from pathlib import Path
+<<<<<<< HEAD
+=======
+from urllib.parse import urlsplit
+>>>>>>> upstream/main
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
 class FaviconTests(unittest.TestCase):
     def test_every_icon_the_page_links_exists(self):
+<<<<<<< HEAD
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         icons = re.findall(r'<link rel="(?:icon|apple-touch-icon)" href="/([^"]+)"', html)
         self.assertIn("favicon.ico", icons)
         for name in icons:
+=======
+        html = (STATIC / "index.html").read_text()
+        icons = re.findall(r'<link rel="(?:icon|apple-touch-icon)" href="/([^"]+)"', html)
+        paths = [urlsplit(icon).path for icon in icons]
+        self.assertIn("favicon.ico", paths)
+        for name in paths:
+>>>>>>> upstream/main
             self.assertTrue((STATIC / name).is_file(), name)
 
     def test_favicon_ico_is_a_real_icon_file(self):

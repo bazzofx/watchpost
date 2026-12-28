@@ -1,9 +1,14 @@
 import json
 import os
+<<<<<<< HEAD
 import shutil
 import tempfile
 import threading
 import time
+=======
+import tempfile
+import threading
+>>>>>>> upstream/main
 import unittest
 import urllib.error
 import urllib.request
@@ -19,6 +24,7 @@ ANALYST_PW = "analyst-test-password-1"
 VIEWER_PW = "viewer-test-password-1"
 
 
+<<<<<<< HEAD
 def cleanup_tempdir(tmp, attempts=5, delay=0.05):
     """Remove a TemporaryDirectory even when a file handle is still closing.
 
@@ -46,6 +52,8 @@ def read_text(path):
         return handle.read()
 
 
+=======
+>>>>>>> upstream/main
 class Client:
     def __init__(self, base):
         self.base = base
@@ -83,7 +91,11 @@ class Client:
 
 class ServerTestCase(unittest.TestCase):
     def setUp(self):
+<<<<<<< HEAD
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+=======
+        self.tmp = tempfile.TemporaryDirectory()
+>>>>>>> upstream/main
         self.db_path = os.path.join(self.tmp.name, "test.db")
         self.config = Config.from_env(db_path=self.db_path, host="127.0.0.1", port=0,
                                       admin_password=ADMIN_PW, analyst_password=ANALYST_PW,
@@ -100,8 +112,12 @@ class ServerTestCase(unittest.TestCase):
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()
+<<<<<<< HEAD
         self.thread.join(timeout=5)
         cleanup_tempdir(self.tmp)
+=======
+        self.tmp.cleanup()
+>>>>>>> upstream/main
 
     def client(self, user=None):
         client = Client(self.base)

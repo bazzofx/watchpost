@@ -1,8 +1,13 @@
 """Synthetic geolocation for demo IP ranges. Not a real geo lookup.
 
 Only the RFC 5737 documentation ranges and RFC 1918 private ranges are mapped, each to a
+<<<<<<< HEAD
 fictional city at a fixed position. Anything else returns None ("unknown"): real addresses
 are never guessed.
+=======
+fictional city at a fixed position. An IPv4-mapped IPv6 address is that same IPv4 address.
+Anything else returns None ("unknown"): real addresses are never guessed.
+>>>>>>> upstream/main
 """
 
 import ipaddress
@@ -26,14 +31,37 @@ LABEL = "synthetic geo"
 _INTERNAL = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
 
+<<<<<<< HEAD
 def locate(ip):
     """Return {"city", "lat", "lon", "synthetic": True} for a mapped address, else None."""
     if not ip:
         return None
+=======
+def _parse(ip):
+    """An address, or None. IPv4-mapped IPv6 (::ffff:0:0/96) is the embedded IPv4 address.
+
+    Ingest stores that form unchanged (`::ffff:10.0.0.1`), including a zone index. Whitespace
+    around a string is not part of the address.
+    """
+    if isinstance(ip, str):
+        ip = ip.strip()
+>>>>>>> upstream/main
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
         return None
+<<<<<<< HEAD
+=======
+    mapped = getattr(addr, "ipv4_mapped", None)
+    return mapped if mapped is not None else addr
+
+
+def locate(ip):
+    """Return {"city", "lat", "lon", "synthetic": True} for a mapped address, else None."""
+    addr = _parse(ip)
+    if addr is None:
+        return None
+>>>>>>> upstream/main
     for network, city, lat, lon in TABLE:
         if addr.version == network.version and addr in network:
             return {"city": city, "lat": lat, "lon": lon, "synthetic": True}
@@ -42,9 +70,14 @@ def locate(ip):
 
 def is_internal(ip):
     """True for RFC 1918 addresses; the dashboard map draws those sites as the HQ target."""
+<<<<<<< HEAD
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
+=======
+    addr = _parse(ip)
+    if addr is None:
+>>>>>>> upstream/main
         return False
     return any(addr.version == n.version and addr in n for n in _INTERNAL)
 
@@ -54,6 +87,7 @@ def distance_km(a, b):
     lat1, lon1, lat2, lon2 = map(math.radians, (a["lat"], a["lon"], b["lat"], b["lon"]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 2 * 6371.0 * math.asin(math.sqrt(min(1.0, h)))
+<<<<<<< HEAD
 
 
 # --- the HQ marker ----------------------------------------------------------------------
@@ -141,3 +175,5 @@ def country_list():
     """Every selectable country, alphabetical by name, for the settings dropdown."""
     return [{"code": code, "name": name} for code, (name, _lat, _lon) in
             sorted(COUNTRIES.items(), key=lambda item: item[1][0])]
+=======
+>>>>>>> upstream/main

@@ -7,6 +7,7 @@ import queue
 import mimetypes
 import re
 import sqlite3
+<<<<<<< HEAD
 import time
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -18,15 +19,57 @@ from . import (__version__, agents, archive, assets, attack, auth, case_record, 
                engine, entities, geo, hunt, improve, incidents, maintenance, masking, pipeline,
                portability, quarantine, queries, report, search_rules, sigma, simulate, sources,
                storyline, stream, triage)
+=======
+from http.cookies import CookieError, SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
+
+from . import (__version__, assets, attack, auth, case_record, dashboard_views, ecs, engine, entities, geo, graph, hunt, improve, incidents,
+               masking, playbooks, portability, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
+               threat_intel, triage)
+>>>>>>> upstream/main
 from . import backtest as backtest_mod
 from .ratelimit import TokenBucketLimiter
 from .config import Config
 from .db import audit, connect, init_schema, now_iso, row_to_dict, utcnow, verify_chain
 from .diagnostics import configure_logging, log, record_error
+<<<<<<< HEAD
 from .health import STATIC_DIR, run_health_checks
 from .normalize import EventError, parse_payload, validate_source
 
 SESSION_COOKIE = "wp_session"
+=======
+from .health import STATIC_DIR, HealthSnapshot, run_health_checks
+from .normalize import EventError, parse_payload, validate_source
+
+SESSION_COOKIE = "wp_session"
+# The request line is decoded as iso-8859-1, so this count is the query's wire bytes.
+# A longer string is refused before parse_qs. Field limits (a hunt query is 500 characters) still apply under it.
+MAX_QUERY_BYTES = 8192
+# Health details returns this many error_log rows, newest by id. The rest are recent_errors_omitted.
+RECENT_ERRORS_LIMIT = 20
+# Health details returns this many detection runs, newest by id. The rest are recent_detection_runs_omitted.
+RECENT_RUNS_LIMIT = 10
+# These stay bare arrays. The rows past the cap are X-Watchpost-Omitted.
+AUDIT_LIMIT = 200
+# Ingest batches, newest by created_at, then id. The same timestamp keeps the higher id.
+BATCH_LIMIT = 50
+# Change requests, newest by id. A status filter counts only that status.
+CHANGES_LIMIT = 100
+# Approved tuning exceptions, newest by id. `active` stays on each row.
+SUPPRESSIONS_LIMIT = 100
+# Approved rule-wide windows, newest by id. Each row keeps upcoming, active, expired, or ended.
+WINDOWS_LIMIT = 100
+# Evaluation history, newest by id.
+EVALUATIONS_LIMIT = 20
+# One rule's versions, newest by version. An unknown rule is an empty array.
+RULE_HISTORY_LIMIT = 50
+# The rules list, first by id. A Sigma rule on that page still includes its YAML.
+# The rest of the catalog is X-Watchpost-Omitted.
+RULES_LIMIT = 100
+OMITTED_HEADER = "X-Watchpost-Omitted"
+>>>>>>> upstream/main
 
 
 class ApiError(Exception):
@@ -35,6 +78,7 @@ class ApiError(Exception):
         self.status = status
 
 
+<<<<<<< HEAD
 def _is_lock_error(exc):
     """SQLite's transient contention errors ("database is locked" / "database is busy").
 
@@ -46,6 +90,53 @@ def _is_lock_error(exc):
         return False
     text = str(exc).lower()
     return "locked" in text or "busy" in text
+=======
+def query_params(raw):
+    """One value per query key. A repeated key is a 400 that names it.
+
+    A query longer than MAX_QUERY_BYTES is 414 before parse_qs. The hunt
+    check (500 characters) runs only after this returns.
+
+    parse_qs keeps every value, and taking the first would hide the rest
+    (severity=low&severity=critical would filter as low).
+    """
+    if len(raw) > MAX_QUERY_BYTES:
+        raise ApiError(414, f"query string exceeds {MAX_QUERY_BYTES} bytes")
+    pairs = parse_qs(raw)
+    for key, values in pairs.items():
+        if len(values) > 1:
+            raise ApiError(400, f"repeated query key '{key}'")
+    params = {key: values[0] for key, values in pairs.items()}
+    # parse_qs drops a blank value, so `synthetic=` never arrived and event
+    # search treated the filter as absent. Keep that one empty value. Two
+    # blanks are a repeated key. Scan the raw pieces so a query with no
+    # synthetic key still calls parse_qs once.
+    if "synthetic" not in params:
+        blank = _blank_synthetic(raw)
+        if blank is not None:
+            params["synthetic"] = blank
+    return params
+
+
+def _blank_synthetic(raw):
+    """`""` when a `synthetic` key was present and blank, else None.
+
+    Two blanks raise the same repeated-key 400 as two copies of any other
+    value. A non-blank value is already in the parsed params, so this is
+    only called when parse_qs dropped every copy.
+    """
+    found = False
+    for piece in raw.split("&"):
+        name, sep, value = piece.partition("=")
+        if unquote_plus(name) != "synthetic":
+            continue
+        if (unquote_plus(value) if sep else "") != "":
+            continue
+        if found:
+            raise ApiError(400, "repeated query key 'synthetic'")
+        found = True
+    return "" if found else None
+>>>>>>> upstream/main
 
 
 class Download:
@@ -63,6 +154,11 @@ class Download:
 class App:
     def __init__(self, config: Config):
         self.config = config
+<<<<<<< HEAD
+=======
+        self.retention_policy = retention.Policy.from_config(config)  # None when off; refuses contradictory settings
+        self.threat_feeds = threat_intel.feeds_from_config(config)    # presets and URLs to fetch; refuses plain http
+>>>>>>> upstream/main
         conn = connect(config.db_path, config.audit_key)
         try:
             init_schema(conn)
@@ -70,6 +166,10 @@ class App:
             improve.seed_settings(conn)
             self.credentials_file = auth.bootstrap_users(conn, config, Path(config.db_path).parent)
             masking.key(conn)  # create the per-database pseudonym key now, not on a viewer's GET
+<<<<<<< HEAD
+=======
+            playbooks.configure(conn, config)  # refuses to start on a webhook URL it would not deliver to
+>>>>>>> upstream/main
         finally:
             conn.close()
         self.login_limiter = self.request_limiter = self.backtest_limiter = self.change_backtest_limiter = None
@@ -80,6 +180,14 @@ class App:
             # cheap thing to repeat and get the tight bucket; rule proposals and approvals get their own.
             self.backtest_limiter = TokenBucketLimiter(BACKTEST_BURST, BACKTEST_PER_MINUTE)
             self.change_backtest_limiter = TokenBucketLimiter(CHANGE_BACKTEST_BURST, BACKTEST_PER_MINUTE)
+<<<<<<< HEAD
+=======
+        # The password-free demo door gets its own per-IP bucket sized like the login one (10 a minute by
+        # default), and it stays on even when the general rate limits are off.
+        self.demo_limiter = (TokenBucketLimiter(config.login_rate_burst, config.login_rate_per_minute)
+                             if config.public_demo else None)
+        self.health_snapshot = HealthSnapshot(self.conn, config.db_path)
+>>>>>>> upstream/main
         self.storyline = storyline.Runner(self.conn)
 
     def conn(self):
@@ -106,7 +214,11 @@ def route(method, pattern, role="viewer", csrf=True):
 def body_json(req):
     try:
         data = json.loads(req.body or b"{}")
+<<<<<<< HEAD
     except (json.JSONDecodeError, UnicodeDecodeError):
+=======
+    except (ValueError, RecursionError):
+>>>>>>> upstream/main
         raise ApiError(400, "request body must be valid JSON")
     if not isinstance(data, dict):
         raise ApiError(400, "request body must be a JSON object")
@@ -136,6 +248,40 @@ def login_mfa(req):
     return _masked_flag(req.conn, user, {"user": user, "csrf_token": csrf})
 
 
+<<<<<<< HEAD
+=======
+@route("GET", "/api/auth/demo", role="public")
+def demo_availability(req):
+    return {"available": req.app.config.public_demo and auth.demo_viewer(req.conn) is not None}
+
+
+@route("POST", "/api/auth/demo", role="public", csrf=False)
+def login_demo(req):
+    """Enter the public live demo as the read-only viewer, without a password. Off unless SIEM_PUBLIC_DEMO=1."""
+    if not req.app.config.public_demo:
+        raise ApiError(404, "not found")
+    # An empty HTML form can carry no body. Browser demo entry still needs
+    # the JSON media type, which a foreign origin cannot send without preflight.
+    if ("Origin" in req.headers or "Sec-Fetch-Site" in req.headers) and not _one_json_content_type(req.headers):
+        raise ApiError(415, "Content-Type must be application/json")
+    allowed, retry_after = req.app.demo_limiter.allow(req._client_ip())
+    if not allowed:
+        raise ApiError(429, f"too many demo sessions; retry in {retry_after} s")
+    req.cookie_max_age = min(req.cookie_max_age, auth.DEMO_SESSION_MAX_SECONDS)
+    token, csrf, user = auth.demo_session(req.conn, req.cookie_max_age)
+    req.set_cookie = token
+    return _masked_flag(req.conn, user, {"user": user, "csrf_token": csrf, "demo_session": True})
+
+
+@route("GET", "/api/public/pulse", role="public")
+def public_pulse(req):
+    """Aggregates for the signed-out live landing: counts, synthetic cities, rule ids. Off unless SIEM_PUBLIC_DEMO=1."""
+    if not req.app.config.public_demo:
+        raise ApiError(404, "not found")
+    return public.pulse(req.conn, req.app.config, req.app.storyline.snapshot().get("running", False))
+
+
+>>>>>>> upstream/main
 def _masked_flag(conn, user, payload):
     """Tell a viewer that masking is on (the UI shows a "Masked view" pill). Other responses are unchanged."""
     if user.get("role") == "viewer" and masking.enabled(conn):
@@ -153,15 +299,33 @@ def logout(req):
 @route("GET", "/api/auth/me")
 def me(req):
     payload = {"user": {"username": req.user["username"], "role": req.user["role"]}}
+<<<<<<< HEAD
+=======
+    if req.user.get("public_demo"):
+        payload["demo_session"] = True
+>>>>>>> upstream/main
     if "csrf" in req.user:
         payload["csrf_token"] = req.user["csrf"]
     return _masked_flag(req.conn, req.user, payload)
 
 
+<<<<<<< HEAD
 # Account security: TOTP enrollment and sessions. The viewer can read its own status and sessions only.
 
 @route("GET", "/api/auth/mfa/status")
 def mfa_status(req):
+=======
+# Account security belongs to authenticated operators, including password-signed-in viewers.
+
+def _require_personal_account(req):
+    if req.user.get("public_demo"):
+        raise ApiError(403, "account security is unavailable in the public demo")
+
+
+@route("GET", "/api/auth/mfa/status")
+def mfa_status(req):
+    _require_personal_account(req)
+>>>>>>> upstream/main
     return auth.mfa_status(req.conn, req.user["username"])
 
 
@@ -182,7 +346,15 @@ def mfa_disable(req):
 
 @route("GET", "/api/auth/sessions")
 def my_sessions(req):
+<<<<<<< HEAD
     return auth.list_sessions(req.conn, req.user["username"], req.user.get("sid"))
+=======
+    _require_personal_account(req)
+    rows, omitted = auth.list_sessions(
+        req.conn, req.user["username"], req.user.get("sid"))
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", r"/api/auth/sessions/([0-9a-f]{16})/revoke", role="analyst")
@@ -192,13 +364,18 @@ def my_session_revoke(req, sid):
 
 @route("GET", "/api/health", role="public")
 def health_summary(req):
+<<<<<<< HEAD
     report = run_health_checks(lambda: connect(req.app.config.db_path), req.app.config.db_path)
+=======
+    report = req.app.health_snapshot.report()
+>>>>>>> upstream/main
     req.status = 503 if report["status"] == "failing" else 200
     # Public view: statuses only, no internal details.
     return {"status": report["status"], "version": __version__, "checked_at": report["checked_at"],
             "checks": {c["name"]: c["status"] for c in report["checks"]}}
 
 
+<<<<<<< HEAD
 @route("GET", "/api/health/details")
 def health_details(req):
     report = run_health_checks(lambda: connect(req.app.config.db_path), req.app.config.db_path)
@@ -206,6 +383,38 @@ def health_details(req):
         "SELECT created_at, component, message, guidance FROM error_log ORDER BY id DESC LIMIT 20")]
     report["recent_detection_runs"] = [dict(r) for r in req.conn.execute(
         "SELECT * FROM detection_runs ORDER BY id DESC LIMIT 10")]
+=======
+def _newest(conn, count_sql, rows_sql, limit):
+    """The newest `limit` rows, and how many the cap left out (0 when the table fits)."""
+    total = conn.execute(count_sql).fetchone()[0]
+    rows = [dict(r) for r in conn.execute(rows_sql, (limit,))]
+    return rows, total - len(rows)
+
+
+def _set_omitted(req, omitted):
+    """A bare-array response cannot grow a field. The count rides in this header."""
+    req.extra_headers[OMITTED_HEADER] = str(omitted)
+
+
+@route("GET", "/api/health/details")
+def health_details(req):
+    if req.user["role"] == "viewer":
+        report = req.app.health_snapshot.report()
+    else:
+        report = run_health_checks(req.app.conn, req.app.config.db_path)
+    errors, errors_omitted = _newest(
+        req.conn, "SELECT COUNT(*) FROM error_log",
+        "SELECT created_at, component, message, guidance FROM error_log ORDER BY id DESC LIMIT ?",
+        RECENT_ERRORS_LIMIT)
+    runs, runs_omitted = _newest(
+        req.conn, "SELECT COUNT(*) FROM detection_runs",
+        "SELECT * FROM detection_runs ORDER BY id DESC LIMIT ?",
+        RECENT_RUNS_LIMIT)
+    report["recent_errors"] = errors
+    report["recent_errors_omitted"] = errors_omitted
+    report["recent_detection_runs"] = runs
+    report["recent_detection_runs_omitted"] = runs_omitted
+>>>>>>> upstream/main
     return report
 
 
@@ -236,6 +445,7 @@ def maintenance_end(req, window_id):
 
 @route("POST", "/api/detection/run", role="analyst")
 def detection_run(req):
+<<<<<<< HEAD
     """Re-run detection. `?hours=N` bounds the scan to the last N hours (clamped to 1 h … 90 days).
 
     With no parameter the whole store is scanned — that is the one O(history) operation in the app
@@ -253,12 +463,16 @@ def detection_run(req):
         start = archive.cutoff_for(window)
     result = engine.run_detection(req.conn, trigger=f"full:{req.user['username']}", start=start)
     result["window_hours"] = window
+=======
+    result = engine.run_detection(req.conn, trigger=f"full:{req.user['username']}")
+>>>>>>> upstream/main
     audit(req.conn, req.user["username"], "detection_run", None, result)
     return result
 
 
 # Ingestion ---------------------------------------------------------------------------
 
+<<<<<<< HEAD
 # A client batch id doubles as the idempotency key. Same character set as a source name.
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9_.:\-]{1,64}$")
 
@@ -306,6 +520,69 @@ def _ingest(req, text, fmt, source, synthetic, year=None):
         events, rejections = parse_payload(text, fmt, source, year=year,
                                            max_events=req.app.config.max_batch_events,
                                            keep_rejected=quarantine.limits()[2])
+=======
+# ASCII letters only, the same fold as COLLATE NOCASE. Not str.lower().
+_ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+# random.Random treats a bool as 0 or 1 and will hash a multi-megabyte int. A seed is a 64-bit integer.
+_SEED_MIN = -2**63
+_SEED_MAX = 2**63 - 1
+
+
+def _seed(value):
+    if isinstance(value, bool) or not isinstance(value, int) or not _SEED_MIN <= value <= _SEED_MAX:
+        raise ApiError(400, "seed must be an integer")
+    return value
+
+
+def _decimal_param(value, minimum, maximum, message):
+    if value.isdecimal():
+        try:
+            number = int(value)
+        except ValueError:  # The interpreter limits the length of decimal conversions.
+            pass
+        else:
+            if minimum <= number <= maximum:
+                return number
+    raise ApiError(400, message)
+
+
+def _one_json_content_type(headers):
+    """Exactly one Content-Type whose media type is application/json.
+
+    Parameters such as charset are allowed. A substring match is not: text/plain
+    with a parameter that contains the letters json would pass the ingest gate.
+    """
+    values = headers.get_all("Content-Type")
+    if not values or len(values) != 1:
+        return False
+    media = values[0].split(";", 1)[0].strip().translate(_ASCII_FOLD)
+    return media == "application/json"
+
+
+def _synthetic_flag(value):
+    """One present synthetic flag: the hunt set, folded on ASCII letters.
+
+    JSON true/false and the integers 0 and 1 are those words. Any other
+    present value is 400. The caller treats an absent flag as not synthetic.
+    """
+    if isinstance(value, str):
+        folded = value.translate(_ASCII_FOLD)
+    elif isinstance(value, int) and value in (0, 1):
+        # bool is an int, so True is 1. str(True) is "True", then the ASCII fold.
+        folded = str(value).translate(_ASCII_FOLD)
+    else:
+        folded = None
+    if folded not in hunt.FLAGS:
+        raise ApiError(400, "synthetic must be 0, 1, true or false")
+    return bool(hunt.FLAGS[folded])
+
+
+def _ingest(req, text, fmt, source, synthetic, year=None):
+    try:
+        source = validate_source(source)
+        events, rejections = parse_payload(text, fmt, source, year=year,
+                                           max_events=req.app.config.max_batch_events)
+>>>>>>> upstream/main
     except EventError as exc:
         raise ApiError(400, str(exc))
     if synthetic:
@@ -313,34 +590,61 @@ def _ingest(req, text, fmt, source, synthetic, year=None):
             if not event["source"].startswith("demo:"):
                 event["source"] = "demo:" + event["source"][:59]
     try:
+<<<<<<< HEAD
         result = engine.ingest(req.conn, events, rejections, source, fmt, req.user["username"],
                                synthetic, batch_id=batch_id)
+=======
+        result = engine.ingest(req.conn, events, rejections, source, fmt, req.user["username"], synthetic)
+>>>>>>> upstream/main
     except Exception as exc:
         record_error(req.conn, "ingestion", exc,
                      guidance="The batch was not stored. Check storage health, then resubmit the batch.")
         raise ApiError(500, "ingestion failed; the batch was not stored (see Health for details)")
+<<<<<<< HEAD
     req.status = _ingest_status(result)
+=======
+    req.status = 207 if result["rejected"] and result["accepted"] else (422 if not result["accepted"] else 201)
+>>>>>>> upstream/main
     return result
 
 
 @route("POST", "/api/ingest", role="ingest", csrf=True)
 def ingest_json(req):
+<<<<<<< HEAD
     """Body: a single event object, an array, or {"source": ..., "synthetic": bool, "events": [...]}."""
     try:
         data = json.loads(req.body or b"null")
     except (json.JSONDecodeError, UnicodeDecodeError):
+=======
+    """Body: one event, an array, or {"source", "synthetic", "events"}.
+
+    synthetic, when present, is 0, 1, true, or false (ASCII case).
+    """
+    try:
+        data = json.loads(req.body or b"null")
+    except (ValueError, RecursionError):
+>>>>>>> upstream/main
         raise ApiError(400, "request body must be valid JSON")
     source, synthetic = "api", False
     if isinstance(data, dict) and "events" in data:
         source = data.get("source") or source
+<<<<<<< HEAD
         synthetic = data.get("synthetic") is True
+=======
+        if "synthetic" in data:
+            synthetic = _synthetic_flag(data["synthetic"])
+>>>>>>> upstream/main
         data = data["events"]
     return _ingest(req, json.dumps(data), "json", source, synthetic)
 
 
 @route("POST", "/api/ingest/upload", role="ingest", csrf=True)
 def ingest_upload(req):
+<<<<<<< HEAD
     """Raw file body. Query: format=auto|json|jsonl|csv|authlog, source=name, synthetic=1, year=YYYY."""
+=======
+    """Raw file body. Query: format, source, synthetic=0|1|true|false, year=YYYY."""
+>>>>>>> upstream/main
     try:
         text = req.body.decode("utf-8")
     except UnicodeDecodeError:
@@ -348,16 +652,47 @@ def ingest_upload(req):
     if not text.strip():
         raise ApiError(400, "upload is empty")
     year = req.query.get("year")
+<<<<<<< HEAD
     if year is not None and not (year.isdigit() and 2000 <= int(year) <= 2100):
         raise ApiError(400, "year must be between 2000 and 2100")
     return _ingest(req, text, req.query.get("format", "auto"), req.query.get("source", "upload"),
                    req.query.get("synthetic") == "1", int(year) if year else None)
+=======
+    if year is not None:
+        year = _decimal_param(year, 2000, 2100, "year must be between 2000 and 2100")
+    return _ingest(req, text, req.query.get("format", "auto"), req.query.get("source", "upload"),
+                   _upload_synthetic(req), year)
+
+
+def _upload_synthetic(req):
+    """The upload query flag. A blank `synthetic=` is present, not absent.
+
+    parse_qs drops a blank value, so that key never reaches req.query.
+    """
+    if "synthetic" in req.query:
+        return _synthetic_flag(req.query["synthetic"])
+    values = parse_qs(urlparse(req.path).query, keep_blank_values=True).get("synthetic")
+    if not values:
+        return False
+    if len(values) > 1:
+        raise ApiError(400, "repeated query key 'synthetic'")
+    return _synthetic_flag(values[0])
+>>>>>>> upstream/main
 
 
 @route("GET", "/api/ingest/batches")
 def batches(req):
+<<<<<<< HEAD
     rows = req.conn.execute("SELECT * FROM ingest_batches ORDER BY created_at DESC LIMIT 50")
     return [row_to_dict(r, ["errors"]) for r in rows]
+=======
+    total = req.conn.execute("SELECT COUNT(*) FROM ingest_batches").fetchone()[0]
+    rows = req.conn.execute(
+        "SELECT * FROM ingest_batches ORDER BY created_at DESC, id DESC LIMIT ?", (BATCH_LIMIT,))
+    shown = [row_to_dict(r, ["errors"]) for r in rows]
+    _set_omitted(req, total - len(shown))
+    return shown
+>>>>>>> upstream/main
 
 
 @route("POST", "/api/demo/load", role="admin")
@@ -366,9 +701,13 @@ def demo_load(req):
     existing = req.conn.execute("SELECT COUNT(*) FROM events WHERE synthetic = 1").fetchone()[0]
     if existing and not data.get("force"):
         raise ApiError(409, f"{existing} synthetic events already loaded; send force=true to add another copy")
+<<<<<<< HEAD
     seed = data.get("seed", 7)
     if not isinstance(seed, int):
         raise ApiError(400, "seed must be an integer")
+=======
+    seed = _seed(data.get("seed", 7))
+>>>>>>> upstream/main
     results = {}
     demo_assets = assets.seed_demo_assets(req.conn, req.user["username"])
     for name, events in simulate.build(seed=seed).items():
@@ -392,8 +731,12 @@ def demo_simulate(req):
     name, seed = data.get("scenario"), data.get("seed", 7)
     if name not in simulate.SCENARIOS:
         raise ApiError(400, f"scenario must be one of {', '.join(simulate.SCENARIOS)}")
+<<<<<<< HEAD
     if not isinstance(seed, int):
         raise ApiError(400, "seed must be an integer")
+=======
+    seed = _seed(seed)
+>>>>>>> upstream/main
     events = simulate.build([name], seed=seed)[name]
     normalized, rejections = parse_payload(json.dumps(events), "json", f"demo:{name}")
     req.status = 201
@@ -408,8 +751,12 @@ def storyline_start(req):
     speed, seed = data.get("speed", 1.0), data.get("seed", 7)
     if not isinstance(speed, (int, float)) or isinstance(speed, bool) or not (0.1 <= speed <= 10000):
         raise ApiError(400, "speed must be a number between 0.1 and 10000")
+<<<<<<< HEAD
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise ApiError(400, "seed must be an integer")
+=======
+    seed = _seed(seed)
+>>>>>>> upstream/main
     if not req.app.storyline.start(speed=speed, seed=seed, started_by=req.user["username"]):
         raise ApiError(409, "a storyline is already running; stop it first")
     audit(req.conn, req.user["username"], "storyline_started", None, {"speed": speed, "seed": seed})
@@ -438,14 +785,31 @@ def events(req):
     return queries.search_events(req.conn, req.query)
 
 
+<<<<<<< HEAD
 @route("GET", "/api/hunt")
 def hunt_run(req):
     return hunt.run(req.conn, req.query)
+=======
+def _resolved_ips(req):
+    masker = getattr(req, "masker", None)
+    return masker.resolved_ips if masker is not None else ()
+
+
+@route("GET", "/api/hunt")
+def hunt_run(req):
+    return hunt.run(req.conn, req.query, resolved_ips=_resolved_ips(req))
+>>>>>>> upstream/main
 
 
 @route("GET", "/api/hunt/saved")
 def hunt_saved(req):
+<<<<<<< HEAD
     return hunt.list_saved(req.conn)
+=======
+    rows, omitted = hunt.list_saved(req.conn)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", "/api/hunt/saved", role="analyst")
@@ -510,8 +874,12 @@ def hunt_promote(req, search_id):
 
 @route("GET", r"/api/events/(\d+)")
 def event_detail(req, event_id):
+<<<<<<< HEAD
     # Falls through to the archive partitions when the event is older than the hot window.
     return queries.get_event(req.conn, int(event_id), archive_dir=req.app.config.archive_dir)
+=======
+    return queries.get_event(req.conn, int(event_id))
+>>>>>>> upstream/main
 
 
 @route("GET", r"/api/events/(\d+)/ecs")
@@ -525,7 +893,13 @@ def event_ecs(req, event_id):
 @route("GET", "/api/alerts")
 def alerts(req):
     now = utcnow()
+<<<<<<< HEAD
     return [{**a, "sla_breach": triage.pending_breaches(a, now)} for a in queries.list_alerts(req.conn, req.query)]
+=======
+    rows, omitted = queries.list_alerts(req.conn, req.query)
+    _set_omitted(req, omitted)
+    return [{**a, "sla_breach": triage.pending_breaches(a, now)} for a in rows]
+>>>>>>> upstream/main
 
 
 @route("GET", r"/api/alerts/(\d+)")
@@ -551,11 +925,111 @@ def alert_assign(req, alert_id):
     return queries.assign(req.conn, int(alert_id), req.user["username"], body_json(req).get("assignee"))
 
 
+<<<<<<< HEAD
+=======
+# Threat intelligence ----------------------------------------------------------------------
+@route("GET", "/api/threat-intel")
+def threat_overview(req):
+    """The feeds and what they tagged. With ?ip=, also what lists that one address."""
+    overview = threat_intel.overview(req.conn, req.app.threat_feeds)
+    if req.query.get("ip"):
+        overview["lookup"] = threat_intel.lookup(req.conn, req.query["ip"])
+    return overview
+
+
+@route("POST", r"/api/threat-intel/feeds/([a-z0-9_-]{1,32})", role="admin")
+def threat_feed_import(req, name):
+    data = body_json(req)
+    return threat_intel.replace_feed(req.conn, name, data.get("text"), req.user["username"],
+                                     synthetic=data.get("synthetic") is True)
+
+
+@route("POST", r"/api/threat-intel/feeds/([a-z0-9_-]{1,32})/delete", role="admin")
+def threat_feed_delete(req, name):
+    return threat_intel.delete_feed(req.conn, name, req.user["username"])
+
+
+@route("POST", "/api/threat-intel/refresh", role="admin")
+def threat_refresh(req):
+    if not req.app.threat_feeds:
+        raise threat_intel.ThreatIntelError("no feed URL is configured (SIEM_THREAT_FEEDS)", 409)
+    config = req.app.config
+    return threat_intel.refresh(req.conn, req.app.threat_feeds, req.user["username"], timeout=15,
+                                otx_api_key=config.otx_api_key, otx_days=config.otx_days,
+                                min_age_seconds=threat_intel.MIN_FETCH_SECONDS)
+
+
+# Tiered retention -------------------------------------------------------------------------
+@route("GET", "/api/retention")
+def retention_status(req):
+    return retention.status(req.conn, req.app.retention_policy)
+
+
+@route("POST", "/api/retention/run", role="admin")
+def retention_run(req):
+    summary = retention.run(req.conn, req.app.retention_policy)
+    audit(req.conn, req.user["username"], "retention_run", None,
+          {k: summary[k] for k in ("archived_days", "archived_events", "removed_from_hot", "moved_to_cold",
+                                   "deleted_archives")} | {"errors": len(summary["errors"])})
+    return summary
+
+
+@route("POST", "/api/retention/verify", role="admin")
+def retention_verify(req):
+    if req.app.retention_policy is None:
+        raise retention.RetentionError("retention is off (SIEM_RETENTION_HOT_DAYS is not set)", 409)
+    problems = retention.verify(req.conn, req.app.retention_policy)
+    audit(req.conn, req.user["username"], "retention_verified", None, {"problems": len(problems)})
+    return {"problems": problems}
+
+
+@route("GET", r"/api/retention/archives/(\d{4}-\d{2}-\d{2})/events", role="analyst")
+def retention_search(req, day):
+    return retention.search(req.conn, req.app.retention_policy, day, req.query)
+
+
+@route("POST", r"/api/retention/archives/(\d{4}-\d{2}-\d{2})/thaw", role="admin")
+def retention_thaw(req, day):
+    return retention.thaw(req.conn, req.app.retention_policy, day, req.user["username"])
+
+
+# Response playbooks ---------------------------------------------------------------------
+@route("GET", "/api/playbooks")
+def playbook_catalogue(req):
+    return playbooks.catalogue(req.conn)
+
+
+@route("POST", r"/api/alerts/(\d+)/playbook", role="analyst")
+def playbook_start(req, alert_id):
+    req.status = 201
+    return playbooks.start_for(req.conn, int(alert_id), req.user["username"])
+
+
+@route("POST", r"/api/alerts/(\d+)/playbook/steps/([a-z_]{1,40})", role="analyst")
+def playbook_step(req, alert_id, step_key):
+    data = body_json(req)
+    return playbooks.set_step(req.conn, int(alert_id), step_key, req.user["username"], data.get("status"), data.get("note"))
+
+
+@route("POST", r"/api/alerts/(\d+)/playbook/steps/([a-z_]{1,40})/request", role="analyst")
+def playbook_action(req, alert_id, step_key):
+    data = body_json(req)
+    return playbooks.request_action(req.conn, int(alert_id), step_key, req.user["username"],
+                                    data.get("target"), data.get("reason"))
+
+
+>>>>>>> upstream/main
 # Incidents (correlated alerts) and ATT&CK coverage -------------------------------------
 
 @route("GET", "/api/incidents")
 def incident_list(req):
+<<<<<<< HEAD
     return incidents.list_incidents(req.conn, req.query)
+=======
+    rows, omitted = incidents.list_incidents(req.conn, req.query)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("GET", r"/api/incidents/(\d+)")
@@ -575,6 +1049,7 @@ def attack_coverage(req):
     return incidents.coverage(req.conn)
 
 
+<<<<<<< HEAD
 # Collection agents (ingest tokens that report to this instance) -------------------------
 
 @route("GET", "/api/agents")
@@ -583,6 +1058,8 @@ def agents_overview(req):
     return agents.overview(req.conn)
 
 
+=======
+>>>>>>> upstream/main
 @route("GET", r"/api/attack/navigator\.json")
 def attack_navigator(req):
     """The same coverage as a MITRE ATT&CK Navigator layer (open it with 'Open Existing Layer')."""
@@ -638,7 +1115,13 @@ DASHBOARD_ENTITIES = 8
 
 @route("GET", "/api/dashboard/views")
 def dashboard_view_list(req):
+<<<<<<< HEAD
     return dashboard_views.list_views(req.conn, req.user["username"])
+=======
+    rows, omitted = dashboard_views.list_views(req.conn, req.user["username"])
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", "/api/dashboard/views", role="analyst")
@@ -659,8 +1142,29 @@ def dashboard_view_delete(req, view_id):
 
 @route("GET", "/api/dashboard")
 def dashboard(req):
+<<<<<<< HEAD
     return {**queries.dashboard(req.conn),
             "risky_entities": entities.list_entities(req.conn, {"limit": DASHBOARD_ENTITIES})["entities"]}
+=======
+    # The entity list already drops false positives. Keep that score, and say how many
+    # scored entities sit past the eight shown.
+    ranked = entities.list_entities(req.conn, {"limit": DASHBOARD_ENTITIES})
+    return {**queries.dashboard(req.conn),
+            "risky_entities": ranked["entities"],
+            "risky_entities_omitted": ranked["entities_omitted"]}
+
+
+@route("GET", "/api/dashboard/investigation")
+def dashboard_investigation(req):
+    pulse = public.pulse(req.conn, req.app.config, req.app.storyline.snapshot().get("running", False))
+    return {key: pulse[key] for key in ("arcs", "hq", "graph")}
+
+
+@route("GET", "/api/graph")
+def investigation_graph(req):
+    before = queries._int(req.query.get("before"), "before", None, 1, 2**63 - 1)
+    return graph.snapshot(req.conn, before)
+>>>>>>> upstream/main
 
 
 @route("GET", "/api/entities")
@@ -672,7 +1176,11 @@ def _entity_route(kind):
     # One literal route per kind; the value is percent-encoded in the path (it may hold dots, colons, pipes).
     @route("GET", rf"/api/entities/{kind}/([^/]+)")
     def entity_detail(req, value):
+<<<<<<< HEAD
         return entities.get_entity(req.conn, kind, unquote(value))
+=======
+        return entities.get_entity(req.conn, kind, unquote(value), resolved_ips=_resolved_ips(req))
+>>>>>>> upstream/main
 
 
 for _kind in entities.KINDS:
@@ -681,6 +1189,7 @@ for _kind in entities.KINDS:
 
 @route("GET", "/api/geo")
 def geo_lookup(req):
+<<<<<<< HEAD
     """Positions from the synthetic geo table only. Addresses outside it come back null ("unknown")."""
     ips = [ip.strip() for ip in req.query.get("ips", "").split(",") if ip.strip()]
     if len(ips) > GEO_MAX_IPS:
@@ -693,6 +1202,33 @@ def geo_lookup(req):
     located = {ip: geo.locate(ip) for ip in ips}
     return {"label": geo.LABEL,
             "ips": {ip: ({**loc, "internal": geo.is_internal(ip)} if loc else None) for ip, loc in located.items()}}
+=======
+    """Positions from the synthetic geo table only. Addresses outside it come back null ("unknown").
+
+    The response key is the compressed form ipaddress uses, so 2001:DB8::1 and 2001:db8::1 are one key.
+    A repeated address counts once toward GEO_MAX_IPS.
+    """
+    keys = []
+    seen = set()
+    for raw in req.query.get("ips", "").split(","):
+        text = raw.strip()
+        if not text:
+            continue
+        try:
+            key = str(ipaddress.ip_address(text))
+        except ValueError:
+            raise ApiError(400, "ips must be a comma-separated list of IP addresses")
+        if key not in seen:
+            seen.add(key)
+            keys.append(key)
+    if len(keys) > GEO_MAX_IPS:
+        raise ApiError(400, f"at most {GEO_MAX_IPS} ips per request")
+    ips = {}
+    for key in keys:
+        loc = geo.locate(key)
+        ips[key] = {**loc, "internal": geo.is_internal(key)} if loc else None
+    return {"label": geo.LABEL, "ips": ips}
+>>>>>>> upstream/main
 
 
 class _StreamResponse:
@@ -711,13 +1247,25 @@ def event_stream(req):
 
 @route("GET", "/api/rules")
 def rules(req):
+<<<<<<< HEAD
     perf = improve.rule_performance(req.conn)
     latest = improve.list_evaluations(req.conn, limit=1)
+=======
+    catalog = engine.load_rules(req.conn, enabled_only=False)
+    shown = catalog[:RULES_LIMIT]
+    _set_omitted(req, len(catalog) - len(shown))
+    perf = improve.rule_performance(req.conn)
+    latest, _eval_omitted = improve.list_evaluations(req.conn, limit=1)
+>>>>>>> upstream/main
     evaluation = latest[0]["results"]["rules"] if latest else {}
     return [{**r, "performance": perf.get(r["id"]), "evaluation": evaluation.get(r["id"]),
              **({"sigma": _sigma_detail(req.conn, r)} if sigma.is_sigma(r["id"]) else {}),
              **({"search": _search_detail(req.conn, r)} if search_rules.is_search(r["id"]) else {})}
+<<<<<<< HEAD
             for r in engine.load_rules(req.conn, enabled_only=False)]
+=======
+            for r in shown]
+>>>>>>> upstream/main
 
 
 def _search_detail(conn, rule):
@@ -744,8 +1292,14 @@ def _sigma_detail(conn, rule):
 
 @route("GET", r"/api/rules/([a-z_]+)/history")
 def rule_history(req, rule_id):
+<<<<<<< HEAD
     rows = req.conn.execute("SELECT * FROM rule_history WHERE rule_id = ? ORDER BY version DESC", (rule_id,))
     return [row_to_dict(r, ["params", "grouping"]) for r in rows]
+=======
+    rows, omitted = improve.list_rule_history(req.conn, rule_id, RULE_HISTORY_LIMIT)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 def _backtest_quota(req, limiter, cost=1):
@@ -870,6 +1424,7 @@ def rule_backtest(req, rule_id):
     """
     try:
         params = json.loads(req.query.get("params") or "{}")
+<<<<<<< HEAD
     except json.JSONDecodeError:
         raise ApiError(400, "params must be a JSON object")
     days = req.query.get("days", str(backtest_mod.DEFAULT_WINDOW_DAYS))
@@ -877,6 +1432,15 @@ def rule_backtest(req, rule_id):
         raise ApiError(400, f"days must be an integer between 1 and {backtest_mod.MAX_WINDOW_DAYS}")
     _backtest_quota(req, req.app.backtest_limiter)
     return improve.preview_backtest(req.conn, rule_id, params, int(days))
+=======
+    except (ValueError, RecursionError):
+        raise ApiError(400, "params must be a JSON object")
+    days = req.query.get("days", str(backtest_mod.DEFAULT_WINDOW_DAYS))
+    days = _decimal_param(days, 1, backtest_mod.MAX_WINDOW_DAYS,
+                          f"days must be an integer between 1 and {backtest_mod.MAX_WINDOW_DAYS}")
+    _backtest_quota(req, req.app.backtest_limiter)
+    return improve.preview_backtest(req.conn, rule_id, params, days)
+>>>>>>> upstream/main
 
 
 @route("POST", r"/api/rules/([a-z_]+)/suppressions", role="analyst")
@@ -891,7 +1455,13 @@ def suppression_propose(req, rule_id):
 
 @route("GET", "/api/suppressions")
 def suppressions(req):
+<<<<<<< HEAD
     return improve.list_suppressions(req.conn)
+=======
+    rows, omitted = improve.list_suppressions(req.conn, SUPPRESSIONS_LIMIT)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", r"/api/rules/([a-z_]+)/suppression-windows", role="analyst")
@@ -905,7 +1475,13 @@ def rule_suppression_propose(req, rule_id):
 
 @route("GET", "/api/rule-suppression-windows")
 def rule_suppression_windows(req):
+<<<<<<< HEAD
     return improve.list_rule_suppression_windows(req.conn)
+=======
+    rows, omitted = improve.list_rule_suppression_windows(req.conn, WINDOWS_LIMIT)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", r"/api/rule-suppression-windows/(\d+)/end", role="admin")
@@ -937,6 +1513,7 @@ def settings(req):
     return improve.list_settings(req.conn)
 
 
+<<<<<<< HEAD
 @route("GET", "/api/settings/hq")
 def hq_settings(req):
     """The map's HQ country and every country it can be moved to."""
@@ -963,6 +1540,8 @@ def hq_set(req):
     return {"current": geo.hq(req.conn), "countries": geo.country_list()}
 
 
+=======
+>>>>>>> upstream/main
 @route("POST", r"/api/settings/([a-z_]+)/proposals", role="admin")
 def setting_propose(req, key):
     data = body_json(req)
@@ -973,7 +1552,13 @@ def setting_propose(req, key):
 
 @route("GET", "/api/changes")
 def changes(req):
+<<<<<<< HEAD
     return improve.list_changes(req.conn, req.query.get("status"))
+=======
+    rows, omitted = improve.list_changes(req.conn, req.query.get("status"), CHANGES_LIMIT)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", r"/api/changes/(\d+)/review", role="admin")
@@ -990,7 +1575,13 @@ def change_review(req, change_id):
 
 @route("GET", "/api/evaluations")
 def evaluations(req):
+<<<<<<< HEAD
     return improve.list_evaluations(req.conn)
+=======
+    rows, omitted = improve.list_evaluations(req.conn, EVALUATIONS_LIMIT)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", "/api/evaluations", role="analyst")
@@ -1003,9 +1594,17 @@ def evaluation_run(req):
 
 @route("GET", "/api/assets")
 def asset_list(req):
+<<<<<<< HEAD
     pending = [c for c in improve.list_changes(req.conn, "pending") if c["kind"] in improve.ASSET_KINDS]
     return {"assets": assets.list_assets(req.conn), "criticalities": list(assets.CRITICALITIES),
             "kinds": list(assets.KINDS), "data_tags": assets.DATA_TAGS, "pending": pending}
+=======
+    listed, assets_omitted = assets.list_assets_page(req.conn)
+    pending, pending_omitted = improve.list_changes(req.conn, "pending", kinds=improve.ASSET_KINDS)
+    return {"assets": listed, "criticalities": list(assets.CRITICALITIES),
+            "kinds": list(assets.KINDS), "data_tags": assets.DATA_TAGS, "pending": pending,
+            "pending_omitted": pending_omitted, "assets_omitted": assets_omitted}
+>>>>>>> upstream/main
 
 
 def _asset_saved(req, asset):
@@ -1079,9 +1678,15 @@ def asset_propose(req, asset_id):
 
 @route("GET", "/api/tokens", role="admin")
 def tokens(req):
+<<<<<<< HEAD
     return [row_to_dict(r, json_fields=("capabilities",)) for r in req.conn.execute(
         "SELECT id, name, prefix, created_by, created_at, last_used_at, revoked_at, role, capabilities, expires_at"
         " FROM api_tokens ORDER BY id")]
+=======
+    rows, omitted = auth.list_api_tokens(req.conn)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", "/api/tokens", role="admin")
@@ -1106,7 +1711,16 @@ def token_revoke(req, token_id):
 
 @route("GET", "/api/sessions", role="admin")
 def sessions(req):
+<<<<<<< HEAD
     return auth.list_sessions(req.conn, req.query.get("user") or None, req.user.get("sid"))
+=======
+    # ?user= folds ASCII case. The signed-in list does not.
+    rows, omitted = auth.list_sessions(
+        req.conn, req.query.get("user") or None, req.user.get("sid"),
+        fold_user=bool(req.query.get("user")))
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("POST", r"/api/sessions/([0-9a-f]{16})/revoke", role="admin")
@@ -1114,13 +1728,21 @@ def session_revoke(req, sid):
     return auth.revoke_session(req.conn, sid, req.user["username"])
 
 
+<<<<<<< HEAD
 @route("POST", r"/api/users/(\w{3,32})/mfa/reset", role="admin")
 def user_mfa_reset(req, username):
     return auth.mfa_admin_reset(req.conn, username, req.user["username"])
+=======
+@route("POST", r"/api/users/([^/]+)/mfa/reset", role="admin")
+def user_mfa_reset(req, username):
+    # The path may be percent-encoded (Érin). Length and the ASCII fold are checked below.
+    return auth.mfa_admin_reset(req.conn, unquote(username), req.user["username"])
+>>>>>>> upstream/main
 
 
 @route("GET", "/api/audit", role="admin")
 def audit_log(req):
+<<<<<<< HEAD
     return [dict(r) for r in req.conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT 200")]
 
 
@@ -1232,6 +1854,13 @@ def rollup_buckets(req):
 def quarantine_view(req):
     """Rejected records: the bounds and the newest entries. Content appears only when kept."""
     return {"stats": quarantine.stats(req.conn), "recent": quarantine.recent(req.conn, 50)}
+=======
+    rows, omitted = _newest(
+        req.conn, "SELECT COUNT(*) FROM audit_log",
+        "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", AUDIT_LIMIT)
+    _set_omitted(req, omitted)
+    return rows
+>>>>>>> upstream/main
 
 
 @route("GET", "/api/audit/verify", role="admin")
@@ -1246,12 +1875,25 @@ VIEWER_WRITES = (logout,)
 # --- Request handling --------------------------------------------------------------------
 
 SECURITY_HEADERS = {
+<<<<<<< HEAD
     "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+=======
+    # object-src, frame-src, worker-src, and script-src-attr are stricter than default-src.
+    # COOP and CORP keep this console from being embedded or opened cross-origin.
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; script-src-attr 'none'; "
+                               "style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+                               "object-src 'none'; frame-src 'none'; worker-src 'none'; "
+>>>>>>> upstream/main
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+<<<<<<< HEAD
+=======
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+>>>>>>> upstream/main
 }
 
 
@@ -1260,9 +1902,32 @@ class Handler(BaseHTTPRequestHandler):
     sys_version = ""
     app: App = None
 
+<<<<<<< HEAD
     def log_message(self, fmt, *args):
         # Path only (no query string, which may carry search terms).
         log.info("%s %s %s", self.command, urlparse(self.path).path, args[1] if len(args) > 1 else "")
+=======
+    def end_headers(self):
+        for key, value in SECURITY_HEADERS.items():
+            self.send_header(key, value)
+        if self.app.config.secure_cookies:
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+        super().end_headers()
+
+    def send_error(self, code, message=None, explain=None):
+        # The stdlib handles parser errors and unsupported methods before routing.
+        self.close_connection = True
+        self._send(code, {"error": self.responses.get(code, ("HTTP error",))[0]},
+                   extra_headers={"Cache-Control": "no-store", "Connection": "close"})
+
+    def log_message(self, fmt, *args):
+        # Path only (no query string, which may carry search terms).
+        try:
+            path = urlparse(getattr(self, "path", "")).path
+        except ValueError:
+            path = "<invalid request target>"
+        log.info("%s %s %s", self.command, path, args[1] if len(args) > 1 else "")
+>>>>>>> upstream/main
 
     def do_GET(self):
         self._handle()
@@ -1270,6 +1935,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._handle()
 
+<<<<<<< HEAD
     def _send(self, status, payload, content_type="application/json", extra_headers=None):
         body = payload if isinstance(payload, bytes) else json.dumps(payload, default=str).encode()
         self.send_response(status)
@@ -1297,10 +1963,145 @@ class Handler(BaseHTTPRequestHandler):
 
     def _session_token(self):
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
+=======
+    def do_PUT(self):
+        self._method_not_routed()
+
+    def do_PATCH(self):
+        self._method_not_routed()
+
+    def do_DELETE(self):
+        self._method_not_routed()
+
+    def do_OPTIONS(self):
+        self._method_not_routed()
+
+    def do_TRACE(self):
+        self._method_not_routed()
+
+    def _request_target(self):
+        try:
+            return urlparse(self.path)
+        except ValueError:
+            self.send_error(400)
+            return None
+
+    def _method_not_routed(self):
+        """PUT, PATCH, DELETE, OPTIONS, and TRACE are not routes.
+
+        The base handler would answer 501 as HTML without the security headers.
+        A body is not read, so the connection closes.
+        """
+        parsed = self._request_target()
+        if parsed is None or self._rate_limited(parsed.path):
+            return
+        self.close_connection = True
+        extra = {"Cache-Control": "no-store", "Connection": "close"}
+        if not parsed.path.startswith("/api/"):
+            self._send(405, {"error": "method not allowed"}, extra_headers=extra)
+            return
+        allowed = any(pattern.match(parsed.path) for _, pattern, _, _, _ in ROUTES)
+        if allowed:
+            self._send(405, {"error": "method not allowed"}, extra_headers=extra)
+        else:
+            self._send(404, {"error": "not found"}, extra_headers=extra)
+
+    def _unread_body_headers(self, extra=None):
+        """Close when a POST body is still on the socket.
+
+        A 413, 414, 404, or 405 can be decided before the body is read. Leaving
+        those bytes would desync the next request if the server spoke HTTP/1.1.
+        """
+        extra = dict(extra or {})
+        if getattr(self, "_body_pending", False):
+            self.close_connection = True
+            extra["Connection"] = "close"
+        return extra
+
+    def _send(self, status, payload, content_type="application/json", extra_headers=None):
+        body = payload if isinstance(payload, bytes) else json.dumps(payload, default=str).encode()
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            for key, value in (extra_headers or {}).items():
+                self.send_header(key, value)
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+
+    def _content_length(self):
+        """The single Content-Length as an int, or an error string.
+
+        A POST is framed only by one header whose value is one token of ASCII
+        digits. Two headers, a comma list, or any other token is not a length:
+        the first header must not be trusted and the body must not be read.
+        """
+        if self.headers.get("Transfer-Encoding") is not None:
+            return "Transfer-Encoding is not supported"
+        lengths = self.headers.get_all("Content-Length") or []
+        if not lengths:
+            return "Content-Length is required"
+        token = lengths[0].strip()
+        if len(lengths) != 1 or not token.isascii() or not token.isdigit():
+            return "invalid Content-Length"
+        token = token.lstrip("0") or "0"
+        limit = self.app.config.max_upload_bytes
+        if len(token) > len(str(limit)):
+            return limit + 1
+        return int(token)
+
+    def _unframed_post_message(self):
+        """A POST body is framed only by one integer Content-Length.
+
+        Chunked encoding is not read. A missing length is not an empty body.
+        A second Content-Length, or a value that is not one ASCII integer
+        token, is not a length either. Any of these leaves unread bytes that
+        a keep-alive socket would take as the next request.
+        """
+        if self.command != "POST":
+            return None
+        length = self._content_length()
+        if isinstance(length, str):
+            return length
+        return None
+
+    def _reject_unframed_post(self):
+        message = self._unframed_post_message()
+        if message is None:
+            return False
+        self.close_connection = True
+        self._send(400, {"error": message},
+                   extra_headers={"Cache-Control": "no-store", "Connection": "close"})
+        return True
+
+    def _read_body(self):
+        message = self._unframed_post_message()
+        if message is not None:
+            self.close_connection = True
+            raise ApiError(400, message)
+        length = self._content_length()
+        if length > self.app.config.max_upload_bytes:
+            raise ApiError(413, f"request body exceeds {self.app.config.max_upload_bytes} bytes")
+        body = self.rfile.read(length)
+        if len(body) != length:
+            self.close_connection = True
+            raise ApiError(400, "request body is incomplete")
+        return body
+
+    def _session_token(self):
+        try:
+            cookie = SimpleCookie(self.headers.get("Cookie", ""))
+        except CookieError:
+            return None
+>>>>>>> upstream/main
         morsel = cookie.get(SESSION_COOKIE)
         return morsel.value if morsel else None
 
     def _client_ip(self):
+<<<<<<< HEAD
         """The peer address, or with SIEM_TRUST_PROXY=1 and a loopback peer, the last X-Forwarded-For entry.
 
         The last entry is the one the local proxy wrote itself; earlier entries are client-supplied.
@@ -1312,6 +2113,24 @@ class Handler(BaseHTTPRequestHandler):
                 return str(ipaddress.ip_address(forwarded))
             except ValueError:
                 pass
+=======
+        """The peer address, or the last entry of exactly one X-Forwarded-For header.
+
+        With SIEM_TRUST_PROXY=1 and a loopback peer, one header is the line the local
+        proxy wrote. Its last comma-separated entry is the client. Two headers mean a
+        client-supplied line arrived as well, so neither is used. A value that is not
+        an address stays the peer address.
+        """
+        ip = self.client_address[0]
+        if self.app.config.trust_proxy and ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            forwarded = self.headers.get_all("X-Forwarded-For") or []
+            if len(forwarded) == 1:
+                candidate = forwarded[0].split(",")[-1].strip()
+                try:
+                    return str(ipaddress.ip_address(candidate))
+                except ValueError:
+                    pass
+>>>>>>> upstream/main
         return ip
 
     def _rate_limited(self, path):
@@ -1330,6 +2149,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _handle(self):
+<<<<<<< HEAD
         """Answer one request. A client that hangs up is normal, not an error worth recording."""
         # SQLite has one writer. Under a fast ingest something else may hold it, and a request that
         # only reads is safe to try again — the handler has not produced a response yet. A write is
@@ -1373,6 +2193,25 @@ class Handler(BaseHTTPRequestHandler):
         self.conn = None
         self.masker = None
         try:
+=======
+        parsed = self._request_target()
+        if parsed is None or self._rate_limited(parsed.path):
+            return
+        if self._reject_unframed_post():
+            return
+        # Set before routing so a 404, 405, or 414 still closes an unread POST body.
+        self._body_pending = self.command == "POST"
+        if not parsed.path.startswith("/api/"):
+            return self._static(parsed.path)
+        self.status = 200
+        self.set_cookie = None
+        self.cookie_max_age = self.app.config.session_ttl_seconds
+        self.extra_headers = {}
+        self.conn = None
+        self.masker = None
+        try:
+            self.query = query_params(parsed.query)
+>>>>>>> upstream/main
             for method, pattern, fn, role, csrf in ROUTES:
                 match = pattern.match(parsed.path)
                 if match and method == self.command:
@@ -1382,14 +2221,28 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(405 if allowed else 404, "method not allowed" if allowed else "not found")
 
             self.body = self._read_body() if self.command == "POST" else b""
+<<<<<<< HEAD
             if self.command == "POST" and self.body and \
                     fn not in (ingest_upload,) and "json" not in self.headers.get("Content-Type", ""):
+=======
+            self._body_pending = False
+            if self.command == "POST" and self.body and \
+                    fn not in (ingest_upload,) and not _one_json_content_type(self.headers):
+>>>>>>> upstream/main
                 raise ApiError(415, "Content-Type must be application/json")
             self.conn = self.app.conn()
             self._authorize(role, csrf, fn)
             groups = match.groups()
             # The one masking choke point: a viewer's pseudonyms resolve on the way in (pivots), and every
             # response below (JSON, downloads, and the stream in _frame) is masked on the way out.
+<<<<<<< HEAD
+=======
+            if fn is investigation_graph:
+                # Masking candidates, alert membership and evidence must see the same snapshot.
+                # Create the masking key first so the snapshot transaction stays read-only.
+                masking.key(self.conn)
+                self.conn.execute("BEGIN")
+>>>>>>> upstream/main
             self.masker = masking.for_user(self.conn, self.user)
             if self.masker is not None:
                 self.query = {k: self.masker.unmask(self.conn, v) for k, v in self.query.items()}
@@ -1398,19 +2251,30 @@ class Handler(BaseHTTPRequestHandler):
             if result is STREAM_RESPONSE:
                 return self._stream()
             headers = {"Cache-Control": "no-store"}
+<<<<<<< HEAD
+=======
+            headers.update(self.extra_headers)
+>>>>>>> upstream/main
             if self.set_cookie is not None:
                 headers["Set-Cookie"] = self._cookie_header(self.set_cookie)
             if isinstance(result, Download):
                 headers["Content-Disposition"] = f'attachment; filename="{result.filename}"'
                 return self._send(self.status, self._download_body(result), result.content_type, headers)
+<<<<<<< HEAD
             if self.masker is not None:
                 result = self.masker.mask(result)
+=======
+            # The investigation summary uses the public pulse schema, which contains no identity fields.
+            if self.masker is not None and fn is not dashboard_investigation:
+                result = graph.mask_snapshot(result, self.masker) if fn is investigation_graph else self.masker.mask(result)
+>>>>>>> upstream/main
             self._send(self.status, result, extra_headers=headers)
         except ApiError as exc:
             self._send_error(exc.status, str(exc))
         except (auth.AuthError, queries.QueryError, improve.ChangeError, assets.AssetError,
                 sources.WindowError, masking.Unavailable) as exc:
             self._send_error(getattr(exc, "status", 400), str(exc))
+<<<<<<< HEAD
         except Exception as exc:
             record_error(self.conn, "api", exc, guidance=f"Unhandled error on {self.command} {parsed.path}")
             self._send(500, {"error": "internal error; it has been recorded on the Health page"})
@@ -1422,6 +2286,31 @@ class Handler(BaseHTTPRequestHandler):
         """Errors echo request values, and a viewer's pivot has already resolved to the real value: mask them."""
         payload = {"error": message}
         self._send(status, self.masker.mask(payload) if self.masker is not None else payload)
+=======
+        except OverflowError:
+            # A path id or JSON integer past SQLite's signed 64-bit range. Not a Health incident.
+            self._send_error(400, "integer is out of range")
+        except Exception as exc:
+            if self.conn is not None and self.conn.in_transaction:
+                self.conn.execute("ROLLBACK")  # so the error record below commits
+            record_error(self.conn, "api", exc, guidance=f"Unhandled error on {self.command} {parsed.path}")
+            self._send(500, {"error": "internal error; it has been recorded on the Health page"},
+                       extra_headers=self._unread_body_headers({"Cache-Control": "no-store"}))
+        finally:
+            if self.conn is not None:
+                if self.conn.in_transaction:
+                    self.conn.execute("ROLLBACK")  # the graph snapshot is read-only; end it explicitly
+                self.conn.close()
+
+    def _send_error(self, status, message):
+        """Errors echo request values, and a viewer's pivot has already resolved to the real value: mask them.
+
+        no-store matches a successful /api response so a shared cache cannot keep that echo.
+        """
+        payload = {"error": message}
+        self._send(status, self.masker.mask(payload) if self.masker is not None else payload,
+                   extra_headers=self._unread_body_headers({"Cache-Control": "no-store"}))
+>>>>>>> upstream/main
 
     def _download_body(self, download):
         if download.render is not None:
@@ -1434,14 +2323,22 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(403, "this download is not available in the masked view")  # fail closed
         return self.masker.text(download.body.decode("utf-8")).encode("utf-8")
 
+<<<<<<< HEAD
     def _authorize(self, role, csrf, fn=None):
+=======
+    def _authorize(self, role, csrf, fn=None, *, record_token_use=True):
+>>>>>>> upstream/main
         self.session_token = self._session_token()
         self.user = None
         if role == "public":
             return
         header = self.headers.get("Authorization", "")
         if header.startswith("Bearer "):
+<<<<<<< HEAD
             self.user = auth.token_user(self.conn, header[7:].strip())
+=======
+            self.user = auth.token_user(self.conn, header[7:].strip(), record_use=record_token_use)
+>>>>>>> upstream/main
             if self.user is None:
                 raise ApiError(401, "invalid or revoked API token")
             mutation_capabilities = {
@@ -1458,7 +2355,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.user["role"] == "viewer" and self.command != "GET":
                 raise ApiError(403, "viewer tokens are read-only")
             return  # bearer tokens are not sent automatically by browsers, so no CSRF risk
+<<<<<<< HEAD
         self.user = auth.session_user(self.conn, self.session_token)
+=======
+        self.user = auth.session_user(self.conn, self.session_token, public_demo=self.app.config.public_demo)
+>>>>>>> upstream/main
         if self.user is None:
             raise ApiError(401, "authentication required")
         minimum = "analyst" if role == "ingest" else role
@@ -1468,7 +2369,11 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(403, "viewer accounts are read-only")
         if self.command == "POST" and csrf:
             sent = self.headers.get("X-CSRF-Token", "")
+<<<<<<< HEAD
             if not hmac.compare_digest(sent, self.user["csrf"]):
+=======
+            if not sent.isascii() or not hmac.compare_digest(sent, self.user["csrf"]):
+>>>>>>> upstream/main
                 raise ApiError(403, "missing or invalid CSRF token")
 
     def _stream(self):
@@ -1481,17 +2386,28 @@ class Handler(BaseHTTPRequestHandler):
         try:
             sub = stream.BROKER.subscribe()
         except stream.TooManySubscribers:
+<<<<<<< HEAD
             return self._send(503, {"error": "too many live stream connections; retry later"})
+=======
+            return self._send(503, {"error": "too many live stream connections; retry later"},
+                              extra_headers={"Cache-Control": "no-store"})
+>>>>>>> upstream/main
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Accel-Buffering", "no")
+<<<<<<< HEAD
             for key, value in SECURITY_HEADERS.items():
                 self.send_header(key, value)
             self.end_headers()
             self.close_connection = True
             report = run_health_checks(lambda: connect(self.app.config.db_path), self.app.config.db_path)
+=======
+            self.end_headers()
+            self.close_connection = True
+            report = self.app.health_snapshot.report()
+>>>>>>> upstream/main
             self._frame("hello", {"version": __version__, "user": self.user["username"],
                                   "heartbeat_seconds": stream.HEARTBEAT_SECONDS}, retry=3000)
             self._frame("health", {"partial": False, "status": report["status"], "checked_at": report["checked_at"],
@@ -1508,6 +2424,7 @@ class Handler(BaseHTTPRequestHandler):
             stream.BROKER.unsubscribe(sub)
 
     def _frame(self, kind, data, retry=None):
+<<<<<<< HEAD
         if self.user["role"] == "viewer":  # rebuilt per frame: the setting or the known usernames may have changed
             conn = self.app.conn()
             try:
@@ -1517,6 +2434,20 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
             data = masker.mask(data) if masker else data
+=======
+        # Each frame must honor expiry, revocation and the current masking policy.
+        try:
+            self.conn = self.app.conn()
+            self._authorize("viewer", False, event_stream, record_token_use=False)
+            masker = masking.for_user(self.conn, self.user)
+            data = masker.mask(data) if masker else data
+        except (ApiError, sqlite3.Error, masking.Unavailable) as exc:
+            raise ConnectionAbortedError("stream authorization unavailable") from exc
+        finally:
+            if self.conn is not None:
+                self.conn.close()
+                self.conn = None
+>>>>>>> upstream/main
         payload = (f"retry: {retry}\n".encode() if retry else b"") + \
             stream.frame(kind, data, stream.BROKER.next_id())
         self.wfile.write(payload)
@@ -1527,12 +2458,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.app.config.secure_cookies:
             parts.append("Secure")
         if token:
+<<<<<<< HEAD
             parts.append(f"Max-Age={self.app.config.session_ttl_seconds}")
+=======
+            parts.append(f"Max-Age={self.cookie_max_age}")
+>>>>>>> upstream/main
         else:
             parts.append("Max-Age=0")
         return "; ".join(parts)
 
     def _static(self, path):
+<<<<<<< HEAD
         if self.command != "GET":
             return self._send(405, {"error": "method not allowed"})
         name = "index.html" if path in ("", "/") else path.lstrip("/")
@@ -1543,6 +2479,41 @@ class Handler(BaseHTTPRequestHandler):
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
         self._send(200, target.read_bytes(), ctype, {"Cache-Control": "no-cache"})
+=======
+        """A file that exists is no-cache. A missing path or a non-GET is no-store, like an API error."""
+        if self.command != "GET":
+            return self._send(405, {"error": "method not allowed"},
+                              extra_headers=self._unread_body_headers({"Cache-Control": "no-store"}))
+        name = "index.html" if path in ("", "/") else path.lstrip("/")
+        if path == "/overview":  # the website-style explainer page for Watchpost itself
+            name = "overview.html"
+        if name == "sitemap.xml":
+            return self._send(410, b"gone", "text/plain", {"Cache-Control": "no-store"})
+        names = static_assets.CONSOLE_STYLES if path == "/console.css" else (name,)
+        root = STATIC_DIR.resolve()
+        paths = tuple(static_assets.public_file(root, filename) for filename in names)
+        if None in paths:
+            return self._send(404, b"not found", "text/plain", {"Cache-Control": "no-store"})
+        ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        headers = {"Cache-Control": "no-cache"}
+        compress = False
+        if ctype.startswith("text/") or ctype.endswith("javascript"):
+            ctype += "; charset=utf-8"
+            headers["Vary"] = "Accept-Encoding"
+            compress = static_assets.accepts_gzip(self.headers.get("Accept-Encoding", ""))
+            if compress:
+                headers["Content-Encoding"] = "gzip"
+        body, etag = static_assets.representation(paths, compress)
+        headers["ETag"] = etag
+        validators = self.headers.get("If-None-Match", "")
+        if any(tag.strip().removeprefix("W/") in ("*", etag) for tag in validators.split(",")):
+            self.send_response(304)
+            for key, value in headers.items():
+                self.send_header(key, value)
+            self.end_headers()
+            return
+        self._send(200, body, ctype, headers)
+>>>>>>> upstream/main
 
 
 def make_server(config=None):

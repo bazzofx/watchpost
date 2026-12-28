@@ -14,9 +14,18 @@ from watchpost.config import Config
 from watchpost.db import connect, init_schema
 
 # Sample values for the capture groups in route patterns, tried in order until one matches.
+<<<<<<< HEAD
 GROUP_SAMPLES = ["1", "brute_force_ip", "login_lockout_threshold", "md", "0123456789abcdef"]
 # Non-GET routes a viewer may call.
 VIEWER_POSTS = {"/api/auth/login", "/api/auth/mfa", "/api/auth/logout"}  # login steps are public
+=======
+# The address is first so /api/entities/src_ip/{value} is one address (anything else is 400).
+# It is TEST-NET-2, the same documentation range the demo uses. A user or host of that
+# string is still an empty entity, which is 200.
+GROUP_SAMPLES = ["203.0.113.1", "1", "brute_force_ip", "login_lockout_threshold", "md", "0123456789abcdef", "2026-01-01"]
+# Non-GET routes a viewer may call.
+VIEWER_POSTS = {"/api/auth/login", "/api/auth/mfa", "/api/auth/logout", "/api/auth/demo"}  # login steps are public
+>>>>>>> upstream/main
 
 
 def sample_path(pattern):
@@ -33,6 +42,12 @@ def sample_path(pattern):
 
 
 class ViewerAccessTests(ServerTestCase):
+<<<<<<< HEAD
+=======
+    def config_overrides(self):
+        return {"public_demo": True}  # the route sweeps also cover the public landing's two routes
+
+>>>>>>> upstream/main
     def setUp(self):
         super().setUp()
         self.assertEqual(self.client("admin").post("/api/demo/load")[0], 200)
@@ -51,6 +66,23 @@ class ViewerAccessTests(ServerTestCase):
         status, me, _ = self.viewer.get("/api/auth/me")
         self.assertEqual((status, me["user"]), (200, {"username": "viewer", "role": "viewer"}))
 
+<<<<<<< HEAD
+=======
+    def test_anonymous_access_matches_the_public_route_list(self):
+        public = {
+            ("GET", "/api/auth/demo"): 200, ("GET", "/api/public/pulse"): 200,
+            ("GET", "/api/health"): 200, ("POST", "/api/auth/demo"): 200,
+            ("POST", "/api/auth/login"): 401, ("POST", "/api/auth/mfa"): 401,
+        }
+        for method, pattern, _, role, _ in server.ROUTES:
+            path = sample_path(pattern)
+            with self.subTest(method=method, path=path):
+                self.assertEqual(role == "public", (method, path) in public)
+                anon = self.client()  # Demo entry sets a cookie, so each route gets a fresh jar.
+                status = self.get_raw(anon, path)[0] if method == "GET" else anon.post(path)[0]
+                self.assertEqual(status, public.get((method, path), 401))
+
+>>>>>>> upstream/main
     def test_viewer_is_allowed_on_every_read_route(self):
         for method, pattern, _fn, role, _csrf in server.ROUTES:
             if method != "GET":
@@ -126,7 +158,11 @@ class ViewerAccessTests(ServerTestCase):
 class ViewerSeedingTests(unittest.TestCase):
     def setUp(self):
         os.environ.setdefault("SIEM_PBKDF2_ITERATIONS", "1000")
+<<<<<<< HEAD
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+=======
+        self.tmp = tempfile.TemporaryDirectory()
+>>>>>>> upstream/main
         self.conn = connect(os.path.join(self.tmp.name, "t.db"))
         init_schema(self.conn)
 

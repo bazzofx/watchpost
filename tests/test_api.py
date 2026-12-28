@@ -4,6 +4,7 @@ import unittest
 from datetime import timedelta
 
 from tests.helpers import ADMIN_PW, ServerTestCase
+<<<<<<< HEAD
 from watchpost import attack, server
 from watchpost.db import iso, utcnow
 from watchpost.health import STATIC_DIR
@@ -47,6 +48,11 @@ class ConnectionHandlingTests(unittest.TestCase):
         """Only connection errors belong to _handle; everything else keeps its own path."""
         with self.assertRaises(ValueError):
             self.stub_raising(ValueError("real bug"))._handle()
+=======
+from watchpost import attack
+from watchpost.db import iso, utcnow
+from watchpost.health import STATIC_DIR
+>>>>>>> upstream/main
 
 
 def recent(minutes_ago=30):
@@ -239,6 +245,18 @@ class IngestTests(ServerTestCase):
         self.assertEqual(c.post("/api/ingest/upload?format=authlog", raw=b"\xff\xfe",
                                 headers={"Content-Type": "text/plain"})[0], 400)
 
+<<<<<<< HEAD
+=======
+    def test_invalid_batch_sources_and_unencodable_record_text(self):
+        client = self.client("analyst")
+        for source in (["sensor"], "sensor\n"):
+            with self.subTest(source=source):
+                self.assertEqual(client.post("/api/ingest", {"source": source, "events": []})[0], 400)
+        records = [{"ts": recent(), "host": "bad\ud800"}, {"ts": recent(), "host": "valid"}]
+        status, result, _ = client.post("/api/ingest", records)
+        self.assertEqual((status, result["accepted"], result["rejected"]), (207, 1, 1))
+
+>>>>>>> upstream/main
     def test_body_size_limit(self):
         self.app.config.max_upload_bytes = 1000
         c = self.client("analyst")
@@ -303,6 +321,12 @@ class IncidentApiTests(ServerTestCase):
         self.assertEqual(incident["status"], "open")
         self.assertEqual(incident["stages"], ["Reconnaissance", "Initial Access", "Persistence",
                                               "Privilege Escalation"])
+<<<<<<< HEAD
+=======
+        # Earliest kill-chain technique on the card: recon scanning, not the later privilege-escalation id.
+        self.assertEqual(incident["top_technique"], {
+            "id": "T1595.002", "name": "Active Scanning: Vulnerability Scanning", "tactic": "Reconnaissance"})
+>>>>>>> upstream/main
 
         status, detail, _ = analyst.get(f"/api/incidents/{incident['id']}")
         self.assertEqual(status, 200)
@@ -350,7 +374,11 @@ class IncidentApiTests(ServerTestCase):
     def test_attack_coverage_and_rule_techniques(self):
         analyst = self.client("analyst")
         rules = analyst.get("/api/rules")[1]
+<<<<<<< HEAD
         self.assertEqual(len(rules), len(DEFAULT_RULE_IDS))
+=======
+        self.assertEqual(len(rules), 15)
+>>>>>>> upstream/main
         for rule in rules:
             with self.subTest(rule=rule["id"]):
                 self.assertTrue(rule["techniques"])
@@ -418,7 +446,11 @@ class IncidentApiTests(ServerTestCase):
             self.assertTrue(t["comment"].startswith(coverage[t["techniqueID"]]["level"].capitalize()))
         self.assertIn("firewall_port_sweep", {t["techniqueID"]: t for t in layer["techniques"]}["T1046"]["comment"])
         self.assertEqual(layer["gradient"]["maxValue"], max(t["hits"] for t in coverage.values()))
+<<<<<<< HEAD
         self.assertIn('href: "/api/attack/navigator.json"', (STATIC_DIR / "dashboard.js").read_text(encoding="utf-8"))
+=======
+        self.assertIn('href: "/api/attack/navigator.json"', (STATIC_DIR / "dashboard.js").read_text())
+>>>>>>> upstream/main
 
     def test_existing_database_upgrades_in_place(self):
         # A 1.0 database: no techniques column, no new event columns, no incidents tables.
@@ -611,5 +643,41 @@ class ReportApiTests(ServerTestCase):
         audit = self.client("admin").get("/api/audit")[1]
         self.assertEqual({a["target"] for a in audit if a["action"] == "report_downloaded"}, {f"incident:{iid}"})
 
+<<<<<<< HEAD
+=======
+
+class ApiErrorCacheTests(ServerTestCase):
+    """A 4xx and the unhandled 500 are not cacheable: the body can repeat a request value."""
+
+    def test_client_error_is_not_stored_and_can_echo_the_query(self):
+        status, data, headers = self.client("viewer").get("/api/hunt?q=usr:needle-value")
+        self.assertEqual(status, 400)
+        self.assertIn("usr", data["error"])
+        self.assertEqual(headers["Cache-Control"], "no-store")
+
+        status, data, headers = self.client().get("/api/nope")
+        self.assertEqual((status, data["error"]), (404, "not found"))
+        self.assertEqual(headers["Cache-Control"], "no-store")
+
+        status, data, headers = self.client("analyst").post("/api/events", {})
+        self.assertEqual(status, 405)
+        self.assertEqual(data["error"], "method not allowed")
+        self.assertEqual(headers["Cache-Control"], "no-store")
+
+    def test_unhandled_error_is_not_stored(self):
+        admin = self.client("admin")
+        with sqlite3.connect(self.db_path) as db:
+            db.execute("INSERT INTO alerts(rule_id, rule_version, group_key, severity, title, explanation,"
+                       " first_seen, last_seen, event_count, created_at, updated_at) VALUES"
+                       " ('x',1,'k','low','t','e','2026-01-01','2026-01-01',0,'2026-01-01','2026-01-01')")
+            db.execute("DROP TABLE alert_notes")
+        status, data, headers = admin.post("/api/alerts/1/notes", {"body": "password=hunter2"})
+        self.assertEqual(status, 500)
+        self.assertEqual(data["error"], "internal error; it has been recorded on the Health page")
+        self.assertNotIn("hunter2", json.dumps(data))
+        self.assertEqual(headers["Cache-Control"], "no-store")
+
+
+>>>>>>> upstream/main
 if __name__ == "__main__":
     unittest.main()

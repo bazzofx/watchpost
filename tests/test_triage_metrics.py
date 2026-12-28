@@ -31,7 +31,11 @@ def add_alert(conn, severity="critical", created=0, acked=None, resolved=None, s
 
 class DbTestCase(unittest.TestCase):
     def setUp(self):
+<<<<<<< HEAD
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+=======
+        self.tmp = tempfile.TemporaryDirectory()
+>>>>>>> upstream/main
         self.addCleanup(self.tmp.cleanup)
         self.conn = connect(os.path.join(self.tmp.name, "t.db"))
         self.addCleanup(self.conn.close)
@@ -231,7 +235,11 @@ class TriageApiTests(ServerTestCase):
 class MigrationTests(unittest.TestCase):
     def test_v6_database_gains_acknowledged_at_and_keeps_rows_null(self):
         self.assertEqual(SCHEMA_VERSION, 15)
+<<<<<<< HEAD
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+=======
+        with tempfile.TemporaryDirectory() as tmp:
+>>>>>>> upstream/main
             path = os.path.join(tmp, "v6.db")
             conn = connect(path)
             init_schema(conn)

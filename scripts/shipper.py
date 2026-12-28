@@ -20,8 +20,11 @@ a file, never from the command line, and is never logged.
 """
 
 import argparse
+<<<<<<< HEAD
 import collections
 import datetime
+=======
+>>>>>>> upstream/main
 import ipaddress
 import json
 import os
@@ -127,6 +130,7 @@ class TailedFile:
         return {"inode": self.inode, "offset": self.offset} if self.inode is not None else None
 
 
+<<<<<<< HEAD
 class BurstGuard:
     """Turn a flood from one client into one summary event instead of thousands of rows.
 
@@ -232,24 +236,43 @@ class BurstGuard:
                             f"({burst['suppressed']} line(s) suppressed by the agent)"),
             }))
         return summaries
+=======
+class NoIngestRedirect(urllib.request.HTTPRedirectHandler):
+    """Only send an authenticated batch to the operator's configured endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+>>>>>>> upstream/main
 
 
 class Shipper:
     def __init__(self, url, token, files, state_path, batch_lines=500, batch_bytes=1024 * 1024,
+<<<<<<< HEAD
                  year=None, from_start=False, cafile=None, timeout=30, sleep=time.sleep,
                  burst_threshold=50, burst_window=5.0):
+=======
+                 year=None, from_start=False, cafile=None, timeout=30, sleep=time.sleep):
+>>>>>>> upstream/main
         if urllib.parse.urlparse(url).scheme not in ("http", "https"):
             raise FatalError(f"url must be http(s), got {url!r}")  # urlopen would also take file:// and ftp://
         self.url, self.token = url.rstrip("/"), token
         self.state_path = Path(state_path)
         self.batch_lines, self.batch_bytes, self.year = batch_lines, batch_bytes, year
         self.timeout, self.sleep = timeout, sleep
+<<<<<<< HEAD
         self.context = ssl.create_default_context(cafile=cafile) if url.startswith("https:") else None
         state = self._load_state()
         self.files = [TailedFile(path, fmt, source, state, from_start) for path, fmt, source in files]
         self.burst = BurstGuard(burst_threshold, burst_window) if burst_threshold > 0 else None
         self.stats = {"batches": 0, "lines": 0, "skipped_batches": 0, "retries": 0, "summaries": 0,
                       "suppressed": 0}
+=======
+        context = ssl.create_default_context(cafile=cafile) if url.startswith("https:") else None
+        self.opener = urllib.request.build_opener(NoIngestRedirect, urllib.request.HTTPSHandler(context=context))
+        state = self._load_state()
+        self.files = [TailedFile(path, fmt, source, state, from_start) for path, fmt, source in files]
+        self.stats = {"batches": 0, "lines": 0, "skipped_batches": 0, "retries": 0}
+>>>>>>> upstream/main
 
     def _load_state(self):
         try:
@@ -276,11 +299,20 @@ class Shipper:
             f"{self.url}/api/ingest/upload?{urllib.parse.urlencode(query)}", data=b"".join(lines),
             method="POST", headers={"Authorization": f"Bearer {self.token}", "Content-Type": "text/plain"})
         try:
+<<<<<<< HEAD
             with urllib.request.urlopen(request, timeout=self.timeout, context=self.context) as resp:
+=======
+            with self.opener.open(request, timeout=self.timeout) as resp:
+>>>>>>> upstream/main
                 body = json.loads(resp.read() or b"null")
                 status = resp.status
         except urllib.error.HTTPError as exc:
             with exc:
+<<<<<<< HEAD
+=======
+                if 300 <= exc.code < 400:
+                    raise FatalError("ingest URL redirected; configure the final endpoint") from exc
+>>>>>>> upstream/main
                 try:
                     body = json.loads(exc.read() or b"null")
                 except ValueError:
@@ -295,6 +327,7 @@ class Shipper:
             log(f"{tailed.path}: server refused a batch of {len(lines)} line(s) ({status}: {reason}); skipping it")
         return status
 
+<<<<<<< HEAD
     def post_summary(self, tailed, event):
         """Send one coalesced burst summary through the JSON ingest endpoint.
 
@@ -356,6 +389,11 @@ class Shipper:
         """Send everything currently available. Returns the number of lines sent or skipped."""
         total = 0
         self._flush_summaries()
+=======
+    def ship_once(self, max_retries=None):
+        """Send everything currently available. Returns the number of lines sent or skipped."""
+        total = 0
+>>>>>>> upstream/main
         for tailed in self.files:
             while True:
                 lines, end = tailed.read_lines(self.batch_lines, self.batch_bytes)
@@ -364,6 +402,7 @@ class Shipper:
                         tailed.commit(end)
                         self.save_state()
                     break
+<<<<<<< HEAD
                 if self.burst:
                     lines = self.burst.filter(lines, tailed.fmt, tailed.source)
                 if lines:
@@ -374,6 +413,12 @@ class Shipper:
                 tailed.commit(end)
                 self.save_state()
         self._flush_summaries()
+=======
+                self._send_with_backoff(tailed, lines, max_retries)
+                tailed.commit(end)
+                self.save_state()
+                total += len(lines)
+>>>>>>> upstream/main
         return total
 
     def _send_with_backoff(self, tailed, lines, max_retries):
@@ -381,6 +426,13 @@ class Shipper:
         while True:
             try:
                 status = self.post(tailed, lines)
+<<<<<<< HEAD
+=======
+            except FatalError:
+                # A first-time tail needs its batch start on disk before exiting.
+                self.save_state()
+                raise
+>>>>>>> upstream/main
             except (OSError, ValueError) as exc:  # URLError, timeouts, resets, bad JSON from a proxy
                 status, problem = None, f"{type(exc).__name__}: {getattr(exc, 'reason', exc)}"
             else:
@@ -456,11 +508,14 @@ def main(argv=None):
     parser.add_argument("--token-file", help="file holding the token (mode 0600 recommended)")
     parser.add_argument("--interval", type=float, default=2.0, help="seconds between polls")
     parser.add_argument("--batch-lines", type=int, default=500)
+<<<<<<< HEAD
     parser.add_argument("--burst-threshold", type=int, default=50,
                         help="web lines from one client within --burst-window before the rest are "
                              "coalesced into one summary event (0 disables)")
     parser.add_argument("--burst-window", type=float, default=5.0,
                         help="seconds that define a burst (default: %(default)s)")
+=======
+>>>>>>> upstream/main
     parser.add_argument("--year", type=int, help="year for BSD syslog lines (default: server decides)")
     parser.add_argument("--from-start", action="store_true",
                         help="ship existing content of files seen for the first time (default: only new lines)")
@@ -475,6 +530,7 @@ def main(argv=None):
         token = read_token(args)
         files = [parse_file_spec(spec) for spec in args.file]
         shipper = Shipper(args.url, token, files, args.state, batch_lines=args.batch_lines, year=args.year,
+<<<<<<< HEAD
                           from_start=args.from_start, cafile=args.cafile,
                           burst_threshold=args.burst_threshold, burst_window=args.burst_window)
         try:
@@ -483,6 +539,13 @@ def main(argv=None):
                 log(f"done: {sent} line(s) processed, {shipper.stats['skipped_batches']} batch(es) "
                     f"skipped, {shipper.stats['suppressed']} line(s) suppressed across "
                     f"{shipper.stats['bursts']} burst(s)")
+=======
+                          from_start=args.from_start, cafile=args.cafile)
+        try:
+            if args.once:
+                sent = shipper.ship_once(max_retries=args.max_retries)
+                log(f"done: {sent} line(s) processed, {shipper.stats['skipped_batches']} batch(es) skipped")
+>>>>>>> upstream/main
                 return 0
             log(f"shipping {len(files)} file(s) to {args.url} every {args.interval}s")
             shipper.run(args.interval)

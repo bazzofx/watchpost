@@ -2,15 +2,23 @@
 
 import base64
 import os
+<<<<<<< HEAD
 import sqlite3
+=======
+>>>>>>> upstream/main
 import tempfile
 import unittest
 from datetime import timedelta
 from unittest import mock
 
+<<<<<<< HEAD
 from tests.helpers import ADMIN_PW, ANALYST_PW, VIEWER_PW, Client, ServerTestCase
 from watchpost import auth, totp
 from watchpost.config import Config
+=======
+from tests.helpers import ANALYST_PW, VIEWER_PW, Client, ServerTestCase
+from watchpost import auth, totp
+>>>>>>> upstream/main
 from watchpost.db import SCHEMA_VERSION, connect, init_schema, iso, utcnow
 
 RFC_KEY = b"12345678901234567890"  # RFC 6238 Appendix B, SHA-1 seed
@@ -293,7 +301,11 @@ class MfaApiTests(ServerTestCase):
 class MigrationTests(unittest.TestCase):
     def test_v7_database_gains_mfa_and_session_ids(self):
         self.assertEqual(SCHEMA_VERSION, 15)
+<<<<<<< HEAD
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+=======
+        with tempfile.TemporaryDirectory() as tmp:
+>>>>>>> upstream/main
             path = os.path.join(tmp, "v7.db")
             conn = connect(path)
             init_schema(conn)
@@ -323,7 +335,12 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(tuple(user), (None, None))
             result = auth.login(conn, "alice", "alice-password-123", 3600)
             self.assertIsInstance(result, tuple)  # not enrolled: one step, as before
+<<<<<<< HEAD
             listed = auth.list_sessions(conn, "alice")
+=======
+            listed, omitted = auth.list_sessions(conn, "alice")
+            self.assertEqual(omitted, 0)
+>>>>>>> upstream/main
             self.assertEqual(len(listed), 3)
             init_schema(conn)  # idempotent
             self.assertEqual(sorted(r[0] for r in conn.execute("SELECT sid FROM sessions")),
