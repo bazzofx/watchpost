@@ -4,10 +4,7 @@ import hashlib
 import hmac
 import json
 import os
-<<<<<<< HEAD
-=======
 import re
->>>>>>> upstream/main
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -45,13 +42,6 @@ CREATE INDEX IF NOT EXISTS idx_events_user ON events(user, ts);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type, ts);
 CREATE INDEX IF NOT EXISTS idx_events_batch ON events(batch_id);
 -- 6.0: indexes for the hot read paths, chosen from EXPLAIN QUERY PLAN on a 100k-event load test
-<<<<<<< HEAD
--- (scripts/loadtest.py). User filters compare case-insensitively, which the BINARY idx_events_user cannot
--- serve; the NOCASE one also serves `user LIKE 'prefix%'`. dest_ip lets `(src_ip = ? OR dest_ip = ?)` use
--- two index lookups instead of a scan. ingested_at and synthetic back the dashboard and metrics counts.
-CREATE INDEX IF NOT EXISTS idx_events_user_nocase ON events(user COLLATE NOCASE, ts);
-CREATE INDEX IF NOT EXISTS idx_events_host ON events(host, ts);
-=======
 -- (scripts/loadtest.py). User and host filters compare case-insensitively, which the BINARY indexes
 -- cannot serve; the NOCASE ones also serve `user LIKE 'prefix%'` and `host LIKE 'prefix%'`. dest_ip lets
 -- `(src_ip = ? OR dest_ip = ?)` use two index lookups instead of a scan. ingested_at and synthetic back
@@ -59,15 +49,12 @@ CREATE INDEX IF NOT EXISTS idx_events_host ON events(host, ts);
 CREATE INDEX IF NOT EXISTS idx_events_user_nocase ON events(user COLLATE NOCASE, ts);
 CREATE INDEX IF NOT EXISTS idx_events_host ON events(host, ts);
 CREATE INDEX IF NOT EXISTS idx_events_host_nocase ON events(host COLLATE NOCASE, ts);
->>>>>>> upstream/main
 CREATE INDEX IF NOT EXISTS idx_events_dest_ip ON events(dest_ip, ts);
 CREATE INDEX IF NOT EXISTS idx_events_severity ON events(severity, ts);
 CREATE INDEX IF NOT EXISTS idx_events_ingested ON events(ingested_at);
 CREATE INDEX IF NOT EXISTS idx_events_synthetic ON events(synthetic);
 -- 10.0: log source health reads each (source, host) pair's arrivals, newest first (watchpost/sources.py).
 CREATE INDEX IF NOT EXISTS idx_events_source_host ON events(source, host, ingested_at);
-<<<<<<< HEAD
-=======
 -- Source equality compares with COLLATE NOCASE (ASCII), the same way host does. Grouping by source
 -- stays exact and still reads the stored spelling. A source prefix uses this index too.
 CREATE INDEX IF NOT EXISTS idx_events_source_nocase ON events(source COLLATE NOCASE, ts);
@@ -78,7 +65,6 @@ CREATE INDEX IF NOT EXISTS idx_events_outcome_nocase ON events(outcome COLLATE N
 -- Grouping by batch_id stays the stored spelling. A prefix uses this index too.
 -- Exact batch reads (ingest publish) still use idx_events_batch.
 CREATE INDEX IF NOT EXISTS idx_events_batch_nocase ON events(batch_id COLLATE NOCASE, ts);
->>>>>>> upstream/main
 
 CREATE TABLE IF NOT EXISTS ingest_batches (
     id TEXT PRIMARY KEY,
@@ -93,12 +79,9 @@ CREATE TABLE IF NOT EXISTS ingest_batches (
     submitted_by TEXT NOT NULL,
     detection_status TEXT NOT NULL
 );
-<<<<<<< HEAD
-=======
 -- Health counts recent batches; detection recovery updates failed ones by time.
 CREATE INDEX IF NOT EXISTS idx_ingest_batches_created ON ingest_batches(created_at);
 CREATE INDEX IF NOT EXISTS idx_ingest_batches_detection ON ingest_batches(detection_status, created_at);
->>>>>>> upstream/main
 
 CREATE TABLE IF NOT EXISTS rules (
     id TEXT PRIMARY KEY,
@@ -124,11 +107,8 @@ CREATE TABLE IF NOT EXISTS rule_history (
     change_request_id INTEGER,
     note TEXT
 );
-<<<<<<< HEAD
-=======
 -- One rule's versions, newest first (watchpost/improve.py list_rule_history).
 CREATE INDEX IF NOT EXISTS idx_rule_history_rule ON rule_history(rule_id, version);
->>>>>>> upstream/main
 
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -151,11 +131,8 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status);
 CREATE INDEX IF NOT EXISTS idx_alerts_rule_group ON alerts(rule_id, group_key);
-<<<<<<< HEAD
-=======
 -- Alert list rule_id compares with COLLATE NOCASE (ASCII). The group index stays exact.
 CREATE INDEX IF NOT EXISTS idx_alerts_rule_nocase ON alerts(rule_id COLLATE NOCASE);
->>>>>>> upstream/main
 
 CREATE TABLE IF NOT EXISTS alert_events (
     alert_id INTEGER NOT NULL,
@@ -171,11 +148,8 @@ CREATE TABLE IF NOT EXISTS alert_notes (
     body TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
-<<<<<<< HEAD
-=======
 -- Alert detail reads one alert's notes, newest id first.
 CREATE INDEX IF NOT EXISTS idx_alert_notes_alert ON alert_notes(alert_id, id);
->>>>>>> upstream/main
 
 CREATE TABLE IF NOT EXISTS alert_activity (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -185,11 +159,8 @@ CREATE TABLE IF NOT EXISTS alert_activity (
     detail TEXT,
     created_at TEXT NOT NULL
 );
-<<<<<<< HEAD
-=======
 -- Alert detail reads one alert's activity, newest id first.
 CREATE INDEX IF NOT EXISTS idx_alert_activity_alert ON alert_activity(alert_id, id);
->>>>>>> upstream/main
 
 CREATE TABLE IF NOT EXISTS detection_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -222,11 +193,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
 );
-<<<<<<< HEAD
-=======
 -- Login deletes expired sessions; the session list keeps ones that have not expired.
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
->>>>>>> upstream/main
 
 -- 8.0: the password step of a login for an account with TOTP enrolled. Short-lived; only the hash is stored.
 CREATE TABLE IF NOT EXISTS mfa_pending (
@@ -288,11 +256,8 @@ CREATE TABLE IF NOT EXISTS error_log (
     message TEXT NOT NULL,
     guidance TEXT
 );
-<<<<<<< HEAD
-=======
 -- Health counts one component's recent errors.
 CREATE INDEX IF NOT EXISTS idx_error_log_component ON error_log(component, created_at);
->>>>>>> upstream/main
 
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -332,39 +297,6 @@ CREATE TABLE IF NOT EXISTS incident_alerts (
 );
 CREATE INDEX IF NOT EXISTS idx_incident_alerts_incident ON incident_alerts(incident_id);
 
-<<<<<<< HEAD
--- Rolled-up routine events: what the hot store keeps once Category C rows age out, so trends and
--- counts survive the detail. Written and deleted-from in the same transaction by the retention pass.
-CREATE TABLE IF NOT EXISTS event_rollups (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    bucket_start TEXT NOT NULL,
-    event_type TEXT NOT NULL,
-    source TEXT NOT NULL,
-    host TEXT NOT NULL DEFAULT '',
-    outcome TEXT NOT NULL DEFAULT '',
-    severity TEXT NOT NULL,
-    events INTEGER NOT NULL,
-    first_seen TEXT NOT NULL,
-    last_seen TEXT NOT NULL,
-    UNIQUE (bucket_start, event_type, source, host, outcome, severity)
-);
-CREATE INDEX IF NOT EXISTS idx_rollups_bucket ON event_rollups(bucket_start);
-
--- Bounded quarantine for rejected input: why it was refused, and (only when an operator opts in)
--- a short redacted excerpt. Self-limiting: a row ceiling and a TTL, enforced on every write.
-CREATE TABLE IF NOT EXISTS quarantine (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    received_at TEXT NOT NULL,
-    source TEXT NOT NULL,
-    batch_id TEXT,
-    record_index INTEGER,
-    reason TEXT NOT NULL,
-    record TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_quarantine_received ON quarantine(received_at);
-
-=======
->>>>>>> upstream/main
 CREATE TABLE IF NOT EXISTS assets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -409,12 +341,9 @@ CREATE TABLE IF NOT EXISTS rule_suppression_windows (
 );
 CREATE INDEX IF NOT EXISTS idx_rule_suppression_windows_active
     ON rule_suppression_windows(rule_id, starts_at, expires_at);
-<<<<<<< HEAD
-=======
 -- Every detection reads windows that are open now (ended_at IS NULL).
 CREATE INDEX IF NOT EXISTS idx_rule_windows_open
     ON rule_suppression_windows(expires_at, starts_at) WHERE ended_at IS NULL;
->>>>>>> upstream/main
 
 -- 5.0: hunting. A saved search stores the query text; time terms like last:24h resolve when it runs.
 -- 9.0: imported Sigma rules. The rule itself is a row in `rules` (id sigma_<slug>); this keeps the original
@@ -484,8 +413,6 @@ CREATE TABLE IF NOT EXISTS dashboard_views (
     updated_at TEXT NOT NULL,
     UNIQUE(owner, name COLLATE NOCASE)
 );
-<<<<<<< HEAD
-=======
 
 -- Threat intelligence (threat_intel.py): named lists of hostile addresses and networks.
 CREATE TABLE IF NOT EXISTS threat_feeds (
@@ -564,7 +491,6 @@ CREATE TABLE IF NOT EXISTS playbook_outbox (
     sent_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_playbook_outbox_due ON playbook_outbox(status, next_attempt_at);
->>>>>>> upstream/main
 """
 
 # Columns added after 1.0. Existing databases gain them in place on startup.
@@ -572,11 +498,6 @@ ADDED_COLUMNS = [
     ("rules", "techniques", "TEXT"),
     ("events", "dest_port", "INTEGER"),
     ("events", "bytes", "INTEGER"),
-<<<<<<< HEAD
-    ("events", "http_status", "INTEGER"),
-    ("events", "tier", "TEXT"),
-=======
->>>>>>> upstream/main
     ("detection_runs", "correlation", "TEXT"),
     # Asset weighting: the rule's severity, the matched assets (JSON), and why the severity changed.
     ("alerts", "base_severity", "TEXT"),
@@ -596,10 +517,7 @@ ADDED_COLUMNS = [
     # 8.0: a non-secret session id (for listing and revoking) and when the session was last used.
     ("sessions", "sid", "TEXT"),
     ("sessions", "last_seen_at", "TEXT"),
-<<<<<<< HEAD
-=======
     ("sessions", "public_demo", "INTEGER NOT NULL DEFAULT 0"),
->>>>>>> upstream/main
     # 13.0: least-privilege bearer tokens. Existing ingest tokens retain their original behavior.
     ("api_tokens", "role", "TEXT NOT NULL DEFAULT 'analyst'"),
     ("api_tokens", "capabilities", "TEXT NOT NULL DEFAULT '[\"ingest\"]'"),
@@ -607,13 +525,10 @@ ADDED_COLUMNS = [
     # 15.0: reviewed fields that replace a rule's built-in alert deduplication key.
     ("rules", "grouping", "TEXT NOT NULL DEFAULT '[]'"),
     ("rule_history", "grouping", "TEXT NOT NULL DEFAULT '[]'"),
-<<<<<<< HEAD
-=======
     # What threat intelligence lists the event's source or destination address ("feed: note"), or NULL.
     ("events", "threat", "TEXT"),
     # Correlation rules an incident's alerts complete (correlate.PATTERNS), as [{"id", "alert_ids"}].
     ("incidents", "patterns", "TEXT NOT NULL DEFAULT '[]'"),
->>>>>>> upstream/main
 ]
 
 
@@ -640,110 +555,6 @@ class Connection(sqlite3.Connection):
     audit_key = None
 
 
-<<<<<<< HEAD
-def connect(db_path, audit_key=None):
-    """Open a connection.
-
-    Deliberately cheap: the server opens one of these per HTTP request, so nothing here may take a
-    lock. Journal mode and durability are set once in init_schema() instead.
-    """
-    if db_path != ":memory:":
-        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path, timeout=10, isolation_level=None, factory=Connection)
-    conn.audit_key = audit_key or None
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    # A writer that has to wait longer than this is a sign of overload rather than a slow query, so
-    # the wait is bounded below the shipper's own 30 s request timeout: queuing beats failing, but a
-    # caller should still get a real error rather than a broken pipe.
-    conn.execute("PRAGMA busy_timeout = 20000")
-    return conn
-
-
-@contextmanager
-def transaction(conn):
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        yield conn
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
-    else:
-        conn.execute("COMMIT")
-
-
-def _init_search(conn):
-    """Create the events full-text index when the build supports it, and keep it in sync.
-
-    Uses the FTS5 trigram tokenizer, which answers a substring `LIKE '%term%'` query through an
-    index (see `queries.search_events` for which terms use it). It costs substantially more space
-    than a word tokenizer, so `SIEM_SEARCH_FTS=0` skips it entirely and search falls back to the
-    plain LIKE scan. Returns True when the index exists and is ready.
-    """
-    if os.environ.get("SIEM_SEARCH_FTS", "1") == "0":
-        return False
-    try:
-        exists = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='events_fts'").fetchone() is not None
-        if not exists:
-            conn.execute(
-                "CREATE VIRTUAL TABLE events_fts USING fts5("
-                "message, tokenize='trigram', content='events')")
-        # Triggers keep the index in step with the content table. The DELETE trigger uses FTS5's
-        # special 'delete' command, because an external-content table has no rows of its own.
-        conn.execute(
-            "CREATE TRIGGER IF NOT EXISTS trg_events_fts_ins AFTER INSERT ON events BEGIN "
-            "INSERT INTO events_fts(rowid, message) VALUES (new.id, new.message); END")
-        conn.execute(
-            "CREATE TRIGGER IF NOT EXISTS trg_events_fts_del AFTER DELETE ON events BEGIN "
-            "INSERT INTO events_fts(events_fts, rowid, message) VALUES ('delete', old.id, old.message); END")
-        if not exists:
-            # A database upgraded in place may already hold events; index them once.
-            conn.execute("INSERT INTO events_fts(events_fts) VALUES ('rebuild')")
-        return True
-    except sqlite3.Error:
-        return False
-
-
-def fts_available(conn):
-    """True when the events full-text index exists and can serve search queries."""
-    try:
-        return conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='events_fts'").fetchone() is not None
-    except sqlite3.Error:
-        return False
-
-
-def init_schema(conn):
-    """Create or upgrade the schema. Also sets the file-level pragmas, exactly once at startup."""
-    conn.executescript(SCHEMA)
-    for table, column, kind in ADDED_COLUMNS:
-        existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
-        if column not in existing:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
-    _init_search(conn)
-    # Journal mode and durability belong to the database file, not to a connection, and WAL persists
-    # once set — so this is done here rather than in connect(), which runs on every request.
-    if conn.execute("PRAGMA journal_mode").fetchone()[0] != "memory":
-        conn.execute("PRAGMA journal_mode = WAL")
-        # WAL with NORMAL is the usual pairing: an fsync at checkpoints rather than on every commit,
-        # which is a large throughput win under sustained ingest. A process crash stays safe; losing
-        # the last transactions is only possible on power loss or a kernel panic. Set FULL to refuse
-        # that trade.
-        conn.execute("PRAGMA synchronous = NORMAL")
-    # Sessions from before 8.0 get an id so they can be listed and revoked like new ones.
-    conn.execute("UPDATE sessions SET sid = lower(hex(randomblob(8))) WHERE sid IS NULL")
-    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_sid ON sessions(sid)")
-    # 4.0: hash-chained audit log. Rows written before the chain existed are never hashed here: the server
-    # would be signing whatever the database file says, including rows someone rewrote before a restart.
-    with transaction(conn):
-        audit_columns = {r["name"] for r in conn.execute("PRAGMA table_info(audit_log)")}
-        for column in ("prev_hash", "hash"):
-            if column not in audit_columns:
-                conn.execute(f"ALTER TABLE audit_log ADD COLUMN {column} TEXT")
-        _start_audit_chain(conn)
-        _check_chain_key(conn)
-=======
 def _private_db_uri(path):
     # SQLite's POSIX VFS copies the database mode to its journal, WAL and SHM.
     try:
@@ -752,7 +563,8 @@ def _private_db_uri(path):
         pass  # Keep the operator's permissions on existing databases.
     else:
         try:
-            os.fchmod(fd, 0o600)  # Restore owner bits masked by a restrictive umask.
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)  # Restore owner bits masked by a restrictive umask. # Restore owner bits masked by a restrictive umask.
         finally:
             os.close(fd)
     # If the file disappears before SQLite opens it, fail instead of recreating it.
@@ -929,7 +741,6 @@ def init_schema(conn):
         _start_audit_chain(conn)
         _check_chain_key(conn)
         sigma.upgrade_stored_rules(conn)
->>>>>>> upstream/main
     conn.execute(
         "INSERT INTO meta(key, value) VALUES ('schema_version', ?)"
         " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (str(SCHEMA_VERSION),)
@@ -1000,11 +811,7 @@ def _set_meta_key_id(conn, key_id):
 
 def _check_chain_key(conn):
     """At startup: refuse to run with a key other than the one the chain was started with."""
-<<<<<<< HEAD
-    first = conn.execute(f"SELECT {', '.join(AUDIT_FIELDS)} FROM audit_log WHERE hash IS NOT NULL"
-=======
     first = conn.execute(f"SELECT {_audit_columns_sql()} FROM audit_log WHERE hash IS NOT NULL"
->>>>>>> upstream/main
                          " ORDER BY id LIMIT 1").fetchone()
     declared = _declared(first)["key_id"] if first else _UNDECLARED
     key_id = audit_key_id(conn.audit_key)
@@ -1017,10 +824,6 @@ def _check_chain_key(conn):
 def audit(conn, actor, action, target=None, detail=None):
     # Reading the previous hash and inserting must happen under one write lock, or two writers could link to
     # the same predecessor. Callers inside transaction() already hold it (BEGIN IMMEDIATE); otherwise take it.
-<<<<<<< HEAD
-    key = getattr(conn, "audit_key", None)
-    own = not conn.in_transaction
-=======
     # A managed transaction that has already been committed must not start a second one: that commit would
     # make this audit row durable after the caller has lost the ability to roll the domain write back.
     key = getattr(conn, "audit_key", None)
@@ -1029,7 +832,6 @@ def audit(conn, actor, action, target=None, detail=None):
         raise TransactionBoundaryError(
             "transaction closed early; refusing to write an audit row the caller can no longer roll back")
     own = depth is None and not conn.in_transaction
->>>>>>> upstream/main
     if own:
         conn.execute("BEGIN IMMEDIATE")
     try:
@@ -1049,14 +851,6 @@ def audit(conn, actor, action, target=None, detail=None):
         digest = audit_hash(prev_hash, dict(zip(AUDIT_FIELDS, (cur.lastrowid, *values))), key)
         conn.execute("UPDATE audit_log SET prev_hash = ?, hash = ? WHERE id = ?", (prev_hash, digest, cur.lastrowid))
     except BaseException:
-<<<<<<< HEAD
-        if own:
-            conn.execute("ROLLBACK")
-        raise
-    else:
-        if own:
-            conn.execute("COMMIT")
-=======
         if own and conn.in_transaction:
             try:
                 conn.execute("ROLLBACK")
@@ -1074,7 +868,6 @@ def audit(conn, actor, action, target=None, detail=None):
                     except Exception:
                         pass
                 raise
->>>>>>> upstream/main
 
 
 _CONFIGURED_KEY = object()
@@ -1100,13 +893,9 @@ def verify_chain(conn, key=_CONFIGURED_KEY):
     entries, prev_id, prev_hash, head, first_break, started = 0, None, GENESIS_HASH, None, None, None
     legacy = {"entries": 0, "last_id": None}
     # One SELECT reads one consistent snapshot, even while other connections append.
-<<<<<<< HEAD
-    cur = conn.execute(f"SELECT {', '.join(AUDIT_FIELDS)}, prev_hash, hash FROM audit_log ORDER BY id")
-=======
     cur = conn.execute(
         f"SELECT {_audit_columns_sql()}, {_sql_ident('prev_hash')}, {_sql_ident('hash')} FROM audit_log ORDER BY id"
     )
->>>>>>> upstream/main
     for row in cur:
         row_id, stored_prev, stored_hash = row[0], row[6], row[7]
         if started is None and stored_hash is None:

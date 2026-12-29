@@ -1,18 +1,5 @@
 """Runtime configuration, read from environment variables only.
 
-<<<<<<< HEAD
-Secrets are never hard-coded. If SIEM_ADMIN_PASSWORD / SIEM_ANALYST_PASSWORD are
-unset on first start, random passwords are generated and written once to
-data/initial_credentials.txt (mode 0600) instead of being logged. A read-only
-`viewer` account is created only when SIEM_VIEWER_PASSWORD is set.
-"""
-
-import os
-from dataclasses import dataclass
-from pathlib import Path
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-=======
 Secrets are never hard-coded. Blank values count as unset. If SIEM_ADMIN_PASSWORD /
 SIEM_ANALYST_PASSWORD are unset on first start, random passwords are generated and
 written once to data/initial_credentials.txt (mode 0600) instead of being logged.
@@ -258,7 +245,6 @@ def _days(name):
     """A whole number of days from the environment, or None when the variable is unset or empty."""
     value = os.environ.get(name, "").strip()
     return int(value) if value else None
->>>>>>> upstream/main
 
 
 @dataclass
@@ -272,11 +258,7 @@ class Config:
     max_batch_events: int
     admin_password: str | None
     analyst_password: str | None
-<<<<<<< HEAD
-    # Live syslog listener (off unless SIEM_SYSLOG=1). Loopback by default: syslog is unauthenticated.
-=======
     # Live syslog listener (off unless SIEM_SYSLOG=1). Loopback by default: plain syslog is unauthenticated.
->>>>>>> upstream/main
     syslog_enabled: bool = False
     syslog_bind: str = "127.0.0.1"
     syslog_port: int = 5514
@@ -289,73 +271,11 @@ class Config:
     login_rate_per_minute: float = 10.0
     rate_burst: int = 300
     rate_per_minute: float = 1200.0
-<<<<<<< HEAD
-    # Behind a reverse proxy on loopback, take the client IP from the last X-Forwarded-For entry.
-=======
     # Behind a reverse proxy on loopback, take the client IP from the last entry of the one X-Forwarded-For header.
->>>>>>> upstream/main
     trust_proxy: bool = False
     # Attack storyline auto-replay for public demos (off unless SIEM_DEMO_LOOP=<minutes between runs>).
     demo_loop_minutes: int = 0
     demo_loop_speed: float = 1.0
-<<<<<<< HEAD
-    # Retention. Events older than `hot_hours` move into per-day archive files under `archive_dir`.
-    # 0 (the default) keeps everything: nothing is moved or deleted unless an operator opts in.
-    hot_hours: int = 0
-    # How long Category C (routine) traffic stays hot before it expires and is folded into rollups.
-    # 0 means "use hot_hours", i.e. no early expiry. It is clamped to never exceed hot_hours.
-    routine_hours: int = 0
-    archive_dir: str = ""
-    # Retention policy. "age" (default): keep everything for hot_hours, then archive it.
-    # "alerts": keep only the events an alert references and discard the rest, older than the grace
-    # window below. Linked evidence is kept whatever its age — that is the point of the policy.
-    retention_mode: str = "age"
-    # Grace window for unlinked events in "alerts" mode. 0 derives a safe value from the enabled rules
-    # (their widest lookback + longest history + 1h): discarding sooner would starve the history rules
-    # of the baseline they compare against.
-    keep_unlinked_hours: int = 0
-    # "alerts" mode archives before deleting by default; True deletes outright and frees the disk now.
-    discard_archive: bool = False
-    # HMAC key for the hash-chained audit log. Unset: plain SHA-256, which detects edits but not a full rewrite.
-    audit_key: str | None = None
-
-    @classmethod
-    def from_env(cls, **overrides):
-        db_path = os.environ.get("SIEM_DB", str(BASE_DIR / "data" / "watchpost.db"))
-        values = dict(
-            db_path=db_path,
-            # Loopback by default. Binding 0.0.0.0 (e.g. on Replit) is an explicit choice.
-            host=os.environ.get("SIEM_HOST", "127.0.0.1"),
-            port=int(os.environ.get("SIEM_PORT", os.environ.get("PORT", "8080"))),
-            session_ttl_seconds=int(os.environ.get("SIEM_SESSION_TTL", "28800")),
-            secure_cookies=os.environ.get("SIEM_SECURE_COOKIES", "0") == "1",
-            max_upload_bytes=int(os.environ.get("SIEM_MAX_UPLOAD_BYTES", str(5 * 1024 * 1024))),
-            max_batch_events=int(os.environ.get("SIEM_MAX_BATCH_EVENTS", "20000")),
-            admin_password=os.environ.get("SIEM_ADMIN_PASSWORD") or None,
-            analyst_password=os.environ.get("SIEM_ANALYST_PASSWORD") or None,
-            syslog_enabled=os.environ.get("SIEM_SYSLOG", "0") == "1",
-            syslog_bind=os.environ.get("SIEM_SYSLOG_BIND", "127.0.0.1"),
-            syslog_port=int(os.environ.get("SIEM_SYSLOG_PORT", "5514")),
-            syslog_allow=os.environ.get("SIEM_SYSLOG_ALLOW", ""),
-            viewer_password=os.environ.get("SIEM_VIEWER_PASSWORD") or None,
-            rate_limit_enabled=os.environ.get("SIEM_RATE_LIMIT", "1") != "0",
-            login_rate_burst=int(os.environ.get("SIEM_LOGIN_RATE_BURST", "10")),
-            login_rate_per_minute=float(os.environ.get("SIEM_LOGIN_RATE_PER_MIN", "10")),
-            rate_burst=int(os.environ.get("SIEM_RATE_BURST", "300")),
-            rate_per_minute=float(os.environ.get("SIEM_RATE_PER_MIN", "1200")),
-            trust_proxy=os.environ.get("SIEM_TRUST_PROXY", "0") == "1",
-            demo_loop_minutes=int(os.environ.get("SIEM_DEMO_LOOP", "0")),
-            demo_loop_speed=float(os.environ.get("SIEM_DEMO_LOOP_SPEED", "1")),
-            hot_hours=int(os.environ.get("SIEM_HOT_HOURS", "0")),
-            routine_hours=int(os.environ.get("SIEM_ROUTINE_HOURS", "0")),
-            archive_dir=os.environ.get("SIEM_ARCHIVE_DIR", str(Path(db_path).parent / "archive")),
-            retention_mode=os.environ.get("SIEM_RETENTION_MODE", "age").strip().lower(),
-            keep_unlinked_hours=int(os.environ.get("SIEM_KEEP_UNLINKED_HOURS", "0")),
-            discard_archive=os.environ.get("SIEM_DISCARD_ARCHIVE", "0") == "1",
-            audit_key=os.environ.get("SIEM_AUDIT_KEY") or None,
-        )
-        values.update(overrides)
-=======
     # Public live landing (off unless SIEM_PUBLIC_DEMO=1): a password-free read-only viewer session and an
     # aggregate-only pulse for the signed-out page. Needs an enabled `viewer` user without MFA.
     public_demo: bool = False
@@ -390,6 +310,9 @@ class Config:
     syslog_tls_client_ca: str | None = None
     syslog_tls_port: int = 6514
     syslog_plaintext: bool | None = None  # None: plaintext only when TLS is not configured
+
+    # Agent installers (agent_bundle.py): the CA certificate handed to agents. Default: ca.pem next to the database.
+    agent_ca: str | None = None
 
     def __post_init__(self):
         self.db_path = _coerce_db_path(self.db_path)
@@ -456,6 +379,7 @@ class Config:
             demo_loop_speed=os.environ.get("SIEM_DEMO_LOOP_SPEED"),
             public_demo=os.environ.get("SIEM_PUBLIC_DEMO"),
             audit_key=os.environ.get("SIEM_AUDIT_KEY"),
+            agent_ca=os.environ.get("SIEM_AGENT_CA") or None,
             retention_hot_days=_days("SIEM_RETENTION_HOT_DAYS"),
             retention_warm_days=_days("SIEM_RETENTION_WARM_DAYS"),
             retention_total_days=_days("SIEM_RETENTION_TOTAL_DAYS"),
@@ -476,5 +400,4 @@ class Config:
             # Name the variable that was actually set. A bad PORT must not be blamed on SIEM_PORT.
             text, name = _env_port_choice()
             values["port"] = _coerce_int(name, text, _PORT_MIN, _PORT_MAX, 8080)
->>>>>>> upstream/main
         return cls(**values)

@@ -12,12 +12,8 @@ TACTICS = [
     ("TA0002", "Execution"),
     ("TA0003", "Persistence"),
     ("TA0004", "Privilege Escalation"),
-<<<<<<< HEAD
-    ("TA0005", "Defense Evasion"),
-=======
     ("TA0005", "Stealth"),
     ("TA0112", "Defense Impairment"),
->>>>>>> upstream/main
     ("TA0006", "Credential Access"),
     ("TA0007", "Discovery"),
     ("TA0008", "Lateral Movement"),
@@ -28,18 +24,10 @@ TACTICS = [
 ]
 
 TECHNIQUES = {
-<<<<<<< HEAD
-    "T1595": ("Active Scanning", "Reconnaissance"),
-=======
->>>>>>> upstream/main
     "T1595.001": ("Active Scanning: Scanning IP Blocks", "Reconnaissance"),
     "T1595.002": ("Active Scanning: Vulnerability Scanning", "Reconnaissance"),
     "T1595.003": ("Active Scanning: Wordlist Scanning", "Reconnaissance"),
     "T1190": ("Exploit Public-Facing Application", "Initial Access"),
-<<<<<<< HEAD
-    "T1059": ("Command and Scripting Interpreter", "Execution"),
-=======
->>>>>>> upstream/main
     "T1133": ("External Remote Services", "Initial Access"),
     "T1078": ("Valid Accounts", "Initial Access"),
     "T1078.003": ("Valid Accounts: Local Accounts", "Initial Access"),
@@ -47,19 +35,6 @@ TECHNIQUES = {
     "T1098.001": ("Account Manipulation: Additional Cloud Credentials", "Persistence"),
     "T1136.003": ("Create Account: Cloud Account", "Persistence"),
     "T1548.003": ("Abuse Elevation Control Mechanism: Sudo and Sudo Caching", "Privilege Escalation"),
-<<<<<<< HEAD
-    "T1562.006": ("Impair Defenses: Indicator Blocking", "Defense Evasion"),
-    "T1562.008": ("Impair Defenses: Disable or Modify Cloud Logs", "Defense Evasion"),
-    "T1110": ("Brute Force", "Credential Access"),
-    "T1110.001": ("Brute Force: Password Guessing", "Credential Access"),
-    "T1110.003": ("Brute Force: Password Spraying", "Credential Access"),
-    "T1552.001": ("Unsecured Credentials: Credentials In Files", "Credential Access"),
-    "T1046": ("Network Service Discovery", "Discovery"),
-    "T1083": ("File and Directory Discovery", "Discovery"),
-    "T1530": ("Data from Cloud Storage", "Collection"),
-    "T1048": ("Exfiltration Over Alternative Protocol", "Exfiltration"),
-    "T1499": ("Endpoint Denial of Service", "Impact"),
-=======
     "T1685": ("Disable or Modify Tools", "Defense Impairment"),
     "T1685.002": ("Disable or Modify Tools: Disable or Modify Cloud Log", "Defense Impairment"),
     "T1110": ("Brute Force", "Credential Access"),
@@ -68,17 +43,11 @@ TECHNIQUES = {
     "T1046": ("Network Service Discovery", "Discovery"),
     "T1530": ("Data from Cloud Storage", "Collection"),
     "T1048": ("Exfiltration Over Alternative Protocol", "Exfiltration"),
->>>>>>> upstream/main
     "T1567": ("Exfiltration Over Web Service", "Exfiltration"),
 }
 
 _TACTIC_ORDER = {name: i for i, (_, name) in enumerate(TACTICS)}
 
-<<<<<<< HEAD
-
-def technique(technique_id):
-    """Return {"id", "name", "tactic"} for a catalog technique. Raises KeyError if unknown."""
-=======
 # ATT&CK v19 revoked these. Rules and labeled scenarios still pass the old ids.
 _REVOKED = {"T1562.006": "T1685", "T1562.008": "T1685.002"}
 
@@ -90,7 +59,6 @@ def _canonical(technique_id):
 def technique(technique_id):
     """Return {"id", "name", "tactic"} for a catalog technique. Raises KeyError if unknown."""
     technique_id = _canonical(technique_id)
->>>>>>> upstream/main
     name, tactic = TECHNIQUES[technique_id]
     return {"id": technique_id, "name": name, "tactic": tactic}
 
@@ -120,8 +88,6 @@ def catalog():
     return sorted(items, key=lambda t: (tactic_rank(t["tactic"]), t["id"]))
 
 
-<<<<<<< HEAD
-=======
 def _stored_technique_ids(raw):
     """Yield catalog ids named by one rule's stored mappings, revoked ids included.
 
@@ -149,23 +115,10 @@ def _stored_technique_ids(raw):
             continue
 
 
->>>>>>> upstream/main
 def coverage(rules, hits_by_rule):
     """Map each catalog technique to the rules that cover it and their alert counts.
 
     `rules`: [{"id", "name", "enabled", "techniques": [...]}]; `hits_by_rule`: {rule_id: alert count}.
-<<<<<<< HEAD
-    """
-    by_technique = {t["id"]: {**t, "rules": [], "hits": 0} for t in catalog()}
-    for rule in rules:
-        for t in rule.get("techniques") or []:
-            entry = by_technique.get(t["id"])
-            if entry is None:
-                continue
-            entry["rules"].append({"id": rule["id"], "name": rule["name"], "enabled": bool(rule["enabled"]),
-                                   "hits": hits_by_rule.get(rule["id"], 0)})
-            entry["hits"] += hits_by_rule.get(rule["id"], 0)
-=======
     Stored technique metadata is read through the catalog, so a revoked id counts as its current
     one and the catalog supplies the name and tactic. Each rule adds its alerts once per canonical
     id. A missing or unknown id is ignored.
@@ -184,7 +137,6 @@ def coverage(rules, hits_by_rule):
             entry["rules"].append({"id": rule_id, "name": rule["name"], "enabled": bool(rule["enabled"]),
                                    "hits": hits})
             entry["hits"] += hits
->>>>>>> upstream/main
     items = list(by_technique.values())
     for item in items:
         item["covered"] = any(r["enabled"] for r in item["rules"])
@@ -199,19 +151,13 @@ def coverage(rules, hits_by_rule):
 # Evidence levels, strongest first. Only "validated" counts as covered.
 LEVELS = ("validated", "mapped", "disabled", "gap")
 LEVEL_MEANING = {
-<<<<<<< HEAD
-    "validated": "An enabled rule detects a labeled synthetic attack that exercises this technique.",
-=======
     "validated": "An enabled rule detects a labeled test attack for this technique.",
->>>>>>> upstream/main
     "mapped": "An enabled rule maps here, but no labeled scenario proves it detects this technique. "
               "Not counted as covered.",
     "disabled": "Only disabled rules map here, so nothing is watching for it.",
     "gap": "No rule maps here.",
 }
 
-<<<<<<< HEAD
-=======
 # What a labeled scenario actually shows when a rule maps a technique the scenario does not exercise.
 # The clause is used only while that scenario is detected and the technique stays untagged, so a later
 # scenario that does exercise the technique drops the line (the technique is validated instead).
@@ -255,7 +201,6 @@ def mapped_why(technique_id, rules, scenarios):
     unique = list(dict.fromkeys(clauses))
     return "; ".join(unique) + "." if unique else None
 
->>>>>>> upstream/main
 
 def evidence(cov, lab_rules, scenarios):
     """Grade each technique in `coverage()` output by what the labeled scenarios prove.
@@ -271,14 +216,6 @@ def evidence(cov, lab_rules, scenarios):
         rules, proving = [], set()
         for r in t["rules"]:
             row = lab.get(r["id"], {})
-<<<<<<< HEAD
-            proves = sorted(n for n in row.get("detected", []) if r["enabled"] and n in scenarios
-                            and scenarios[n]["malicious"] and t["id"] in scenarios[n].get("techniques", ()))
-            proving.update(proves)
-            rules.append({**r, "verdict": row.get("verdict"), "lookalikes_tested": row.get("lookalikes_tested", []),
-                          "lookalikes_fired": row.get("lookalikes_fired", []) + row.get("other_benign_fired", []),
-                          "proves": proves})
-=======
             detected = list(row.get("detected") or [])
             proves = sorted(n for n in detected if r["enabled"] and n in scenarios
                             and scenarios[n]["malicious"]
@@ -287,22 +224,16 @@ def evidence(cov, lab_rules, scenarios):
             rules.append({**r, "verdict": row.get("verdict"), "lookalikes_tested": row.get("lookalikes_tested", []),
                           "lookalikes_fired": row.get("lookalikes_fired", []) + row.get("other_benign_fired", []),
                           "proves": proves, "detected": detected})
->>>>>>> upstream/main
         if proving:
             level = "validated"
         elif any(r["enabled"] for r in t["rules"]):
             level = "mapped"
         else:
             level = "disabled" if t["rules"] else "gap"
-<<<<<<< HEAD
-        items.append({**t, "rules": rules, "level": level, "covered": level == "validated",
-                      "scenarios": sorted(proving)})
-=======
         why = mapped_why(t["id"], rules, scenarios) if level == "mapped" else None
         published = [{k: v for k, v in rule.items() if k != "detected"} for rule in rules]
         items.append({**t, "rules": published, "level": level, "covered": level == "validated",
                       "scenarios": sorted(proving), "why": why})
->>>>>>> upstream/main
     levels = {lvl: sum(i["level"] == lvl for i in items) for lvl in LEVELS}
     return {**cov, "techniques": items, "levels": list(LEVELS), "level_meaning": LEVEL_MEANING,
             "summary": {**cov["summary"], "covered": levels["validated"], "levels": levels}}
@@ -321,12 +252,8 @@ def navigator_layer(cov):
     def comment(t):
         rules = ", ".join(r["id"] + ("" if r["enabled"] else " (disabled)") for r in t["rules"]) or "none"
         proof = f" Detected on synthetic scenario(s): {', '.join(t['scenarios'])}." if t["scenarios"] else ""
-<<<<<<< HEAD
-        return f"{t['level'].capitalize()}: {LEVEL_MEANING[t['level']]}{proof} Rules: {rules}"
-=======
         why = f" {t['why']}" if t.get("why") else ""
         return f"{t['level'].capitalize()}: {LEVEL_MEANING[t['level']]}{proof}{why} Rules: {rules}"
->>>>>>> upstream/main
 
     return {
         "name": "Watchpost rule coverage",

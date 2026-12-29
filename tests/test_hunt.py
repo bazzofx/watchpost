@@ -257,13 +257,9 @@ class HuntApiTests(ServerTestCase):
                 self.assertIn(message, data["error"])
         self.assertEqual(analyst.post("/api/hunt/saved", {"name": "dup", "query": "user:a"})[0], 201)
         status, data, _ = analyst.post("/api/hunt/saved", {"name": "DUP", "query": "user:b"})
-<<<<<<< HEAD
-        self.assertEqual((status, "already exists" in data["error"]), (409, True))
-=======
         self.assertEqual(status, 409, data)
         self.assertIn("'dup'", data["error"])
         self.assertNotIn("DUP", data["error"])
->>>>>>> upstream/main
         self.assertEqual(len(self.audit_actions("saved_search_created")), 1)
 
     def test_only_the_owner_or_an_admin_deletes(self):
@@ -288,8 +284,6 @@ class HuntApiTests(ServerTestCase):
         self.assertEqual(self.client("analyst").post("/api/hunt/saved", {"name": "after", "query": "user:a"})[0], 201)
 
 
-<<<<<<< HEAD
-=======
 class SavedSearchNameTests(unittest.TestCase):
     """A name that differs only by case is the stored row, answered 409, never a unique-constraint 500."""
 
@@ -390,19 +384,13 @@ class HuntExampleTests(unittest.TestCase):
             self.assertIn(query, app)
 
 
->>>>>>> upstream/main
 class HuntUiTests(unittest.TestCase):
     """No JS runtime in CI: check the hunt state is an encoded hash and pivots are wired."""
 
     def test_hunt_view_is_linked_and_encoded(self):
         static = Path(__file__).resolve().parent.parent / "static"
-<<<<<<< HEAD
-        app = (static / "app.js").read_text(encoding="utf-8")
-        self.assertIn('<button data-view="hunt">', (static / "index.html").read_text(encoding="utf-8"))
-=======
         app = (static / "app.js").read_text()
         self.assertIn('<button data-view="hunt">', (static / "index.html").read_text())
->>>>>>> upstream/main
         self.assertIn("const huntHref = (q) => `#hunt/${encodeURIComponent(q)}`;", app)
         self.assertIn("hunt: () => huntView(huntQueryFromHash(", app)
         # Entity pages and the event detail pivot into a prefilled hunt; values with spaces or quotes are quoted.

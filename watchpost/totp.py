@@ -12,10 +12,7 @@ DIGITS = 6
 STEP_SECONDS = 30
 DRIFT_STEPS = 1  # accept the previous and the next step too (clock skew, slow typing)
 ISSUER = "Watchpost"
-<<<<<<< HEAD
-=======
 _MAX_COUNTER = 2**64 - 1  # RFC 4226 counter is an unsigned 64-bit integer
->>>>>>> upstream/main
 
 
 def now():
@@ -29,12 +26,8 @@ def generate_secret():
 
 
 def decode_secret(secret):
-<<<<<<< HEAD
-    secret = secret.strip().replace(" ", "").upper()
-=======
     # Grouped secrets use spaces, newlines, or other Unicode whitespace. None of that is base32.
     secret = "".join(secret.split()).upper()
->>>>>>> upstream/main
     return base64.b32decode(secret + "=" * (-len(secret) % 8))
 
 
@@ -58,22 +51,6 @@ def verify(secret, code, last_step=None, timestamp=None):
 
     A step at or before `last_step` (the last one accepted for the account) is refused, so a code
     cannot be replayed, and neither can an older code once a newer one has been used.
-<<<<<<< HEAD
-    """
-    if not isinstance(code, str):
-        return None
-    code = code.strip().replace(" ", "")
-    if len(code) != DIGITS or not code.isdigit():
-        return None
-    key = decode_secret(secret)
-    current = step_at(now() if timestamp is None else timestamp)
-    matched = None
-    for step in range(current - DRIFT_STEPS, current + DRIFT_STEPS + 1):
-        if hmac.compare_digest(hotp(key, step), code) and matched is None:
-            matched = step
-    if matched is None or (last_step is not None and matched <= last_step):
-        return None
-=======
     A bad code, secret, or timestamp returns None. It does not raise.
     """
     if not isinstance(code, str):
@@ -116,7 +93,6 @@ def verify(secret, code, last_step=None, timestamp=None):
                 return None
         except TypeError:
             return None
->>>>>>> upstream/main
     return matched
 
 

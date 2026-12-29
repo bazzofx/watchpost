@@ -1,10 +1,3 @@
-<<<<<<< HEAD
-import unittest
-
-from unittest import mock
-
-from watchpost import attack, engine, geo, improve, rules, simulate
-=======
 import json
 import unittest
 from pathlib import Path
@@ -12,7 +5,6 @@ from pathlib import Path
 from unittest import mock
 
 from watchpost import attack, engine, geo, improve, incidents, rules, sigma, simulate
->>>>>>> upstream/main
 from watchpost.db import connect, init_schema, now_iso
 
 
@@ -34,12 +26,6 @@ class CatalogTests(unittest.TestCase):
 
     def test_tactic_order(self):
         names = [t["name"] for t in attack.tactics()]
-<<<<<<< HEAD
-        self.assertEqual((names[0], names[-1], len(names)), ("Reconnaissance", "Impact", 14))
-        self.assertEqual(attack.tactic_order(["Exfiltration", "Reconnaissance", "Credential Access", "Exfiltration"]),
-                         ["Reconnaissance", "Credential Access", "Exfiltration"])
-
-=======
         self.assertEqual((names[0], names[-1], len(names)), ("Reconnaissance", "Impact", 15))
         priv = names.index("Privilege Escalation")
         self.assertEqual(names[priv:priv + 4],
@@ -61,7 +47,6 @@ class CatalogTests(unittest.TestCase):
         self.assertNotIn("T1562.006", attack.TECHNIQUES)
         self.assertNotIn("T1562.008", attack.TECHNIQUES)
 
->>>>>>> upstream/main
     def test_coverage(self):
         rule_list = [{**r, "enabled": r["id"] != "web_scanner"} for r in rules.DEFAULT_RULES]
         result = attack.coverage(rule_list, {"brute_force_ip": 3, "success_after_failures": 2})
@@ -71,17 +56,8 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(by_id["T1110"]["hits"], 2)  # success_after_failures also maps to T1110
         self.assertEqual({r["id"] for r in by_id["T1078"]["rules"]},
                          {"success_after_failures", "impossible_geo_login", "privilege_escalation_after_login",
-<<<<<<< HEAD
-                          "web_login_abuse", "web_access_denied_burst", "admin_action_from_new_source"})
-        # Two rules cover wordlist scanning: web_scanner, disabled in this list, and the error-log
-        # rule, which is enabled — so the technique counts as covered either way.
-        self.assertEqual({r["id"] for r in by_id["T1595.003"]["rules"]},
-                         {"web_scanner", "web_error_probe_burst"})
-        self.assertTrue(by_id["T1595.003"]["covered"])
-=======
                           "admin_action_from_new_source"})
         self.assertFalse(by_id["T1595.003"]["covered"])  # only the disabled web_scanner covers it
->>>>>>> upstream/main
         self.assertEqual(result["summary"]["techniques"], len(attack.TECHNIQUES))
 
 
@@ -133,12 +109,6 @@ class EvidenceTests(unittest.TestCase):
         t = self.by_id["T1190"]
         self.assertEqual((t["level"], t["covered"], t["scenarios"]), ("mapped", False, []))
         self.assertEqual(t["rules"][0]["proves"], [])
-<<<<<<< HEAD
-        self.assertEqual(self.by_id["T1046"]["level"], "mapped")  # maps it, detects nothing
-
-    def test_a_benign_scenario_never_validates(self):
-        self.assertEqual(self.by_id["T1567"]["level"], "mapped")
-=======
         self.assertNotIn("detected", t["rules"][0])
         self.assertEqual(t["why"], "probe detects probe, which exercises T1595.002, not T1190.")
         self.assertEqual(self.by_id["T1046"]["level"], "mapped")  # maps it, detects nothing
@@ -153,7 +123,6 @@ class EvidenceTests(unittest.TestCase):
         self.assertIsNone(self.by_id["T1110.001"]["why"])
         self.assertIsNone(self.by_id["T1048"]["why"])  # disabled
         self.assertIsNone(self.by_id["T1530"]["why"])  # gap
->>>>>>> upstream/main
 
     def test_only_disabled_rules_is_disabled_even_when_the_rule_would_detect(self):
         t = self.by_id["T1048"]
@@ -196,18 +165,11 @@ class ScenarioTechniqueTests(unittest.TestCase):
                     self.assertEqual(tags, [])
                     continue
                 self.assertTrue(tags)
-<<<<<<< HEAD
-                mapped = {t["id"] for rid in spec["expected"] for r in rules.DEFAULT_RULES if r["id"] == rid
-                          for t in r["techniques"]}
-                # Every tag is a catalog technique that one of the scenario's expected rules maps to.
-                self.assertLessEqual(set(tags), mapped)
-=======
                 canonical = {attack.technique(t)["id"] for t in tags}
                 mapped = {t["id"] for rid in spec["expected"] for r in rules.DEFAULT_RULES if r["id"] == rid
                           for t in r["techniques"]}
                 # Every tag is a catalog technique that one of the scenario's expected rules maps to.
                 self.assertLessEqual(canonical, mapped)
->>>>>>> upstream/main
 
     def test_default_rules_on_the_labeled_scenarios(self):
         conn = connect(":memory:")
@@ -217,18 +179,6 @@ class ScenarioTechniqueTests(unittest.TestCase):
         result = attack.evidence(attack.coverage(engine.load_rules(conn, enabled_only=False), {}),
                                  improve.noise_lab(conn)["rules"], simulate.SCENARIOS)
         levels = {t["id"]: t["level"] for t in result["techniques"]}
-<<<<<<< HEAD
-        # web_scan probes and injects but never exploits; exfiltration reads storage with no protocol shown.
-        self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, {"T1190", "T1048", "T1595.001"})
-        self.assertEqual(len(attack.TECHNIQUES), 20)  # milestone 5 added T1562.008, milestone 17 T1562.006
-        self.assertEqual(result["summary"]["levels"],
-                         {"validated": len(attack.TECHNIQUES) - 3, "mapped": 3, "disabled": 0, "gap": 0})
-        by_id = {t["id"]: t for t in result["techniques"]}
-        # Each milestone-5 rule proves its technique with its own scenario, not by borrowing another rule's.
-        self.assertEqual(by_id["T1562.008"]["scenarios"], ["logging_disabled"])
-        self.assertEqual({r["id"]: r["proves"] for r in by_id["T1562.008"]["rules"]},
-                         {"cloud_logging_disabled": ["logging_disabled"]})
-=======
         by_id = {t["id"]: t for t in result["techniques"]}
         # web_scan probes and injects but never exploits; exfiltration reads storage with no protocol shown.
         self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, {"T1190", "T1048", "T1595.001"})
@@ -252,7 +202,6 @@ class ScenarioTechniqueTests(unittest.TestCase):
         self.assertEqual({r["id"]: r["proves"] for r in by_id["T1685.002"]["rules"]},
                          {"cloud_logging_disabled": ["logging_disabled"]})
         self.assertEqual(by_id["T1685"]["scenarios"], ["log_source_stops"])
->>>>>>> upstream/main
         proves = {r["id"]: r["proves"] for r in by_id["T1078.004"]["rules"]}
         self.assertEqual(proves["admin_action_from_new_source"], ["admin_new_source"])
         self.assertEqual(proves["cloud_iam_change_by_new_principal"], ["cloud_new_principal"])
@@ -312,11 +261,8 @@ class NavigatorLayerTests(unittest.TestCase):
         by_id = {t["techniqueID"]: t for t in self.layer({"brute_force_ip": 3, "success_after_failures": 2})["techniques"]}
         self.assertEqual(set(by_id), set(attack.TECHNIQUES))
         self.assertEqual((by_id["T1110.001"]["score"], by_id["T1110.001"]["tactic"]), (3, "credential-access"))
-<<<<<<< HEAD
-=======
         self.assertEqual(by_id["T1685"]["tactic"], "defense-impairment")
         self.assertEqual(by_id["T1685.002"]["tactic"], "defense-impairment")
->>>>>>> upstream/main
         self.assertEqual(by_id["T1110"]["score"], 2)
         self.assertEqual(by_id["T1046"]["score"], 0)
         self.assertTrue(by_id["T1110.001"]["comment"].startswith("Validated"))
@@ -327,17 +273,12 @@ class NavigatorLayerTests(unittest.TestCase):
         self.assertEqual(by_id["T1595.003"]["color"], attack.LEVEL_COLORS["disabled"])
         self.assertTrue(by_id["T1048"]["comment"].startswith("Mapped"))
         self.assertIn("not counted as covered", by_id["T1048"]["comment"].lower())
-<<<<<<< HEAD
-=======
         self.assertIn("never shows an exfiltration channel", by_id["T1048"]["comment"])
->>>>>>> upstream/main
         for rule_id in ("success_after_failures", "impossible_geo_login", "privilege_escalation_after_login"):
             self.assertIn(rule_id, by_id["T1078"]["comment"])
         self.assertEqual(self.layer({})["gradient"]["maxValue"], 1)  # no alerts yet: still a valid range
 
 
-<<<<<<< HEAD
-=======
 class CoverageDetailUiTests(unittest.TestCase):
     def test_mapped_reason_is_on_the_detail_and_the_gap_list(self):
         app = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text()
@@ -536,7 +477,6 @@ class PersistedMappingTests(unittest.TestCase):
         self.assertEqual(result["summary"]["with_hits"], 2)
 
 
->>>>>>> upstream/main
 class GeoTests(unittest.TestCase):
     def test_documentation_and_private_ranges_are_synthetic(self):
         for ip in ["192.0.2.77", "198.51.100.140", "203.0.113.150", "10.0.1.24", "172.16.5.5", "192.168.1.1"]:

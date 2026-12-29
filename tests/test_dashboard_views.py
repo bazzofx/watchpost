@@ -1,9 +1,3 @@
-<<<<<<< HEAD
-import unittest
-import sqlite3
-
-from tests.helpers import ServerTestCase
-=======
 import sqlite3
 import unittest
 
@@ -11,7 +5,6 @@ from tests.helpers import ServerTestCase
 from watchpost import dashboard_views
 from watchpost.dashboard_views import ViewError, _payload
 from watchpost.db import connect, init_schema
->>>>>>> upstream/main
 
 
 class DashboardViewApiTests(ServerTestCase):
@@ -73,8 +66,6 @@ class DashboardViewApiTests(ServerTestCase):
             with self.subTest(body=body):
                 self.assertEqual(analyst.post("/api/dashboard/views", body)[0], 400)
 
-<<<<<<< HEAD
-=======
     def test_ascii_case_is_stored_as_the_catalog_spelling(self):
         analyst = self.client("analyst")
         body = self.payload("Night queue", "Private")
@@ -106,7 +97,6 @@ class DashboardViewApiTests(ServerTestCase):
         self.assertEqual(status, 200, renamed)
         self.assertEqual(renamed["name"], "OTHER")
 
->>>>>>> upstream/main
     def test_existing_database_gains_the_table(self):
         with sqlite3.connect(self.db_path) as db:
             db.execute("DROP TABLE dashboard_views")
@@ -118,8 +108,6 @@ class DashboardViewApiTests(ServerTestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM dashboard_views").fetchone()[0], 0)
 
 
-<<<<<<< HEAD
-=======
 class DashboardViewCaseTests(unittest.TestCase):
     def body(self, visibility="private", severities=None, layout=None):
         return {"name": "Queue", "visibility": visibility,
@@ -228,6 +216,5 @@ class DashboardViewNameTests(unittest.TestCase):
         self.assertEqual(created, 1)
 
 
->>>>>>> upstream/main
 if __name__ == "__main__":
     unittest.main()

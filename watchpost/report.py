@@ -5,12 +5,6 @@ evidence, notes, and ATT&CK techniques. `build_from_alert(conn, alert_id)` repor
 Both return the same model shape.
 """
 
-<<<<<<< HEAD
-import json
-
-from . import __version__, assets as assets_mod, attack, incidents
-from .db import now_iso
-=======
 import ipaddress
 import json
 from datetime import timedelta
@@ -18,23 +12,18 @@ from datetime import timedelta
 from . import __version__, attack, incidents
 from .correlate import entity_key
 from .db import iso, now_iso, parse_iso
->>>>>>> upstream/main
 from .pdfwriter import Document
 from .queries import QueryError, get_alert
 
 SEVERITY_ORDER = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 SYNTHETIC_BANNER = ("SYNTHETIC DATA: this report was generated from simulated events for demonstration. "
                     "It does not describe a real intrusion.")
-<<<<<<< HEAD
-EVIDENCE_PER_ALERT = 25
-=======
 # Same sentence as the incident case export. "mapped" is a rule name, not a proved detection.
 LEVEL_NOTE = ("Evidence level is the labeled-scenario grade. "
               "Only validated means a scenario proved the technique. "
               "mapped means an enabled rule names it and is not proof.")
 EVIDENCE_PER_ALERT = 25
 # Merged timeline keeps this many events, earliest by ts, then id. The rest are timeline_omitted.
->>>>>>> upstream/main
 TIMELINE_LIMIT = 200
 
 # Recommended response actions by ATT&CK technique id. Sub-techniques fall back to their parent id.
@@ -54,16 +43,11 @@ ACTIONS = {
     "T1190": ["Check web server logs for successful exploitation and patch the exposed application."],
     "T1548": ["Review sudoers/admin group membership on the host; remove rights that are not needed."],
     "T1548.003": ["Audit /etc/sudoers and sudo logs on the host; require re-authentication for sudo."],
-<<<<<<< HEAD
-    "T1562.008": ["Turn cloud audit logging back on (StartLogging, or recreate the trail) and restrict who may stop it.",
-                  "Treat the time logging was off as a blind spot and review it from other sources."],
-=======
     # T1562.008 was revoked; rules still name it, and the catalog stores T1685.002. Same response either way.
     "T1562.008": ["Turn cloud audit logging back on (StartLogging, or recreate the trail) and restrict who may stop it.",
                   "Treat the time logging was off as a blind spot and review it from other sources."],
     "T1685.002": ["Turn cloud audit logging back on (StartLogging, or recreate the trail) and restrict who may stop it.",
                   "Treat the time logging was off as a blind spot and review it from other sources."],
->>>>>>> upstream/main
     "T1068": ["Patch the host's kernel and local services; rebuild it if root was obtained."],
     "T1136": ["Disable accounts created during the incident window and confirm who requested them."],
     "T1136.001": ["Remove unauthorized local accounts and check for persistence (cron, SSH keys, services)."],
@@ -125,8 +109,6 @@ def rule_techniques(conn, rule_id):
     return result
 
 
-<<<<<<< HEAD
-=======
 def evidence_level(graded, technique_id):
     """Coverage grade for a technique named on a report. Unknown or ungraded stays mapped."""
     level = graded.get(technique_id, "mapped")
@@ -145,14 +127,10 @@ def _stamp_levels(conn, model):
     return model
 
 
->>>>>>> upstream/main
 def actions_for(techniques):
     """Recommended actions keyed by technique, de-duplicated, with a generic fallback."""
     rows, seen = [], set()
     for t in techniques:
-<<<<<<< HEAD
-        for action in ACTIONS.get(t["id"]) or ACTIONS.get(t["id"].split(".")[0]) or []:
-=======
         # A stored technique may still carry a revoked id. The action is keyed by the current one.
         try:
             current_id = attack.technique(t["id"])["id"]
@@ -160,7 +138,6 @@ def actions_for(techniques):
             current_id = t["id"]
         for action in (ACTIONS.get(current_id) or ACTIONS.get(t["id"])
                        or ACTIONS.get(current_id.split(".")[0]) or ACTIONS.get(t["id"].split(".")[0]) or []):
->>>>>>> upstream/main
             if action not in seen:
                 seen.add(action)
                 rows.append({"technique": t["id"], "action": action})
@@ -169,16 +146,6 @@ def actions_for(techniques):
     return rows
 
 
-<<<<<<< HEAD
-def _assemble(conn, kind, ident, title, alerts, extra):
-    """Merge full alert details into the shared report model."""
-    ips, users, hosts, timeline, notes, techniques = set(), set(), set(), {}, [], {}
-    for a in alerts:
-        for e in a["evidence"]:
-            ips.update(filter(None, (e.get("src_ip"), e.get("dest_ip"))))
-            users.update(filter(None, (e.get("user"),)))
-            hosts.update(filter(None, (e.get("host"),)))
-=======
 def _folded_entity(kind, value):
     """Entity list key. Accounts and hosts use the correlation fold. An IP uses the form ingest stores."""
     if not value:
@@ -265,16 +232,11 @@ def _assemble(conn, kind, ident, title, alerts, extra):
                 folded = _folded_entity(field, e.get(field))
                 if folded:
                     bucket.add(folded)
->>>>>>> upstream/main
         for e in a["timeline"]:
             timeline.setdefault(e["id"], {**e, "alert_ids": []})
             if e["is_evidence"]:
                 timeline[e["id"]]["alert_ids"].append(a["id"])
                 timeline[e["id"]]["is_evidence"] = True
-<<<<<<< HEAD
-        notes += [{**n, "alert_id": a["id"]} for n in a["notes"]]
-=======
->>>>>>> upstream/main
         a["techniques"] = rule_techniques(conn, a["rule_id"])
         for t in a["techniques"]:
             techniques.setdefault(t["id"], t)
@@ -288,14 +250,11 @@ def _assemble(conn, kind, ident, title, alerts, extra):
     for a in alerts:
         for asset in a.get("assets") or []:
             matched.setdefault(asset["name"], asset)
-<<<<<<< HEAD
-=======
     # One row per event. A second alert that saw the same event does not add a second row.
     ordered = sorted(timeline.values(), key=lambda e: (e["ts"], e["id"]))
     shown = ordered[:TIMELINE_LIMIT]
     timeline_total = max(len(ordered), _merged_timeline_total(conn, alerts))
     notes = _all_notes(conn, [a["id"] for a in alerts])
->>>>>>> upstream/main
     model = {
         "kind": kind, "id": ident, "title": title, "severity": severity, "status": None,
         "assets": [matched[k] for k in sorted(matched)],
@@ -305,15 +264,10 @@ def _assemble(conn, kind, ident, title, alerts, extra):
         "alerts": [{k: a.get(k) for k in ("id", "title", "rule_id", "rule_version", "severity", "base_severity",
                                           "severity_note", "status", "disposition", "explanation", "first_seen",
                                           "last_seen", "event_count", "techniques", "assets")}
-<<<<<<< HEAD
-                   | {"evidence": a["evidence"][:EVIDENCE_PER_ALERT]} for a in alerts],
-        "timeline": sorted(timeline.values(), key=lambda e: (e["ts"], e["id"]))[:TIMELINE_LIMIT],
-=======
                    | {"evidence": a["evidence"][:EVIDENCE_PER_ALERT],
                       "evidence_total": len(a["evidence"]) + (a.get("evidence_omitted") or 0)} for a in alerts],
         "timeline": shown,
         "timeline_omitted": timeline_total - len(shown),
->>>>>>> upstream/main
         "techniques_by_tactic": by_tactic,
         "notes": sorted(notes, key=lambda n: (n["created_at"], n["id"])),
         "actions": actions_for([t for items in by_tactic.values() for t in items]),
@@ -338,11 +292,8 @@ def _summary(m):
                      f"across {len(m['techniques_by_tactic'])} tactic(s).")
     if m.get("escalated"):
         parts.append(f"Escalated: the alerts span {len(m['stages'])} ATT&CK tactics.")
-<<<<<<< HEAD
-=======
     if m.get("patterns"):
         parts.append("Correlation rules matched: " + "; ".join(p["name"] for p in m["patterns"]) + ".")
->>>>>>> upstream/main
     if m.get("assets"):
         sensitive = [a for a in m["assets"] if a.get("data_tags")]
         critical = [a for a in m["assets"] if a.get("criticality") in ("high", "critical")]
@@ -364,35 +315,20 @@ def build_from_alert(conn, alert_id):
     model = _assemble(conn, "alert", alert["id"], alert["title"], [alert], {})
     model["status"] = alert["status"] + (f" ({alert['disposition']})" if alert.get("disposition") else "")
     model["summary"] = _summary(model)
-<<<<<<< HEAD
-    return model
-=======
     return _stamp_levels(conn, model)
->>>>>>> upstream/main
 
 
 def build(conn, incident_id):
     try:
         incident = incidents.get_incident(conn, incident_id)
-<<<<<<< HEAD
-        alerts = [get_alert(conn, a["id"]) for a in incident["alerts"]]
-=======
         # The detail page caps alerts. The report still covers every linked alert, earliest first.
         alerts = [get_alert(conn, row["id"]) for row in incidents.linked_alerts(conn, incident_id)]
->>>>>>> upstream/main
     except QueryError as exc:
         raise ReportError(str(exc), exc.status)
     model = _assemble(conn, "incident", incident["id"], incident["title"], alerts, {})
     # The incident row is authoritative for status, severity (escalation included), span and kill chain.
     model.update(status=incident["status"], first_seen=incident["first_seen"], last_seen=incident["last_seen"],
                  synthetic=bool(incident["synthetic"]) or model["synthetic"], stages=list(incident["stages"]),
-<<<<<<< HEAD
-                 escalated=incident["escalated"], assignee=incident.get("assignee"))
-    if incident["severity"] in SEVERITY_ORDER:
-        model["severity"] = incident["severity"]
-    for key, name in (("ips", "src_ip"), ("users", "user"), ("hosts", "host")):
-        model["entities"][key] = sorted(set(model["entities"][key]) | set(incident["entities"].get(name) or []))
-=======
                  escalated=incident["escalated"], assignee=incident.get("assignee"),
                  patterns=[{k: p[k] for k in ("id", "name", "description", "alert_ids")} for p in incident["patterns"]])
     if incident["severity"] in SEVERITY_ORDER:
@@ -404,7 +340,6 @@ def build(conn, incident_id):
             if folded:
                 extra.add(folded)
         model["entities"][key] = sorted(set(model["entities"][key]) | extra)
->>>>>>> upstream/main
     known = {a["name"]: a for a in model["assets"]}
     for a in incident.get("assets") or []:
         known.setdefault(a["name"], a)
@@ -417,11 +352,7 @@ def build(conn, incident_id):
     model["techniques_by_tactic"] = by_tactic or model["techniques_by_tactic"]
     model["actions"] = actions_for([t for items in model["techniques_by_tactic"].values() for t in items])
     model["summary"] = _summary(model)
-<<<<<<< HEAD
-    return model
-=======
     return _stamp_levels(conn, model)
->>>>>>> upstream/main
 
 
 # --- Renderers -----------------------------------------------------------------------------
@@ -448,8 +379,6 @@ def _alert_refs(t):
     return f" (alert{'s' if len(ids) > 1 else ''} " + ", ".join(f"#{i}" for i in ids) + ")" if ids else ""
 
 
-<<<<<<< HEAD
-=======
 def _technique_phrase(t):
     """Technique id, name, and evidence level. A missing level is mapped, which is not proof."""
     raw = f"{t['id']} {t.get('name') or ''}".strip()
@@ -471,7 +400,6 @@ def timeline_note(m):
     return f"First {shown} of {shown + omitted} timeline events shown."
 
 
->>>>>>> upstream/main
 def to_markdown(m):
     label = "Incident" if m["kind"] == "incident" else "Alert"
     out = [f"# {label} report: {md(m['title'])}", ""]
@@ -483,12 +411,9 @@ def to_markdown(m):
     if m.get("stages"):
         out += ["**Kill-chain stages:** " + " -> ".join(md(s) for s in m["stages"])
                 + (" (escalated: 3 or more tactics)" if m.get("escalated") else ""), ""]
-<<<<<<< HEAD
-=======
     for pattern in m.get("patterns") or []:
         alerts = ", ".join(f"#{i}" for i in pattern["alert_ids"])
         out += [f"**Correlation rule:** {md(pattern['name'])}. {md(pattern['description'])} Alerts {alerts}.", ""]
->>>>>>> upstream/main
     out += ["## Entities", ""]
     for key, label_ in (("ips", "IP addresses"), ("users", "Accounts"), ("hosts", "Hosts")):
         out.append(f"- **{label_}:** " + (", ".join(f"`{md(v)}`" for v in m["entities"][key]) or "none"))
@@ -499,44 +424,26 @@ def to_markdown(m):
                           for a in m["assets"]])
     else:
         out.append("No inventoried asset is involved.")
-<<<<<<< HEAD
-    out += ["", "## MITRE ATT&CK techniques", ""]
-    if m["techniques_by_tactic"]:
-        for tactic, items in m["techniques_by_tactic"].items():
-            out.append(f"- **{md(tactic)}:** " + ", ".join(f"{md(t['id'])} {md(t['name'])}".strip() + _alert_refs(t)
-                                                          for t in items))
-=======
     out += ["", "## MITRE ATT&CK techniques", "", LEVEL_NOTE, ""]
     if m["techniques_by_tactic"]:
         for tactic, items in m["techniques_by_tactic"].items():
             out.append(f"- **{md(tactic)}:** " + ", ".join(md(_technique_phrase(t)) + _alert_refs(t) for t in items))
->>>>>>> upstream/main
     else:
         out.append("No ATT&CK mapping is recorded for the rules involved.")
     out += ["", "## Timeline", ""]
     out += _md_table(["Time", "Type", "User", "Source IP", "Host", "Evidence", "Message"],
                      [[e["ts"], e["event_type"], e.get("user"), e.get("src_ip"), e.get("host"),
                        "yes" if e["is_evidence"] else "", e.get("message")] for e in m["timeline"]])
-<<<<<<< HEAD
-    out += ["", "## Alerts and evidence", ""]
-    for a in m["alerts"]:
-        techs = ", ".join(t["id"] for t in a["techniques"]) or "none"
-=======
     note = timeline_note(m)
     if note:
         out += ["", f"_{note}_"]
     out += ["", "## Alerts and evidence", ""]
     for a in m["alerts"]:
->>>>>>> upstream/main
         out += [f"### Alert #{a['id']}: {md(a['title'])}", "",
                 f"- **Rule:** `{md(a['rule_id'])}` v{a['rule_version']} · **Severity:** {md(a['severity'])} · "
                 f"**Status:** {md(a['status'])}" + (f" ({md(a['disposition'])})" if a["disposition"] else ""),
                 f"- **Window:** {md(a['first_seen'])} to {md(a['last_seen'])} · **Events:** {a['event_count']}",
-<<<<<<< HEAD
-                f"- **Techniques:** {md(techs)}"]
-=======
                 f"- **Techniques:** {md(_technique_list(a['techniques']))}"]
->>>>>>> upstream/main
         if a.get("severity_note") and a.get("base_severity") and a["base_severity"] != a["severity"]:
             out.append(f"- **Asset weighting:** rule severity {md(a['base_severity'])}; {md(a['severity_note'])}")
         out += ["", f"**Why it fired:** {md(a['explanation'])}", ""]
@@ -544,14 +451,9 @@ def to_markdown(m):
         out += _md_table(["Time", "Type", "User", "Source IP", "Host", "Message"],
                          [[e["ts"], e["event_type"], e.get("user"), e.get("src_ip"), e.get("host"), e.get("message")]
                           for e in a["evidence"]])
-<<<<<<< HEAD
-        if shown < (a["event_count"] or 0):
-            out.append(f"\n_First {shown} of {a['event_count']} evidence events shown._")
-=======
         total = _evidence_total(a)
         if shown < total:
             out.append(f"\n_First {shown} of {total} evidence events shown._")
->>>>>>> upstream/main
         out.append("")
     out += ["## Analyst notes", ""]
     out += [f"- {md(n['created_at'])} **{md(n['author'])}**"
@@ -584,12 +486,9 @@ def to_pdf_bytes(m):
     if m.get("stages"):
         doc.text("Kill-chain stages: " + " -> ".join(m["stages"])
                  + (" (escalated: 3 or more tactics)" if m.get("escalated") else ""), bold=True)
-<<<<<<< HEAD
-=======
     for pattern in m.get("patterns") or []:
         doc.text(f"Correlation rule: {pattern['name']}. {pattern['description']} Alerts "
                  + ", ".join(f"#{i}" for i in pattern["alert_ids"]) + ".")
->>>>>>> upstream/main
     doc.heading("Entities")
     for key, name in (("ips", "IP addresses"), ("users", "Accounts"), ("hosts", "Hosts")):
         doc.text(f"{name}: " + (", ".join(m["entities"][key]) or "none"))
@@ -602,13 +501,6 @@ def to_pdf_bytes(m):
     else:
         doc.text("No inventoried asset is involved.")
     doc.heading("MITRE ATT&CK techniques")
-<<<<<<< HEAD
-    if m["techniques_by_tactic"]:
-        doc.table(["Tactic", "Technique", "Name", "Alerts"],
-                  [[tactic, t["id"], t["name"], ", ".join(f"#{i}" for i in t.get("alert_ids") or []) or "-"]
-                   for tactic, items in m["techniques_by_tactic"].items() for t in items],
-                  widths=[2, 1, 3.4, 1], size=9)
-=======
     doc.text(LEVEL_NOTE, size=9)
     if m["techniques_by_tactic"]:
         doc.table(["Tactic", "Technique", "Name", "Evidence level", "Alerts"],
@@ -616,7 +508,6 @@ def to_pdf_bytes(m):
                     ", ".join(f"#{i}" for i in t.get("alert_ids") or []) or "-"]
                    for tactic, items in m["techniques_by_tactic"].items() for t in items],
                   widths=[1.6, 1.05, 2.55, 1.3, 0.9], size=9)
->>>>>>> upstream/main
     else:
         doc.text("No ATT&CK mapping is recorded for the rules involved.")
     doc.heading("Timeline")
@@ -624,22 +515,15 @@ def to_pdf_bytes(m):
               [[e["ts"], e["event_type"], e.get("user"), e.get("src_ip"), e.get("host"),
                 "*" if e["is_evidence"] else "", e.get("message")] for e in m["timeline"]],
               widths=[2.3, 1.5, 1, 1.4, 0.9, 0.4, 3.5], size=7)
-<<<<<<< HEAD
-=======
     note = timeline_note(m)
     if note:
         doc.text(note, size=8, color=(0.4, 0.4, 0.4))
->>>>>>> upstream/main
     doc.heading("Alerts and evidence")
     for a in m["alerts"]:
         doc.text(f"Alert #{a['id']}: {a['title']}", size=11, bold=True)
         doc.text(f"Rule {a['rule_id']} v{a['rule_version']} | severity {a['severity']} | status {a['status']}"
                  + (f" ({a['disposition']})" if a["disposition"] else "") + f" | {a['event_count']} events | "
-<<<<<<< HEAD
-                 f"techniques: {', '.join(t['id'] for t in a['techniques']) or 'none'}", size=9)
-=======
                  f"techniques: {_technique_list(a['techniques'])}", size=9)
->>>>>>> upstream/main
         if a.get("severity_note") and a.get("base_severity") and a["base_severity"] != a["severity"]:
             doc.text(f"Asset weighting: rule severity {a['base_severity']}; {a['severity_note']}", size=9, indent=8)
         doc.text("Why it fired: " + (a["explanation"] or ""), size=9, indent=8)
@@ -647,15 +531,10 @@ def to_pdf_bytes(m):
         doc.table(["Time", "Type", "User", "Source IP", "Host", "Message"],
                   [[e["ts"], e["event_type"], e.get("user"), e.get("src_ip"), e.get("host"), e.get("message")]
                    for e in a["evidence"]], widths=[2.3, 1.5, 1, 1.4, 0.9, 3.9], size=7)
-<<<<<<< HEAD
-        if len(a["evidence"]) < (a["event_count"] or 0):
-            doc.text(f"First {len(a['evidence'])} of {a['event_count']} evidence events shown.", size=8,
-=======
         shown = len(a["evidence"])
         total = _evidence_total(a)
         if shown < total:
             doc.text(f"First {shown} of {total} evidence events shown.", size=8,
->>>>>>> upstream/main
                      color=(0.4, 0.4, 0.4))
     doc.heading("Analyst notes")
     if m["notes"]:

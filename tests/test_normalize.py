@@ -1,12 +1,3 @@
-<<<<<<< HEAD
-import json
-import unittest
-from datetime import datetime, timezone
-
-from watchpost.diagnostics import redact
-from watchpost.normalize import (EventError, normalize_authlog_line, normalize_nginx_error_line,
-                                 normalize_record, normalize_weblog_line, parse_payload)
-=======
 import csv
 import json
 import unittest
@@ -19,7 +10,6 @@ from watchpost.diagnostics import record_error, redact
 from watchpost.ecs import to_ecs
 from watchpost.normalize import (EventError, MAX_LEN, normalize_authlog_line, normalize_record,
                                  normalize_weblog_line, parse_payload)
->>>>>>> upstream/main
 
 NOW = datetime(2026, 9, 16, 12, 0, tzinfo=timezone.utc)
 
@@ -111,10 +101,6 @@ class AuthlogTests(unittest.TestCase):
         with self.assertRaises(EventError):
             normalize_authlog_line("hello world", "a", now=NOW)
 
-<<<<<<< HEAD
-
-class PayloadTests(unittest.TestCase):
-=======
     def test_impossible_bsd_dates_rejected(self):
         # Feb 30, and Feb 29 rolled back from a leap year into a non-leap one, are EventError.
         now = datetime(2028, 1, 15, tzinfo=timezone.utc)
@@ -139,7 +125,6 @@ class PayloadTests(unittest.TestCase):
             self.assertEqual(parse_payload("{}", "jsonl", "fixture"),
                              ([], [{"index": 1, "reason": "line is not valid JSON"}]))
 
->>>>>>> upstream/main
     def test_mixed_valid_and_invalid_reports_positions(self):
         text = '{"ts":"2026-09-15T10:00:00Z","type":"login"}\nnot json\n{"ts":"bad"}\n'
         events, rejections = parse_payload(text, "jsonl", "x", now=NOW)
@@ -147,8 +132,6 @@ class PayloadTests(unittest.TestCase):
         self.assertEqual([r["index"] for r in rejections], [2, 3])
         self.assertNotIn("not json", str(rejections))  # content is never echoed back
 
-<<<<<<< HEAD
-=======
     def test_authlog_bad_date_rejects_only_that_line(self):
         text = ("Feb 29 10:00:00 h sshd[1]: Invalid user x from 192.0.2.1 port 1\n"
                 "Jan 10 10:00:00 h sshd[1]: Invalid user y from 192.0.2.2 port 1\n")
@@ -156,7 +139,6 @@ class PayloadTests(unittest.TestCase):
         self.assertEqual([e["user"] for e in events], ["y"])
         self.assertEqual(rejections, [{"index": 1, "reason": "unparseable timestamp"}])
 
->>>>>>> upstream/main
     def test_csv(self):
         text = "timestamp,event_type,user,src_ip\n2026-09-15T10:00:00Z,auth_failure,bob,10.0.0.1\n,,,\n"
         events, rejections = parse_payload(text, "csv", "csv", now=NOW)
@@ -208,101 +190,6 @@ class WebLogTests(unittest.TestCase):
         self.assertEqual(rejections[0]["index"], 2)
 
 
-<<<<<<< HEAD
-class NginxErrorTests(unittest.TestCase):
-    """error.log is not in the combined access format and used to be silently discarded."""
-
-    PROBE = ('2026/09/15 08:50:02 [error] 1234#1234: *5678 open() "/var/www/html/.env" failed '
-             '(2: No such file or directory), client: 203.0.113.80, server: example.com, '
-             'request: "GET /.env HTTP/1.1", host: "example.com"')
-    PLAIN = "2026/09/15 08:50:07 [notice] 1234#1234: signal process started"
-    CRIT = ('2026/09/15 08:50:04 [crit] 1234#1234: *5680 SSL_do_handshake() failed (SSL: error:1417D18C) '
-            'while SSL handshaking, client: 198.51.100.9, server: 0.0.0.0:443')
-
-    def parse(self, line=None):
-        return normalize_nginx_error_line(line or self.PROBE, "web01-web-error", now=NOW)
-
-    def test_probe_line_fields(self):
-        e = self.parse()
-        self.assertEqual((e["event_type"], e["severity"], e["src_ip"], e["outcome"]),
-                         ("web_error", "high", "203.0.113.80", "failure"))
-        self.assertEqual(e["ts"], "2026-09-15T08:50:02.000Z", "nginx writes local time; read as UTC")
-        self.assertTrue(e["message"].startswith("GET /.env [error]"),
-                        "the message leads with METHOD PATH, like an access-log event")
-
-    def test_never_emits_web_scan(self):
-        """A probe appears in access.log too; counting it twice would halve the web_scanner
-        threshold, so error lines stay web_error even when they look like a scan."""
-        for path in ("/.env", "/wp-login.php", "/../../etc/passwd"):
-            line = self.PROBE.replace("GET /.env", f"GET {path}")
-            with self.subTest(path=path):
-                self.assertEqual(self.parse(line)["event_type"], "web_error")
-
-    def test_severity_follows_the_nginx_level(self):
-        self.assertEqual(self.parse(self.CRIT)["severity"], "critical")
-        self.assertEqual(self.parse(self.PLAIN)["severity"], "low")
-        self.assertEqual(self.parse(self.PLAIN.replace("[notice]", "[warn]"))["severity"], "medium")
-
-    def test_lines_without_a_client_have_no_source_ip(self):
-        e = self.parse(self.PLAIN)
-        self.assertIsNone(e["src_ip"])
-        self.assertEqual(e["event_type"], "web_error")
-
-    def test_a_bad_client_value_does_not_lose_the_line(self):
-        line = self.PROBE.replace("client: 203.0.113.80", "client: not-an-ip")
-        e = self.parse(line)
-        self.assertIsNone(e["src_ip"])
-        self.assertTrue(e["message"])
-
-    def test_an_older_nginx_without_the_connection_field_still_parses(self):
-        line = '2026/09/15 08:50:02 [error] 1234#1234: open() "/nope" failed, client: 203.0.113.5'
-        e = self.parse(line)
-        self.assertEqual((e["event_type"], e["src_ip"]), ("web_error", "203.0.113.5"))
-
-    def test_non_error_lines_are_rejected(self):
-        for line in ("not an nginx error line",
-                     '203.0.113.80 - - [03/Oct/2026:08:50:02 +0000] "GET / HTTP/1.1" 200 1 "-" "x"'):
-            with self.subTest(line=line[:30]):
-                with self.assertRaises(EventError):
-                    self.parse(line)
-
-    def test_an_unparseable_timestamp_is_rejected(self):
-        with self.assertRaises(EventError):
-            self.parse("2026/13/45 99:99:99 [error] 1#1: nope")
-
-    def test_secrets_are_still_redacted(self):
-        e = self.parse(self.PROBE.replace("failed", "failed password=hunter2"))
-        self.assertIn("[REDACTED]", e["raw"])
-        self.assertNotIn("hunter2", e["raw"])
-
-
-class NginxErrorFormatTests(unittest.TestCase):
-    """Auto-detection used to call an error line CSV, which produced no records at all."""
-
-    def test_detect_format_picks_nginx_error_not_csv(self):
-        line = ('2026/09/15 08:50:02 [error] 1#1: *2 open() "/x" failed, client: 203.0.113.5, '
-                'server: example.com')
-        events, rejections = parse_payload(line, "auto", "web01-web-error", now=NOW)
-        self.assertEqual(rejections, [])
-        self.assertEqual(len(events), 1)
-        self.assertEqual(events[0]["event_type"], "web_error")
-
-    def test_old_behaviour_would_have_lost_every_line(self):
-        """Guard against regressing to CSV: a DictReader on these lines yields no usable rows."""
-        text = "\n".join([
-            '2026/09/15 08:50:02 [error] 1#1: *2 open() "/.env" failed, client: 203.0.113.5',
-            '2026/09/15 08:50:03 [warn] 1#1: *3 conflicting server name "x", ignored',
-            '2026/09/15 08:50:04 [crit] 1#1: *4 SSL_do_handshake() failed, client: 198.51.100.9',
-            '2026/09/15 08:50:05 [error] 1#1: *5 access forbidden by rule, client: 192.0.2.10',
-        ])
-        events, rejections = parse_payload(text, "auto", "web01-web-error", now=NOW)
-        self.assertEqual(len(events), 4)
-        self.assertEqual(rejections, [])
-        self.assertEqual({e["event_type"] for e in events}, {"web_error"})
-
-
-=======
->>>>>>> upstream/main
 class FirewallAndHostTests(unittest.TestCase):
     def test_firewall_csv(self):
         text = ("timestamp,action,src_ip,dest_ip,dest_port,bytes\n"
@@ -336,8 +223,6 @@ class FirewallAndHostTests(unittest.TestCase):
         fw = normalize_authlog_line(cases[0][0], "host", now=NOW)
         self.assertEqual((fw["dest_ip"], fw["dest_port"], fw["host"]), ("10.0.0.10", 3306, "fw01"))
 
-<<<<<<< HEAD
-=======
     def test_firewall_appliance_syslog(self):
         # (line, event type, user, source, destination, port)
         cases = [
@@ -391,7 +276,6 @@ class FirewallAndHostTests(unittest.TestCase):
         self.assertEqual(len(swept), 16)
         self.assertEqual({e["event_type"] for e in events}, {"fw_deny", "fw_allow", "auth_failure", "auth_success"})
 
->>>>>>> upstream/main
     def test_windows_runas_and_file_access(self):
         self.assertEqual(normalize_record({"ts": "2026-09-15T10:00:00Z", "EventID": 4648}, "w", NOW)["event_type"],
                          "privilege_escalation")
@@ -436,17 +320,10 @@ class SampleFileTests(unittest.TestCase):
         from pathlib import Path
         samples = Path(__file__).resolve().parent.parent / "samples"
         expected = {"nginx_access.log": "web_scan", "firewall.csv": "fw_deny", "cloudtrail.json": "cloud_iam_change",
-<<<<<<< HEAD
-                    "linux_host.log": "privilege_escalation"}
-        for name, event_type in expected.items():
-            with self.subTest(sample=name):
-                events, rejections = parse_payload((samples / name).read_text(encoding="utf-8"), "auto", "sample", year=2026, now=NOW)
-=======
                     "linux_host.log": "privilege_escalation", "firewall_syslog.log": "fw_deny"}
         for name, event_type in expected.items():
             with self.subTest(sample=name):
                 events, rejections = parse_payload((samples / name).read_text(), "auto", "sample", year=2026, now=NOW)
->>>>>>> upstream/main
                 self.assertEqual(len(rejections), 1)
                 self.assertIn(event_type, {e["event_type"] for e in events})
 
@@ -461,8 +338,6 @@ class RedactionTests(unittest.TestCase):
                 self.assertNotIn("abc123", out)
                 self.assertNotIn("abcdefghijklmnop", out)
 
-<<<<<<< HEAD
-=======
     def test_json_escaped_quote_does_not_leave_the_rest_of_the_secret(self):
         # The value is a\"supersecret. Stopping at the first quote would keep supersecret.
         text = '{"password": "a\\"supersecret", "user": "alice"}'
@@ -868,7 +743,6 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(hits, {("brute_force_ip", "203.0.113.5"), ("account_repeated_failures", "alice")})
         self.assertEqual(result["detection"]["alerts_created"], 2)
 
->>>>>>> upstream/main
 
 if __name__ == "__main__":
     unittest.main()

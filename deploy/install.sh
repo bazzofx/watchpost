@@ -51,25 +51,15 @@ done
 
 log() { printf '==> %s\n' "$*"; }
 
-<<<<<<< HEAD
-=======
 dns_label='[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?'
 if [[ "$PROXY" == caddy && ( ${#DOMAIN} -gt 253 || ! "$DOMAIN" =~ ^$dns_label(\.$dns_label)*$ ) ]]; then
     echo "invalid domain: $DOMAIN" >&2
     exit 2
 fi
->>>>>>> upstream/main
 if [ "$(id -u)" -ne 0 ]; then
     echo "run as root: sudo $0 $*" >&2
     exit 1
 fi
-<<<<<<< HEAD
-if [ "$PROXY" = caddy ] && ! printf '%s' "$DOMAIN" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$'; then
-    echo "invalid domain: $DOMAIN" >&2
-    exit 2
-fi
-=======
->>>>>>> upstream/main
 if [ -n "$CERT_IP" ] && ! python3 -c 'import ipaddress, sys; ipaddress.ip_address(sys.argv[1])' "$CERT_IP" 2>/dev/null; then
     echo "invalid IP address: $CERT_IP" >&2
     exit 2

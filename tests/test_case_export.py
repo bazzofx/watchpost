@@ -5,11 +5,8 @@ import urllib.error
 import urllib.request
 import unittest
 
-<<<<<<< HEAD
-=======
 from watchpost import case_record
 
->>>>>>> upstream/main
 from .helpers import ServerTestCase
 
 
@@ -80,8 +77,6 @@ class CaseExportTests(ServerTestCase):
         self.assertIn("Incident status changed", text)
         self.assertIn(r"Called \*alice\* \<script\> about 10.0.1.20 \| awaiting reply", text)
 
-<<<<<<< HEAD
-=======
     def test_markdown_labels_mapped_techniques_as_not_proof(self):
         case = {"id": 7, "title": "probe", "synthetic": True, "status": "open", "severity": "high",
                 "assignee": None, "first_seen": "t0", "last_seen": "t1", "generated_at": "t2",
@@ -127,7 +122,6 @@ class CaseExportTests(ServerTestCase):
         self.assertIn("| mapped |", mapped)
         self.assertNotIn("validated", mapped)
 
->>>>>>> upstream/main
     def test_access_errors_and_exports_are_audited(self):
         path = f"/api/incidents/{self.incident_id}/case.json"
         self.assertEqual(self.raw(self.client(), path)[0], 401)

@@ -103,12 +103,6 @@ class PureMaskerTests(unittest.TestCase):
     def test_own_name_is_not_masked(self):
         self.assertEqual(self.m.mask({"username": "viewer", "role": "viewer"}), {"username": "viewer", "role": "viewer"})
 
-<<<<<<< HEAD
-
-class MaskingKeyTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-=======
     def test_user_fields_mask_role_names_kept_in_free_text(self):
         out = self.m.mask({
             "assignee": "analyst",
@@ -140,7 +134,6 @@ class MaskingKeyTests(unittest.TestCase):
 class MaskingKeyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
->>>>>>> upstream/main
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -162,9 +155,6 @@ class MaskingKeyTests(unittest.TestCase):
             c.close()
 
 
-<<<<<<< HEAD
-class MaskingServerTests(ServerTestCase):
-=======
 class AsciiFoldCandidateTests(unittest.TestCase):
     def test_accented_names_count_separately_toward_the_limit(self):
         """str.lower() would collapse these two and the cap would no longer see them."""
@@ -193,7 +183,6 @@ class MaskingServerTests(ServerTestCase):
     def config_overrides(self):
         return {"public_demo": True}  # the sweep also checks the public pulse
 
->>>>>>> upstream/main
     def setUp(self):
         super().setUp()
         self.admin = self.client("admin")
@@ -304,11 +293,8 @@ class MaskingServerTests(ServerTestCase):
                 values = ids["rules"]
             elif group == "([^/]+)":
                 values = ids["entities"][prefix.rstrip("/").rsplit("/", 1)[-1]]
-<<<<<<< HEAD
-=======
             elif group == r"(\d{4}-\d{2}-\d{2})":
                 values = ["2026-01-01"]  # an archive day; those routes are not open to viewers
->>>>>>> upstream/main
             else:
                 self.fail(f"no sample values for {group} in {pattern.pattern}")
             paths = [p.replace(group, quote(str(v), safe=""), 1) for p in paths for v in values]
@@ -498,8 +484,6 @@ class MaskingServerTests(ServerTestCase):
         self.assertRegex(rule["params"]["ignore_users"][0], PSEUDO_USER)
         self.assertRegex(rule["params"]["ignore_ips"][0], PSEUDO_IP)
 
-<<<<<<< HEAD
-=======
     def test_viewer_named_erin_does_not_unmask_the_other_account(self):
         """ASCII fold only. A viewer named érin still sees ÉRIN as a pseudonym, and Alice stays one name."""
         db = sqlite3.connect(self.db_path)
@@ -555,7 +539,6 @@ class MaskingServerTests(ServerTestCase):
         self.assertNotIn("érin", other_lower["message"])
         self.assertIn("192.0.2.215", other_lower["message"])
 
->>>>>>> upstream/main
 
 if __name__ == "__main__":
     unittest.main()

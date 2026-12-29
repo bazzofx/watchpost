@@ -10,15 +10,6 @@ import math
 import threading
 import time
 
-<<<<<<< HEAD
-
-class TokenBucketLimiter:
-    def __init__(self, burst, per_minute, max_keys=10000, clock=time.monotonic):
-        if burst < 1 or per_minute <= 0:
-            raise ValueError("burst must be >= 1 and per_minute > 0")
-        self.burst = float(burst)
-        self.rate = per_minute / 60.0
-=======
 # Seconds that do not fit in a finite Retry-After. A subnormal rate can make the true
 # wait overflow; denying with this cap beats raising (a 500 would skip the limit).
 _MAX_RETRY_AFTER = 2**31 - 1
@@ -34,7 +25,6 @@ class TokenBucketLimiter:
             raise ValueError("burst must be >= 1 and per_minute > 0")
         if isinstance(max_keys, bool) or not isinstance(max_keys, int) or max_keys < 1:
             raise ValueError("max_keys must be an integer >= 1")
->>>>>>> upstream/main
         self.max_keys = max_keys
         self.clock = clock
         self._buckets = {}  # key -> [tokens, last_refill]
@@ -44,27 +34,13 @@ class TokenBucketLimiter:
         """Spend `cost` tokens for `key`, all or none. Returns (allowed, retry_after_seconds)."""
         if not 1 <= cost <= self.burst:
             raise ValueError("cost must be between 1 and the burst size")
-<<<<<<< HEAD
-        now = self.clock()
-        with self._lock:
-=======
         with self._lock:
             now = self._now()
->>>>>>> upstream/main
             bucket = self._buckets.get(key)
             if bucket is None:
                 if len(self._buckets) >= self.max_keys:
                     self._prune(now)
                 bucket = self._buckets[key] = [self.burst, now]
-<<<<<<< HEAD
-            tokens = min(self.burst, bucket[0] + (now - bucket[1]) * self.rate)
-            bucket[1] = now
-            if tokens >= cost:
-                bucket[0] = tokens - cost
-                return True, 0
-            bucket[0] = tokens
-            return False, max(1, math.ceil(round((cost - tokens) / self.rate, 6)))
-=======
             elapsed = now - bucket[1]
             # Ignore a backwards step. Overlapping calls sample time independently, and a
             # clock can jump back; applying an older sample rewound `last` and deleted tokens.
@@ -105,16 +81,11 @@ class TokenBucketLimiter:
                 return _MAX_RETRY_AFTER
             retry += 1
         return retry
->>>>>>> upstream/main
 
     def _prune(self, now):
         """Drop buckets that have refilled completely; if none have, drop the oldest half."""
         full = [k for k, (tokens, last) in self._buckets.items()
-<<<<<<< HEAD
-                if tokens + (now - last) * self.rate >= self.burst]
-=======
                 if tokens + max(0.0, now - last) * self.rate >= self.burst]
->>>>>>> upstream/main
         for key in full:
             del self._buckets[key]
         if len(self._buckets) >= self.max_keys:
@@ -123,9 +94,6 @@ class TokenBucketLimiter:
                 del self._buckets[key]
 
     def __len__(self):
-<<<<<<< HEAD
-        return len(self._buckets)
-=======
         with self._lock:
             return len(self._buckets)
 
@@ -148,4 +116,3 @@ def _finite(value):
         return math.isfinite(value)
     except (TypeError, OverflowError):
         return False
->>>>>>> upstream/main

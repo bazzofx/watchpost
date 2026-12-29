@@ -26,10 +26,7 @@ SECURITY_SETTINGS = {
     "login_lockout_threshold": (3, 20, 5, "Failed logins before an account is temporarily locked"),
     "login_lockout_minutes": (1, 1440, 15, "Minutes an account stays locked"),
     "viewer_masking": (0, 1, 0, "1: viewer accounts see pseudonyms for usernames and internal IPs (masking.py)"),
-<<<<<<< HEAD
-=======
     "playbook_automation": (0, 1, 1, "1: a new alert's playbook runs its automatic steps: context, webhook notification (playbooks.py)"),
->>>>>>> upstream/main
 }
 MIN_FEEDBACK_FOR_SUGGESTION = 2
 MAX_SUPPRESSION_DAYS = 90  # tuning exceptions always expire
@@ -154,10 +151,6 @@ def run_evaluation(conn, actor):
 
 
 def list_evaluations(conn, limit=20):
-<<<<<<< HEAD
-    rows = conn.execute("SELECT * FROM evaluation_runs ORDER BY id DESC LIMIT ?", (limit,))
-    return [row_to_dict(r, ["results"]) for r in rows]
-=======
     """Evaluation runs, newest id first, and how many the limit left out.
 
     The second value is 0 when the history fits. A later created_at on a
@@ -184,28 +177,11 @@ def list_rule_history(conn, rule_id, limit=50):
         "SELECT * FROM rule_history WHERE rule_id = ? ORDER BY version DESC LIMIT ?",
         (rule_id, limit))]
     return rows, total - len(rows)
->>>>>>> upstream/main
 
 
 # --- Analyst feedback -> rule performance ---------------------------------------------
 
 def rule_performance(conn):
-<<<<<<< HEAD
-    perf = {}
-    for rule in load_rules(conn, enabled_only=False):
-        row = conn.execute(
-            "SELECT COUNT(*) AS total,"
-            " SUM(status = 'open') AS open, SUM(status = 'investigating') AS investigating,"
-            " SUM(status = 'resolved') AS resolved,"
-            " SUM(disposition = 'true_positive') AS tp, SUM(disposition = 'false_positive') AS fp,"
-            " SUM(disposition = 'benign') AS benign"
-            " FROM alerts WHERE rule_id = ?", (rule["id"],)
-        ).fetchone()
-        stats = {k: row[k] or 0 for k in row.keys()}
-        labeled = stats["tp"] + stats["fp"]
-        stats["precision"] = round(stats["tp"] / labeled, 3) if labeled else None
-        perf[rule["id"]] = stats
-=======
     """Alert counts for every rule, from one GROUP BY rule_id.
 
     A rule with no alerts is still present, with those counts at 0 and
@@ -237,7 +213,6 @@ def rule_performance(conn):
             "total": 0, "open": 0, "investigating": 0, "resolved": 0,
             "tp": 0, "fp": 0, "benign": 0, "precision": None,
         }
->>>>>>> upstream/main
     return perf
 
 
@@ -269,28 +244,6 @@ def suggest_for_rule(conn, rule):
     tp_ips = set().union(*[t["ips"] for t in tps]) if tps else set()
     tp_users = set().union(*[t["users"] for t in tps]) if tps else set()
 
-<<<<<<< HEAD
-    ip_counts = Counter(ip for f in fps for ip in f["ips"])
-    ips = sorted(ip for ip, n in ip_counts.items()
-                 if n >= MIN_FEEDBACK_FOR_SUGGESTION and ip not in tp_ips and ip not in params["ignore_ips"])
-    if ips:
-        return {
-            "params": {"ignore_ips": params["ignore_ips"] + ips},
-            "reason": f"{len(fps)} alerts from this rule were marked false positive by analysts; "
-                      f"{', '.join(ips)} appeared in {max(ip_counts[i] for i in ips)} of them and in no "
-                      f"true-positive alert. Proposed: exclude these IP(s) from this rule.",
-        }
-
-    user_counts = Counter(u for f in fps for u in f["users"])
-    users = sorted(u for u, n in user_counts.items()
-                   if n >= MIN_FEEDBACK_FOR_SUGGESTION and u not in tp_users and u not in params["ignore_users"])
-    if users:
-        return {
-            "params": {"ignore_users": params["ignore_users"] + users},
-            "reason": f"{len(fps)} false-positive alerts involved the account(s) {', '.join(users)}, "
-                      f"which never appeared in a true-positive alert. Proposed: exclude them from this rule.",
-        }
-=======
     # Only suggest a list the rule already stores. log_source_silent has neither list; indexing
     # them raised KeyError and aborted suggestions for every other rule.
     if "ignore_ips" in params:
@@ -315,7 +268,6 @@ def suggest_for_rule(conn, rule):
                 "reason": f"{len(fps)} false-positive alerts involved the account(s) {', '.join(users)}, "
                           f"which never appeared in a true-positive alert. Proposed: exclude them from this rule.",
             }
->>>>>>> upstream/main
 
     key = "threshold" if "threshold" in params else None
     if key and tps:
@@ -371,18 +323,12 @@ def _validate_change(conn, kind, target, payload):
             raise ChangeError("enabled must be true or false")
         if sigma.is_sigma(target):
             # Imported logic is not tuned in place, and it runs only once its labeled sample passes.
-<<<<<<< HEAD
-            if "params" in payload and payload["params"] != {} and \
-                    {**json.loads(rule["params"]), **payload["params"]} != json.loads(rule["params"]):
-                raise ChangeError("a Sigma rule has no tunable params: change its YAML and import it again")
-=======
             if "params" in payload:
                 if not isinstance(payload["params"], dict):
                     raise ChangeError("params must be an object")
                 current = json.loads(rule["params"])
                 if payload["params"] != {} and {**current, **payload["params"]} != current:
                     raise ChangeError("a Sigma rule has no tunable params: change its YAML and import it again")
->>>>>>> upstream/main
             if payload.get("enabled") is True:
                 _require_passing_sample(conn, sigma, target, "Sigma rule")
             return json.loads(rule["params"]) if "params" in payload else None
@@ -526,11 +472,7 @@ def _validate_search(conn, kind, target, payload):
         raise ChangeError(str(exc))
 
 
-<<<<<<< HEAD
-LIVE_IMPACT_RECENT = 5  # newest matching alerts listed in an exception's evidence
-=======
 LIVE_IMPACT_RECENT = 5  # matching alerts, and the proposer's status changes, listed in evidence
->>>>>>> upstream/main
 BACKTEST_EVIDENCE_LIMIT = 10  # kept/new/lost findings listed in a rule change's evidence; counts are complete
 
 
@@ -561,14 +503,6 @@ def _alert_impact(alerts, history, ids, proposer):
         by_status[row["status"]] = by_status.get(row["status"], 0) + 1
         if row["disposition"]:
             by_disposition[row["disposition"]] = by_disposition.get(row["disposition"], 0) + 1
-<<<<<<< HEAD
-    return {
-        "alerts": len(rows), "by_status": by_status, "by_disposition": by_disposition,
-        "recent": rows[:LIVE_IMPACT_RECENT],
-        "ever_true_positive": len(ever_true_positive),
-        # Status and verdict changes the proposer made on these alerts, so the reviewer sees them.
-        "proposer_verdict_changes": {"count": len(own), "recent": own[:LIVE_IMPACT_RECENT]},
-=======
     recent = rows[:LIVE_IMPACT_RECENT]
     own_recent = own[:LIVE_IMPACT_RECENT]
     return {
@@ -581,7 +515,6 @@ def _alert_impact(alerts, history, ids, proposer):
         # `omitted` is how many of those rows were past the newest LIVE_IMPACT_RECENT by activity id.
         "proposer_verdict_changes": {
             "count": len(own), "recent": own_recent, "omitted": len(own) - len(own_recent)},
->>>>>>> upstream/main
     }
 
 
@@ -740,17 +673,12 @@ def evidence_digest(evaluation):
     if isinstance(evaluation.get("backtest"), dict):
         # The backtest's scan context moves with every ingested event (the window ends at the newest one);
         # the digest covers what the reviewer decides on: the kept / new / lost findings and open alerts lost.
-<<<<<<< HEAD
-        evaluation = {**evaluation, "backtest": {k: v for k, v in evaluation["backtest"].items()
-                                                 if k not in BACKTEST_CONTEXT}}
-=======
         replay = evaluation["backtest"]
         context = BACKTEST_CONTEXT
         if not replay.get("capped") and not replay.get("incomplete"):
             # A complete, uncapped replay has the same evidence as before row budgets were introduced.
             context += ("incomplete", "events_omitted", "bound")
         evaluation = {**evaluation, "backtest": {k: v for k, v in replay.items() if k not in context}}
->>>>>>> upstream/main
     canonical = json.dumps(evaluation, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -780,15 +708,12 @@ def _open_alerts_lost(evaluation):
     return [a["id"] for a in bt["open_alerts_lost"]] if bt else []
 
 
-<<<<<<< HEAD
-=======
 def _backtest_incomplete(evaluation):
     """True when the stored-event replay left rows unread. That result cannot show a change is safe."""
     bt = (evaluation or {}).get("backtest")
     return isinstance(bt, dict) and bool(bt.get("incomplete"))
 
 
->>>>>>> upstream/main
 def validate_rule_update(conn, rule_id, payload):
     """Validate a rule_update payload exactly as a proposal is. Returns the merged params, or None."""
     return _validate_change(conn, "rule_update", rule_id, payload)
@@ -851,16 +776,6 @@ def get_change(conn, change_id):
     return _change(conn.execute("SELECT * FROM change_requests WHERE id = ?", (change_id,)).fetchone())
 
 
-<<<<<<< HEAD
-def list_changes(conn, status=None, limit=100):
-    sql, args = "SELECT * FROM change_requests", []
-    if status:
-        sql += " WHERE status = ?"
-        args.append(status)
-    sql += " ORDER BY id DESC LIMIT ?"
-    args.append(limit)
-    return [_change(r) for r in conn.execute(sql, args)]
-=======
 def list_changes(conn, status=None, limit=100, kinds=None):
     """Change requests, newest id first, and how many the limit left out.
 
@@ -880,7 +795,6 @@ def list_changes(conn, status=None, limit=100, kinds=None):
     rows = [_change(r) for r in conn.execute(
         f"SELECT * FROM change_requests{where} ORDER BY id DESC LIMIT ?", args + [limit])]
     return rows, total - len(rows)
->>>>>>> upstream/main
 
 
 def review_change(conn, change_id, decision, reviewer, note="", digest=None, acknowledge_detection_loss=False):
@@ -895,11 +809,8 @@ def review_change(conn, change_id, decision, reviewer, note="", digest=None, ack
             raise ChangeError(f"change request is already {change['status']}", 409)
         if change["proposed_by"] == reviewer:
             raise ChangeError("you cannot review your own change request; a second person must approve it", 403)
-<<<<<<< HEAD
-=======
         if note is not None and not isinstance(note, str):
             raise ChangeError("note must be a string")
->>>>>>> upstream/main
         note = (note or "").strip()[:2000]
         problem, lost, lost_alerts = None, [], []
         if decision == "approve":
@@ -922,13 +833,10 @@ def review_change(conn, change_id, decision, reviewer, note="", digest=None, ack
             elif fresh is not None and digest != evidence_digest(fresh):
                 problem = ChangeError("the evidence changed since this request was last shown; nothing was "
                                       "applied. Review the updated evidence and approve again", 409)
-<<<<<<< HEAD
-=======
             elif _backtest_incomplete(fresh) and not (lost or lost_alerts):
                 # No losses here can mean only that the unread rows were the ones that would have fired.
                 problem = ChangeError("the stored-event backtest is incomplete; this change cannot be "
                                       "approved as safe")
->>>>>>> upstream/main
             elif (lost or lost_alerts) and acknowledge_detection_loss is not True:
                 what = [f"labeled attacks it detects today ({', '.join(lost)})"] if lost else []
                 if lost_alerts:
@@ -1022,13 +930,6 @@ def review_change(conn, change_id, decision, reviewer, note="", digest=None, ack
 
 # --- Tuning exceptions and the noise lab ------------------------------------------------
 
-<<<<<<< HEAD
-def list_suppressions(conn):
-    """Every approved tuning exception, newest first; `active` is false once it has expired or been revoked."""
-    now = now_iso()
-    return [{**dict(r), "active": r["expires_at"] > now and r["revoked_at"] is None}
-            for r in conn.execute("SELECT * FROM suppressions ORDER BY id DESC")]
-=======
 def _suppression_row(row, now):
     """One approved exception. `active` is false once it has expired or been revoked."""
     item = dict(row)
@@ -1048,7 +949,6 @@ def list_suppressions(conn, limit=100):
     rows = [_suppression_row(r, now) for r in conn.execute(
         "SELECT * FROM suppressions ORDER BY id DESC LIMIT ?", (limit,))]
     return rows, total - len(rows)
->>>>>>> upstream/main
 
 
 def revoke_suppression(conn, suppression_id, actor):
@@ -1065,27 +965,6 @@ def revoke_suppression(conn, suppression_id, actor):
                      (now_iso(), actor, suppression_id))
         audit(conn, actor, "suppression_revoked", row["rule_id"],
               {"id": suppression_id, "group_key": row["group_key"], "change_request": row["change_request_id"]})
-<<<<<<< HEAD
-    return next(s for s in list_suppressions(conn) if s["id"] == suppression_id)
-
-
-def list_rule_suppression_windows(conn):
-    """Every approved rule-wide window, including upcoming, expired and ended history."""
-    now = now_iso()
-    result = []
-    for row in conn.execute("SELECT * FROM rule_suppression_windows ORDER BY id DESC"):
-        item = dict(row)
-        if item["ended_at"] is not None:
-            state = "ended"
-        elif item["starts_at"] > now:
-            state = "upcoming"
-        elif item["expires_at"] <= now:
-            state = "expired"
-        else:
-            state = "active"
-        result.append({**item, "state": state, "active": state == "active"})
-    return result
-=======
     # The revoked row may sit past the list cap. Read it back on its own.
     stored = conn.execute("SELECT * FROM suppressions WHERE id = ?", (suppression_id,)).fetchone()
     return _suppression_row(stored, now_iso())
@@ -1120,7 +999,6 @@ def list_rule_suppression_windows(conn, limit=100):
     rows = [_window_row(r, now) for r in conn.execute(
         "SELECT * FROM rule_suppression_windows ORDER BY id DESC LIMIT ?", (limit,))]
     return rows, total - len(rows)
->>>>>>> upstream/main
 
 
 def end_rule_suppression_window(conn, window_id, actor):
@@ -1138,13 +1016,9 @@ def end_rule_suppression_window(conn, window_id, actor):
                      (ended, actor, window_id))
         audit(conn, actor, "rule_suppression_window_ended", row["rule_id"],
               {"id": window_id, "change_request": row["change_request_id"]})
-<<<<<<< HEAD
-    return next(w for w in list_rule_suppression_windows(conn) if w["id"] == window_id)
-=======
     # The ended row may sit past the list cap. Read it back on its own.
     stored = conn.execute("SELECT * FROM rule_suppression_windows WHERE id = ?", (window_id,)).fetchone()
     return _window_row(stored, now_iso())
->>>>>>> upstream/main
 
 
 def _verdict(rule, r, other):
@@ -1164,8 +1038,6 @@ def _verdict(rule, r, other):
                      f"({', '.join(r['lookalikes'])}).{excepted}")
 
 
-<<<<<<< HEAD
-=======
 def lab_strip(rows, scenarios):
     """Pass/fail counts for the noise lab, read before the scenario list.
 
@@ -1210,7 +1082,6 @@ def lab_strip(rows, scenarios):
     }
 
 
->>>>>>> upstream/main
 def noise_lab(conn):
     """Each rule against the benign look-alikes, with the current params and active exceptions."""
     results = evaluate(current_params(conn, include_disabled=True), suppressions=active_suppressions(conn))
@@ -1242,14 +1113,6 @@ def noise_lab(conn):
             "other_benign_fired": other, "suppressed": r["suppressed"], "verdict": verdict, "summary": summary,
             **({"sample": sample} if family else {}),
         })
-<<<<<<< HEAD
-    return {
-        "seed": results["seed"],
-        "rules": rows,
-        "scenarios": [{"name": n, "malicious": s["malicious"], "description": s["description"],
-                       "lookalike_of": s.get("lookalike_of"), "expected_rules": list(s["expected"])}
-                      for n, s in simulate.SCENARIOS.items()],
-=======
     scenarios = [{"name": n, "malicious": s["malicious"], "description": s["description"],
                   "lookalike_of": s.get("lookalike_of"), "expected_rules": list(s["expected"])}
                  for n, s in simulate.SCENARIOS.items()]
@@ -1258,7 +1121,6 @@ def noise_lab(conn):
         "rules": rows,
         "scenarios": scenarios,
         "strip": lab_strip(rows, scenarios),
->>>>>>> upstream/main
         "summary": {"rules": len(rows), "noisy": sum(r["verdict"] == "noisy" for r in rows),
                     "lookalikes": sum("lookalike_of" in s for s in simulate.SCENARIOS.values())},
     }

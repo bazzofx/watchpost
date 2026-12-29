@@ -1,14 +1,9 @@
 import json
 import unittest
 from datetime import timedelta
-<<<<<<< HEAD
-
-from watchpost import correlate, engine
-=======
 from pathlib import Path
 
 from watchpost import correlate, engine, incidents, report
->>>>>>> upstream/main
 from watchpost.db import connect, init_schema, iso, utcnow
 from watchpost.normalize import parse_payload
 
@@ -20,8 +15,6 @@ def alert(aid, minute, ip=None, user=None, host=None, incident_id=None, severity
             "entities": {"src_ip": [ip] if ip else [], "user": [user] if user else [], "host": [host] if host else []}}
 
 
-<<<<<<< HEAD
-=======
 def _at(seconds):
     return f"2026-09-15T10:{seconds // 60:02d}:{seconds % 60:02d}.000Z"
 
@@ -35,7 +28,6 @@ def instant(aid, seconds, ip=None, user=None, host=None, tactics=None):
                          "host": [host] if host else []}}
 
 
->>>>>>> upstream/main
 class CorrelateTests(unittest.TestCase):
     def test_shared_entities_chain_within_window(self):
         alerts = [alert(1, 0, ip="203.0.113.5"), alert(2, 10, ip="203.0.113.5", user="frank"),
@@ -49,8 +41,6 @@ class CorrelateTests(unittest.TestCase):
         self.assertEqual(len(correlate.correlate(alerts, window_seconds=600)), 2)
         self.assertEqual(len(correlate.correlate(alerts, window_seconds=3600)), 1)
 
-<<<<<<< HEAD
-=======
     def test_window_edge_is_inclusive_and_one_second_past_is_not(self):
         # The window is closed at the edge: a gap of exactly `window_seconds` still links,
         # one more second does not.
@@ -72,7 +62,6 @@ class CorrelateTests(unittest.TestCase):
                                                                      window_seconds=600)],
                          [[1, 2], [4]])
 
->>>>>>> upstream/main
     def test_sightings_keep_long_alerts_from_swallowing_a_busy_host(self):
         # A travel alert spans hours, but web01 only appears in its last event.
         travel = {**alert(1, 0, user="dave", host="web01", length=50),
@@ -93,8 +82,6 @@ class CorrelateTests(unittest.TestCase):
         self.assertEqual([(g["incident_id"], g["alert_ids"], g["new_alert_ids"]) for g in groups],
                          [(7, [1, 3], [3]), (9, [2], [])])
 
-<<<<<<< HEAD
-=======
     def test_summary_folds_hosts_that_differ_only_by_case(self):
         # ASCII letters only. WEB01 and web01 are one host; a non-ASCII case change is not.
         folded = correlate.summarize([
@@ -108,22 +95,17 @@ class CorrelateTests(unittest.TestCase):
         # The title keeps the first three entities, so the folded host spelling is what it prints.
         self.assertEqual(folded["title"], "Related alerts: 203.0.113.5, erin, db01")
 
->>>>>>> upstream/main
     def test_summary_escalates_on_three_tactics(self):
         base = [{**alert(1, 0, ip="203.0.113.5"), "tactics": ["Credential Access"], "synthetic": 1},
                 {**alert(2, 5, ip="203.0.113.5", user="frank", severity="high"),
                  "tactics": ["Initial Access"], "synthetic": 1}]
         two = correlate.summarize(base)
-<<<<<<< HEAD
-        self.assertEqual((two["severity"], two["escalated"]), ("high", False))
-=======
         # Not escalated by tactic count. The severity is critical all the same: a password attack followed by
         # a suspicious login from the same source completes the correlation rule attack_then_access.
         self.assertEqual((two["severity"], two["escalated"]), ("critical", False))
         self.assertEqual(two["patterns"], [{"id": "attack_then_access", "alert_ids": [1, 2]}])
         reverse = correlate.summarize([{**base[0], "tactics": ["Initial Access"]}, {**base[1], "tactics": ["Credential Access"]}])
         self.assertEqual((reverse["severity"], reverse["patterns"]), ("high", []))   # the other order is no rule
->>>>>>> upstream/main
         self.assertEqual(two["stages"], ["Initial Access", "Credential Access"])
         self.assertEqual(two["title"], "Initial Access → Credential Access: 203.0.113.5, frank")
         three = correlate.summarize(base + [{**alert(3, 9, user="frank"), "tactics": ["Privilege Escalation"],
@@ -131,8 +113,6 @@ class CorrelateTests(unittest.TestCase):
         self.assertEqual((three["severity"], three["escalated"], three["synthetic"]), ("critical", True, 0))
         self.assertEqual(three["alert_count"], 3)
 
-<<<<<<< HEAD
-=======
     def test_escalation_needs_three_distinct_tactics(self):
         def summary(*tactics):
             return correlate.summarize([instant(i + 1, i * 5, ip="203.0.113.5", tactics=[t])
@@ -147,14 +127,11 @@ class CorrelateTests(unittest.TestCase):
         self.assertTrue(three["escalated"])
         self.assertEqual((three["severity"], three["escalated"]), ("high", True))
 
->>>>>>> upstream/main
     def test_should_open(self):
         self.assertFalse(correlate.should_open([alert(1, 0)]))
         self.assertTrue(correlate.should_open([alert(1, 0, severity="critical")]))
         self.assertTrue(correlate.should_open([alert(1, 0), alert(2, 1)]))
 
-<<<<<<< HEAD
-=======
     def test_ascii_fold_keeps_accented_names_apart(self):
         # ÉRIN and érin are two accounts. Erin and erin are one. The same split for hosts.
         apart = correlate.correlate([instant(1, 0, user="ÉRIN"), instant(2, 5, user="érin")],
@@ -303,7 +280,6 @@ class PatternTests(unittest.TestCase):
         other = staged(2, 13, tactics=["Credential Access"], ip="203.0.113.5", incident_id=8)
         self.assertEqual([g["incident_id"] for g in correlate.correlate([scan, other])], [7, 8])   # never merged
 
->>>>>>> upstream/main
 
 class EngineCorrelationTests(unittest.TestCase):
     def setUp(self):
@@ -370,8 +346,6 @@ class EngineCorrelationTests(unittest.TestCase):
         self.assertIn("Exfiltration", json.loads(incidents[0]["stages"]))
         self.assertEqual({i for _, i in links}, {incident["id"]})
 
-<<<<<<< HEAD
-=======
     def test_stored_incident_folds_host_case(self):
         records = self.intrusion()
         for record in records:
@@ -427,7 +401,6 @@ class EngineCorrelationTests(unittest.TestCase):
         stored = [json.loads(r[0]) for r in self.conn.execute("SELECT entities FROM incidents ORDER BY id")]
         self.assertEqual(stored, rows)
 
->>>>>>> upstream/main
     def test_resolved_incident_is_not_reopened(self):
         self.ingest(self.intrusion())
         self.conn.execute("UPDATE incidents SET status = 'resolved'")
@@ -437,8 +410,6 @@ class EngineCorrelationTests(unittest.TestCase):
         # The lone new alert (high, not critical) does not open an incident by itself.
         self.assertEqual([i["status"] for i in incidents], ["resolved"])
 
-<<<<<<< HEAD
-=======
     def test_a_scan_and_an_attack_hours_apart_become_one_incident_with_the_rule_named(self):
         ip = "203.0.113.200"
         self.start = utcnow() - timedelta(hours=8)
@@ -462,7 +433,6 @@ class EngineCorrelationTests(unittest.TestCase):
                       report.build(self.conn, rows[0]["id"])["summary"])
         self.assertIn("**Correlation rule:** Scan, then attack, from one source.", report.to_markdown(report.build(self.conn, rows[0]["id"])))
 
->>>>>>> upstream/main
     def test_single_non_critical_alert_is_not_an_incident(self):
         self.ingest([{"ts": self.at(i), "event_type": "web_scan", "src_ip": "203.0.113.80"} for i in range(6)])
         self.assertEqual(self.incidents(), ([], []))

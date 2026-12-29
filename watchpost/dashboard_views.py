@@ -4,11 +4,7 @@ import json
 import sqlite3
 
 from .db import audit, now_iso, transaction
-<<<<<<< HEAD
-from .queries import QueryError
-=======
 from .queries import QueryError, catalog_name
->>>>>>> upstream/main
 
 ViewError = QueryError
 
@@ -24,25 +20,15 @@ def _payload(data):
     name = data.get("name")
     if not isinstance(name, str) or not (1 <= len(name.strip()) <= 80):
         raise ViewError("name must be 1-80 characters")
-<<<<<<< HEAD
-    visibility = data.get("visibility")
-    if visibility not in VISIBILITIES:
-=======
     # ASCII case folds onto the catalog spelling (`Private` stores `private`, `High` stores `high`).
     # `info` is not a dashboard severity. `High` with `high` is still a duplicate. Panel ids stay exact.
     visibility = catalog_name(data.get("visibility"), VISIBILITIES)
     if visibility is None:
->>>>>>> upstream/main
         raise ViewError("visibility must be private or shared")
     filters = data.get("filters")
     if not isinstance(filters, dict) or set(filters) != {"severities"}:
         raise ViewError("filters must contain only severities")
     severities = filters["severities"]
-<<<<<<< HEAD
-    if not isinstance(severities, list) or not severities \
-            or any(value not in SEVERITIES for value in severities) \
-            or len(set(severities)) != len(severities):
-=======
     folded = []
     if isinstance(severities, list):
         for value in severities:
@@ -52,17 +38,12 @@ def _payload(data):
                 break
             folded.append(level)
     if not folded:
->>>>>>> upstream/main
         raise ViewError("severities must be a non-empty list of unique known severities")
     layout = data.get("layout")
     if not isinstance(layout, list) or not layout or any(value not in PANELS for value in layout) \
             or len(set(layout)) != len(layout):
         raise ViewError("layout must be a non-empty list of unique dashboard panels")
-<<<<<<< HEAD
-    return name.strip(), visibility, {"severities": severities}, layout
-=======
     return name.strip(), visibility, {"severities": folded}, layout
->>>>>>> upstream/main
 
 
 def _row(row):
@@ -72,14 +53,6 @@ def _row(row):
     return result
 
 
-<<<<<<< HEAD
-def list_views(conn, actor):
-    rows = conn.execute(
-        "SELECT id, name, filters, layout, visibility, owner, created_at, updated_at"
-        " FROM dashboard_views WHERE owner = ? OR visibility = 'shared'"
-        " ORDER BY name COLLATE NOCASE, id", (actor,)).fetchall()
-    return [_row(row) for row in rows]
-=======
 # Views this account can see. The rest of that set is X-Watchpost-Omitted.
 VIEW_LIST_LIMIT = 100
 _VISIBLE = "owner = ? OR visibility = 'shared'"
@@ -163,16 +136,10 @@ def _stored_view_name(conn, owner, name, view_id=None):
 
 def _name_taken(stored):
     raise ViewError(f"you already have a dashboard view named {stored!r}", 409)
->>>>>>> upstream/main
 
 
 def save(conn, data, actor, view_id=None):
     name, visibility, filters, layout = _payload(data)
-<<<<<<< HEAD
-    timestamp = now_iso()
-    try:
-        with transaction(conn):
-=======
     if view_id is not None:
         view_id = _view_id(view_id)
     timestamp = now_iso()
@@ -181,7 +148,6 @@ def save(conn, data, actor, view_id=None):
         if stored is not None:
             _name_taken(stored)
         try:
->>>>>>> upstream/main
             if view_id is None:
                 cur = conn.execute(
                     "INSERT INTO dashboard_views(name, filters, layout, visibility, owner, created_at, updated_at)"
@@ -193,28 +159,6 @@ def save(conn, data, actor, view_id=None):
                 cur = conn.execute(
                     "UPDATE dashboard_views SET name = ?, filters = ?, layout = ?, visibility = ?, updated_at = ?"
                     " WHERE id = ? AND owner = ?",
-<<<<<<< HEAD
-                    (name, json.dumps(filters), json.dumps(layout), visibility, timestamp, int(view_id), actor))
-                if not cur.rowcount:
-                    raise ViewError("dashboard view not found", 404)
-                action = "dashboard_view_updated"
-            audit(conn, actor, action, name, {"id": view_id, "visibility": visibility})
-    except sqlite3.IntegrityError as exc:
-        raise ViewError(f"you already have a dashboard view named {name!r}", 409) from exc
-    row = conn.execute("SELECT id, name, filters, layout, visibility, owner, created_at, updated_at"
-                       " FROM dashboard_views WHERE id = ?", (view_id,)).fetchone()
-    return _row(row)
-
-
-def delete(conn, view_id, actor):
-    with transaction(conn):
-        row = conn.execute("SELECT name FROM dashboard_views WHERE id = ? AND owner = ?",
-                           (int(view_id), actor)).fetchone()
-        if row is None:
-            raise ViewError("dashboard view not found", 404)
-        conn.execute("DELETE FROM dashboard_views WHERE id = ?", (int(view_id),))
-        audit(conn, actor, "dashboard_view_deleted", row["name"], {"id": int(view_id)})
-=======
                     (name, json.dumps(filters), json.dumps(layout), visibility, timestamp, view_id, actor))
                 if not cur.rowcount:
                     raise ViewError("dashboard view not found", 404)
@@ -246,5 +190,4 @@ def delete(conn, view_id, actor):
         if not cur.rowcount:
             raise ViewError("dashboard view not found", 404)
         audit(conn, actor, "dashboard_view_deleted", row["name"], {"id": view_id})
->>>>>>> upstream/main
     return {"ok": True}

@@ -17,13 +17,6 @@ A `|` starts the stage only at the start of a word; inside a quoted value or an 
 """
 
 import re
-<<<<<<< HEAD
-from datetime import datetime, timedelta, timezone
-
-from .db import audit, iso, now_iso, transaction, utcnow
-from .normalize import EVENT_TYPES, SEVERITIES, EventError, parse_timestamp
-from .queries import QueryError, _escape_like, page_events
-=======
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
@@ -33,7 +26,6 @@ from .queries import (
     QueryError, _escape_like, canonical_ip, catalog_name, event_offset, page_events,
     synthetic_flag,
 )
->>>>>>> upstream/main
 
 # Same 400/404/409 handling in the server as every other query error.
 HuntError = QueryError
@@ -46,17 +38,6 @@ NAME_MAX, DESCRIPTION_MAX = 80, 300
 FIELDS = {
     "user": ("text", "user"), "host": ("text", "host"), "source": ("text", "source"),
     "outcome": ("text", "outcome"), "src_ip": ("text", "src_ip"), "dest_ip": ("text", "dest_ip"),
-<<<<<<< HEAD
-    "batch_id": ("text", "batch_id"), "ip": ("ip", None),
-    "event_type": ("enum", "event_type"), "severity": ("enum", "severity"),
-    "dest_port": ("port", "dest_port"), "synthetic": ("flag", "synthetic"), "message": ("message", "message"),
-    "last": ("time", None), "since": ("time", None), "until": ("time", None),
-}
-ENUMS = {"event_type": sorted(EVENT_TYPES), "severity": SEVERITIES}
-FLAGS = {"1": 1, "true": 1, "0": 0, "false": 0}
-LAST_UNITS = {"m": 1, "h": 60, "d": 1440}
-LAST_MAX_MINUTES = 365 * 1440
-=======
     "batch_id": ("text", "batch_id"), "ip": ("ip", None), "threat": ("text", "threat"),
     "event_type": ("enum", "event_type"), "severity": ("enum", "severity"),
     "dest_port": ("port", "dest_port"), "bytes": ("bytes", "bytes"),
@@ -74,7 +55,6 @@ _ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstu
 # bytes:>=N (and >, <=, <, =). The operator is chosen from this tuple; the integer is a bound parameter.
 BYTES_OPS = (">=", ">", "<=", "<", "=")
 _BYTES_CMP = re.compile(r"(>=|<=|>|<|=)(0|[1-9]\d*)\Z")
->>>>>>> upstream/main
 
 _FIELD = re.compile(r"([A-Za-z_]+):")
 _LAST = re.compile(r"(\d{1,6})([mhd])")
@@ -178,9 +158,6 @@ def _value(text, pos, field):
     return value, quoted, pos
 
 
-<<<<<<< HEAD
-def _term_sql(term, now):
-=======
 def _digit_int(value):
     """int(value) when it is a digit string, else None.
 
@@ -224,7 +201,6 @@ def bytes_matches(count, op, number):
 
 
 def _term_sql(term, now, resolved_ips=()):
->>>>>>> upstream/main
     """(sql, args, text) for one term. Column names come from FIELDS, values only from args."""
     field, value = term["field"], term["value"]
     kind, column = FIELDS[field]
@@ -233,14 +209,10 @@ def _term_sql(term, now, resolved_ips=()):
         if term["negate"]:
             raise HuntError(f"{field} cannot be negated")
         if field == "last":
-<<<<<<< HEAD
-            match = _LAST.fullmatch(value)
-=======
             # ASCII letters only. 24H is 24 hours. 24İ, a bare number, and a window
             # past 365 days stay the error below.
             folded = value.translate(_ASCII_FOLD) if isinstance(value, str) else ""
             match = _LAST.fullmatch(folded)
->>>>>>> upstream/main
             minutes = int(match.group(1)) * LAST_UNITS[match.group(2)] if match else 0
             if not 1 <= minutes <= LAST_MAX_MINUTES:
                 raise HuntError("last must be a number with m, h or d, such as 15m, 24h or 7d (at most 365d)")
@@ -256,31 +228,6 @@ def _term_sql(term, now, resolved_ips=()):
         text = prefix if prefix else value  # a trailing * on a word adds nothing to "contains"
         return "message LIKE ? ESCAPE '\\'", ["%" + _escape_like(text) + "%"], f'message contains "{text}"'
     if kind == "port":
-<<<<<<< HEAD
-        if not value.isdigit() or int(value) > 65535:
-            raise HuntError("dest_port must be an integer between 0 and 65535")
-        return "dest_port = ?", [int(value)], f"dest_port = {int(value)}"
-    if kind == "flag":
-        if value.lower() not in FLAGS:
-            raise HuntError("synthetic must be 0, 1, true or false")
-        return "synthetic = ?", [FLAGS[value.lower()]], f"synthetic = {FLAGS[value.lower()]}"
-    if kind == "ip":
-        if prefix is not None:
-            pattern = _escape_like(prefix) + "%"
-            return ("(src_ip LIKE ? ESCAPE '\\' OR dest_ip LIKE ? ESCAPE '\\')", [pattern, pattern],
-                    f"src_ip or dest_ip starts with {prefix}")
-        return "(src_ip = ? OR dest_ip = ?)", [value, value], f"src_ip or dest_ip = {value}"
-    if prefix is not None:
-        return f"{column} LIKE ? ESCAPE '\\'", [_escape_like(prefix) + "%"], f"{field} starts with {prefix}"
-    if kind == "enum" and value not in ENUMS[field]:
-        raise HuntError(f"{field} must be one of {', '.join(ENUMS[field])}")
-    # Same matching as the Events filter: user names compare case-insensitively.
-    collate = " COLLATE NOCASE" if field == "user" else ""
-    return f"{column} = ?{collate}", [value], f"{field} = {value}"
-
-
-def _compile(text, now=None):
-=======
         port = _digit_int(value)
         if port is None or port > 65535:
             raise HuntError("dest_port must be an integer between 0 and 65535")
@@ -320,18 +267,13 @@ def _compile(text, now=None):
 
 
 def _compile(text, now=None, resolved_ips=()):
->>>>>>> upstream/main
     """(compiled terms, parsed pipeline stage or None)."""
     now = now or utcnow()
     terms, stage = _parse(text)
     stage = parse_stage(stage) if stage is not None else None
     compiled = []
     for term in terms:
-<<<<<<< HEAD
-        sql, args, label = _term_sql(term, now)
-=======
         sql, args, label = _term_sql(term, now, resolved_ips)
->>>>>>> upstream/main
         if term["negate"]:
             # NOT of a NULL comparison is NULL, which would also drop events missing the field: keep them.
             sql, label = f"NOT COALESCE(({sql}), 0)", "NOT " + label
@@ -352,19 +294,12 @@ def explain(text, now=None):
     return [echo for _, _, echo in _compile(text, now)[0]]
 
 
-<<<<<<< HEAD
-def run(conn, params, now=None):
-    text = params.get("q") or ""
-    now = now or utcnow()
-    compiled, stage = _compile(text, now)
-=======
 def run(conn, params, now=None, *, resolved_ips=()):
     text = params.get("q") or ""
     now = now or utcnow()
     compiled, stage = _compile(text, now, resolved_ips)
     # A pipeline stage does not page, but the same cap still applies so a huge offset is never a scan.
     event_offset(params)
->>>>>>> upstream/main
     where, args = [sql for sql, _, _ in compiled], [a for _, args, _ in compiled for a in args]
     terms = [echo for _, _, echo in compiled]
     if stage is None:
@@ -379,13 +314,10 @@ def run(conn, params, now=None, *, resolved_ips=()):
     else:
         result = _timechart(conn, where, args, stage, _window(compiled, now))
     result.update(kind=stage["command"], terms=terms, query=text, filter=_parse_filter_text(text))
-<<<<<<< HEAD
-=======
     if stage["command"] == "timechart":
         note = _timechart_note(text, result["span"], result["rows"])
         if note is not None:
             result["note"] = note
->>>>>>> upstream/main
     return result
 
 
@@ -409,11 +341,6 @@ def _group_field(name):
         raise HuntError(f"{field} is a time filter, not a field; use timechart to count events over time")
     if kind == "ip":
         raise HuntError("ip means src_ip or dest_ip; group by src_ip or dest_ip instead")
-<<<<<<< HEAD
-    return field, column
-
-
-=======
     if kind == "bytes":
         raise HuntError("bytes is compared with >=, >, <=, < or =, not grouped; "
                         f"group by one of {', '.join(GROUPABLE)}")
@@ -431,7 +358,6 @@ def _group_expr(field, column):
     return column
 
 
->>>>>>> upstream/main
 def _by_fields(tokens, limit):
     """Fields after `by`, comma separated (commas optional)."""
     names = [t for t in tokens if t != ","]
@@ -463,22 +389,14 @@ def parse_stage(text):
             if token == ",":
                 continue
             if token.lower() == "count":
-<<<<<<< HEAD
-                aggregates.append(("count", None))
-=======
                 aggregates.append(("count", None, None))
->>>>>>> upstream/main
                 continue
             match = _AGGREGATE.fullmatch(token)
             if not match:
                 raise HuntError(f"unknown aggregate {token!r}; stats supports count and dc(<field>)"
                                 " (also written count(distinct <field>))")
             field, column = _group_field(match.group(1) or match.group(2))
-<<<<<<< HEAD
-            aggregates.append((f"dc({field})", column))
-=======
             aggregates.append((f"dc({field})", field, column))
->>>>>>> upstream/main
         if not aggregates:
             raise HuntError("stats needs an aggregate: count or dc(<field>), e.g. | stats count by src_ip")
         if len(aggregates) > MAX_AGGREGATES or len(set(aggregates)) != len(aggregates):
@@ -489,13 +407,8 @@ def parse_stage(text):
         words = [t for t in rest if t != ","]
         limit = TOP_DEFAULT
         if len(words) == 2 and words[0].isdigit():
-<<<<<<< HEAD
-            limit = int(words[0])
-            if not 1 <= limit <= TOP_MAX:
-=======
             limit = _digit_int(words[0])
             if limit is None or not 1 <= limit <= TOP_MAX:
->>>>>>> upstream/main
                 raise HuntError(f"top N must be between 1 and {TOP_MAX}")
             words = words[1:]
         if len(words) != 1 or words[0].isdigit():
@@ -524,32 +437,6 @@ def _where(where, extra=()):
     return (" WHERE " + " AND ".join(clause)) if clause else ""
 
 
-<<<<<<< HEAD
-def _stats(conn, where, args, stage):
-    by = stage["by"]
-    columns = [c for _, c in by]
-    selects = columns + ["COUNT(*)" if column is None else f"COUNT(DISTINCT {column})"
-                         for _, column in stage["aggregates"]]
-    sql = f"SELECT {', '.join(selects)} FROM events{_where(where, [f'{c} IS NOT NULL' for c in columns])}"
-    if by:
-        order = [f"{len(by) + 1} DESC"] + [str(n + 1) for n in range(len(by))]
-        sql += f" GROUP BY {', '.join(columns)} ORDER BY {', '.join(order)} LIMIT ?"
-        rows = [list(r) for r in conn.execute(sql, args + [MAX_GROUPS + 1])]
-    else:
-        rows = [list(conn.execute(sql, args).fetchone())]
-    return {"columns": [f for f, _ in by] + [name for name, _ in stage["aggregates"]],
-            "rows": rows[:MAX_GROUPS], "truncated": len(rows) > MAX_GROUPS}
-
-
-def _top(conn, where, args, stage):
-    (field, column), = stage["by"]
-    total = conn.execute(f"SELECT COUNT(*) FROM events{_where(where)}", args).fetchone()[0]
-    rows = conn.execute(f"SELECT {column}, COUNT(*) FROM events{_where(where, [f'{column} IS NOT NULL'])}"
-                        f" GROUP BY {column} ORDER BY 2 DESC, 1 LIMIT ?", args + [stage["limit"] + 1]).fetchall()
-    return {"columns": [field, "count", "percent"],
-            "rows": [[value, count, round(100 * count / total, 2)] for value, count in rows[:stage["limit"]]],
-            "truncated": len(rows) > stage["limit"]}
-=======
 def _aggregate_sql(field, column):
     if column is None:
         return "COUNT(*)"
@@ -606,7 +493,6 @@ def _top(conn, where, args, stage):
     return {"columns": [field, "count", "percent"],
             "rows": [[value, count, round(100 * count / total, 2)] for value, count in rows],
             "truncated": omitted != 0, "groups_omitted": omitted, "total": total, "missing": missing}
->>>>>>> upstream/main
 
 
 def _window(compiled, now):
@@ -627,9 +513,6 @@ def _epoch(ts):
 
 
 def _timechart(conn, where, args, stage, window):
-<<<<<<< HEAD
-    """Counts per span bucket, every bucket in range filled (0 when empty), refused past MAX_BUCKETS."""
-=======
     """Counts per span bucket, every bucket in range filled (0 when empty), refused past MAX_BUCKETS.
 
     With `by`, the MAX_SERIES largest non-null series are columns. `series_omitted` is how many
@@ -637,7 +520,6 @@ def _timechart(conn, where, args, stage, window):
     with no `by`). Events with no value in the field are not a series. The rest stay in `other`.
     `truncated` stays false, and the filled buckets do not change.
     """
->>>>>>> upstream/main
     span = SPANS[stage["span"]]
     start, end = window
     if start is None or end is None:
@@ -646,27 +528,14 @@ def _timechart(conn, where, args, stage, window):
     by = stage["by"]
     columns = ["_time"] + ([] if by else ["count"])
     if start is None or end is None or start > end:
-<<<<<<< HEAD
-        return {"columns": columns, "rows": [], "truncated": False}
-=======
         return {"columns": columns, "rows": [], "truncated": False, "span": stage["span"],
                 "series_omitted": 0}
->>>>>>> upstream/main
     first, last = _epoch(start) // span * span, _epoch(end) // span * span
     buckets = (last - first) // span + 1
     if buckets > MAX_BUCKETS:
         raise HuntError(f"timechart span={stage['span']} needs {buckets:,} buckets here, and at most "
                         f"{MAX_BUCKETS} are drawn; narrow the time range (last:, since:, until:) or use a wider span")
     series = []
-<<<<<<< HEAD
-    if by:
-        (_, column), = by
-        series = [r[0] for r in conn.execute(
-            f"SELECT {column} FROM events{_where(where, [f'{column} IS NOT NULL'])}"
-            f" GROUP BY {column} ORDER BY COUNT(*) DESC, 1 LIMIT ?", args + [MAX_SERIES])]
-        marks = ", ".join("?" for _ in series) or "NULL"
-        sql = (f"SELECT {_BUCKET} AS bucket, CASE WHEN {column} IN ({marks}) THEN {column} END AS series, COUNT(*)"
-=======
     omitted = 0
     if by:
         (field, column), = by
@@ -680,7 +549,6 @@ def _timechart(conn, where, args, stage, window):
         omitted = total - len(series)
         marks = ", ".join("?" for _ in series) or "NULL"
         sql = (f"SELECT {_BUCKET} AS bucket, CASE WHEN {expr} IN ({marks}) THEN {expr} END AS series, COUNT(*)"
->>>>>>> upstream/main
                f" FROM events{_where(where)} GROUP BY bucket, series LIMIT ?")
         params = [span, span] + series + args + [MAX_BUCKETS * (MAX_SERIES + 1)]
     else:
@@ -698,9 +566,6 @@ def _timechart(conn, where, args, stage, window):
         keys = series + ([None] if has_other else [])
     rows = [[iso(datetime.fromtimestamp(t, timezone.utc))] + [counts.get((t, k), 0) for k in keys]
             for t in range(first, last + 1, span)]
-<<<<<<< HEAD
-    return {"columns": columns, "rows": rows, "truncated": False}
-=======
     return {"columns": columns, "rows": rows, "truncated": False, "span": stage["span"],
             "series_omitted": omitted}
 
@@ -718,7 +583,6 @@ def _timechart_note(query, span, rows):
     if span not in SPANS or not text:
         return "No matching events."
     return f"No events match {text} in {span} buckets."
->>>>>>> upstream/main
 
 
 # --- Saved searches ----------------------------------------------------------------------
@@ -736,11 +600,6 @@ def _text(value, name, limit, required=False):
     return value
 
 
-<<<<<<< HEAD
-def list_saved(conn):
-    return [dict(r) for r in conn.execute(
-        "SELECT id, name, query, description, owner, created_at FROM saved_searches ORDER BY name COLLATE NOCASE")]
-=======
 # Saved searches returned by GET /api/hunt/saved. The rest are X-Watchpost-Omitted.
 SAVED_LIST_LIMIT = 100
 
@@ -768,7 +627,6 @@ def _stored_saved_name(conn, name):
 
 def _name_taken(stored):
     raise HuntError(f"a saved search named {stored!r} already exists", 409)
->>>>>>> upstream/main
 
 
 def save_search(conn, data, actor):
@@ -780,12 +638,6 @@ def save_search(conn, data, actor):
     compile_query(query)  # a saved search must run (this checks a pipeline stage too)
     description = _text(data.get("description"), "description", DESCRIPTION_MAX)
     with transaction(conn):
-<<<<<<< HEAD
-        if conn.execute("SELECT 1 FROM saved_searches WHERE name = ?", (name,)).fetchone():
-            raise HuntError(f"a saved search named {name!r} already exists", 409)
-        cur = conn.execute("INSERT INTO saved_searches(name, query, description, owner, created_at)"
-                           " VALUES (?, ?, ?, ?, ?)", (name, query, description, actor, now_iso()))
-=======
         stored = _stored_saved_name(conn, name)
         if stored is not None:
             _name_taken(stored)
@@ -796,7 +648,6 @@ def save_search(conn, data, actor):
             # A concurrent insert can pass the lookup and still hit UNIQUE COLLATE NOCASE.
             stored = _stored_saved_name(conn, name)
             _name_taken(stored if stored is not None else name)
->>>>>>> upstream/main
         audit(conn, actor, "saved_search_created", name, {"id": cur.lastrowid, "query": query})
     return dict(conn.execute("SELECT id, name, query, description, owner, created_at FROM saved_searches"
                              " WHERE id = ?", (cur.lastrowid,)).fetchone())

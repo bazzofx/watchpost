@@ -1,13 +1,9 @@
 import json
 import re
-<<<<<<< HEAD
-import socket
-=======
 import shutil
 import socket
 import subprocess
 import tempfile
->>>>>>> upstream/main
 import time
 import unittest
 from datetime import timedelta
@@ -16,10 +12,7 @@ from pathlib import Path
 from tests.helpers import ServerTestCase
 from watchpost import geo, stream
 from watchpost.db import iso, utcnow
-<<<<<<< HEAD
-=======
 from watchpost.static_assets import CONSOLE_STYLES
->>>>>>> upstream/main
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -131,14 +124,10 @@ class StreamTests(ServerTestCase):
         self.assertEqual(data["events"][0]["src_ip"], "203.0.113.77")
         self.assertNotIn("raw", data["events"][0])
         health = s.until("health")
-<<<<<<< HEAD
-        self.assertEqual(health, {"partial": True, "checks": {"detection": "ok"}, "error": None})
-=======
         self.assertEqual(health, {
             "partial": True, "checks": {"detection": "ok"}, "error": None,
             "alerts_omitted": 0, "incidents_omitted": 0,
         })
->>>>>>> upstream/main
         alerts = {}
         while "brute_force_ip" not in alerts:
             alert = s.until("alert")
@@ -289,11 +278,7 @@ class StaticAssetTests(unittest.TestCase):
     """No JS runtime in CI, so check the browser code's shape and CSP hygiene from Python."""
 
     def read(self, name):
-<<<<<<< HEAD
-        return (STATIC / name).read_text(encoding="utf-8")
-=======
         return (STATIC / name).read_text()
->>>>>>> upstream/main
 
     def exported(self, name, namespace):
         match = re.search(namespace + r"\s*=\s*Object\.freeze\(\{([^}]*)\}\)", self.read(name))
@@ -322,13 +307,6 @@ class StaticAssetTests(unittest.TestCase):
         self.assertNotRegex(html, r"\son[a-z]+=", "inline event handler")
         self.assertNotIn("<style", html)
         for sheet in re.findall(r'href="/([^"]+\.css)"', html):
-<<<<<<< HEAD
-            self.assertTrue((STATIC / sheet).is_file(), sheet)
-
-    def test_js_never_uses_html_injection_or_eval(self):
-        for path in STATIC.glob("*.js"):
-            text = path.read_text(encoding="utf-8")
-=======
             sources = CONSOLE_STYLES if sheet == "console.css" else (sheet,)
             for source in sources:
                 self.assertTrue((STATIC / source).is_file(), source)
@@ -344,7 +322,6 @@ class StaticAssetTests(unittest.TestCase):
     def test_js_never_uses_html_injection_or_eval(self):
         for path in STATIC.glob("*.js"):
             text = path.read_text()
->>>>>>> upstream/main
             for bad in (".innerHTML", ".outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
                 with self.subTest(file=path.name, pattern=bad):
                     self.assertNotIn(bad, text)
@@ -360,8 +337,6 @@ class StaticAssetTests(unittest.TestCase):
         self.assertNotIn("unsafe-eval", csp)
 
 
-<<<<<<< HEAD
-=======
 class HeatMatrixLevelTests(unittest.TestCase):
     """The dashboard matrix must color by evidence level. Node runs the chart function; CI images have it."""
 
@@ -700,6 +675,5 @@ def function_body(source, name):
     return match.group(0)
 
 
->>>>>>> upstream/main
 if __name__ == "__main__":
     unittest.main()

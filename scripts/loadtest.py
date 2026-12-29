@@ -103,11 +103,7 @@ def generate(n, seed, days=7, users=2000, hosts=200, internal_ips=3000, now=None
 
 def fake_request(app, query=None, body=b""):
     return SimpleNamespace(app=app, conn=app.conn(), query=query or {}, body=body, status=200,
-<<<<<<< HEAD
-                           user={"username": "admin", "role": "admin"})
-=======
                            user={"username": "admin", "role": "admin"}, extra_headers={})
->>>>>>> upstream/main
 
 
 def ingest_in_process(app, events, batch):
@@ -141,21 +137,14 @@ def ingest_in_process(app, events, batch):
 
 def ingest_http(url, token, events, batch):
     started = time.perf_counter()
-<<<<<<< HEAD
-=======
     opener = urllib.request.build_opener(simulate.NoIngestRedirect)
->>>>>>> upstream/main
     for i in range(0, len(events), batch):
         body = json.dumps({"source": "loadtest", "synthetic": True, "events": events[i:i + batch]}).encode()
         request = urllib.request.Request(url.rstrip("/") + "/api/ingest", data=body, method="POST",
                                          headers={"Content-Type": "application/json",
                                                   "Authorization": f"Bearer {token}"})
         try:
-<<<<<<< HEAD
-            with urllib.request.urlopen(request, timeout=600) as response:
-=======
             with opener.open(request, timeout=600) as response:
->>>>>>> upstream/main
                 json.load(response)
         except urllib.error.HTTPError as exc:
             raise SystemExit(f"batch {i // batch}: HTTP {exc.code} {exc.read().decode()[:200]}")
@@ -182,29 +171,6 @@ def call(app, path):
 def read_paths(app, events):
     """(label, path) for each hot read. Filter values are picked from the generated data with a fixed rule."""
     conn = app.conn()
-<<<<<<< HEAD
-
-    def first(sql):
-        """The first column of the first row, or a safe empty value.
-
-        The generated data does not always contain a row matching the pick (a tiny run, or a generator
-        whose naming changed), and a benchmark should measure the read paths rather than crash on the
-        filter it could not derive.
-        """
-        row = conn.execute(sql).fetchone()
-        return row[0] if row and row[0] is not None else ""
-
-    try:
-        # Derived from the data that is actually there, not from a naming convention the generator may
-        # not follow: an empty filter value makes the API reject the read path.
-        user = first("SELECT user FROM events WHERE user IS NOT NULL AND user != '' GROUP BY user"
-                     " ORDER BY COUNT(*) DESC, user LIMIT 1")
-        ip = first("SELECT src_ip FROM events WHERE src_ip IS NOT NULL AND src_ip != '' GROUP BY src_ip"
-                   " ORDER BY COUNT(*) DESC, src_ip LIMIT 1")
-        host = first("SELECT host FROM events WHERE host IS NOT NULL AND host != '' GROUP BY host"
-                     " ORDER BY COUNT(*) DESC, host LIMIT 1")
-        alert = first("SELECT MIN(id) FROM alerts")
-=======
     try:
         user = conn.execute("SELECT user FROM events WHERE user LIKE 'user%' GROUP BY user"
                             " ORDER BY COUNT(*) DESC, user LIMIT 1").fetchone()[0]
@@ -212,7 +178,6 @@ def read_paths(app, events):
                           " ORDER BY COUNT(*) DESC, src_ip LIMIT 1").fetchone()[0]
         host = conn.execute("SELECT host FROM events GROUP BY host ORDER BY COUNT(*) DESC, host LIMIT 1").fetchone()[0]
         alert = conn.execute("SELECT MIN(id) FROM alerts").fetchone()[0]
->>>>>>> upstream/main
     finally:
         conn.close()
     newest = events[-1]["ts"]
@@ -245,16 +210,6 @@ def read_paths(app, events):
     ]
     if alert:
         paths.insert(15, ("alert detail", f"/api/alerts/{alert}"))
-<<<<<<< HEAD
-    # Never build a path around a value that could not be derived: the API rejects an empty filter.
-    if not user:
-        paths = [p for p in paths if "user" not in p[0] and "/user/" not in p[1]]
-    if not ip:
-        paths = [p for p in paths if "ip" not in p[0] and "/src_ip/" not in p[1]]
-    if not host:
-        paths = [p for p in paths if "host" not in p[0] and "/host/" not in p[1]]
-=======
->>>>>>> upstream/main
     return paths
 
 

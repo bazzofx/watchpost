@@ -1,31 +1,13 @@
 import importlib.util
-<<<<<<< HEAD
-import json
-import os
-import socket
-=======
 import io
 import json
 import os
 import socket
 import ssl
->>>>>>> upstream/main
 import tempfile
 import threading
 import time
 import unittest
-<<<<<<< HEAD
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from urllib.parse import parse_qs, urlparse
-
-from tests.helpers import ServerTestCase, cleanup_tempdir
-from watchpost import health, syslog_listener
-from watchpost.config import Config
-from watchpost.db import connect
-from watchpost.health import run_health_checks
-from watchpost.normalize import EventError
-=======
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -40,7 +22,6 @@ from watchpost.db import connect
 from watchpost.diagnostics import redact
 from watchpost.health import run_health_checks
 from watchpost.normalize import MAX_LEN, EventError, parse_payload
->>>>>>> upstream/main
 from watchpost.server import App
 from watchpost.syslog_listener import SyslogListener, frame_to_event, parse_frame, read_tcp_frame
 
@@ -49,15 +30,12 @@ _spec = importlib.util.spec_from_file_location("shipper", ROOT / "scripts" / "sh
 shipper = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(shipper)
 
-<<<<<<< HEAD
-=======
 PAN_TRAFFIC = ('1,2026/09/28 10:00:13,007000001234,TRAFFIC,end,2049,'
                '2026/09/28 10:00:13,10.0.3.15,198.51.100.99,192.0.2.1,198.51.100.99,"allow, web",'
                'corp\\dave,,ssl,vsys1,trust,untrust,ethernet1/2,ethernet1/1,log-fwd,'
                '2026/09/28 10:00:13,4321,1,52000,443,61000,443,0x400053,tcp,allow,1250000900,'
                '1250000000,900,9000,2026/09/28 09:50:00,600,any')
 
->>>>>>> upstream/main
 
 def wait_for(predicate, timeout=5.0):
     deadline = time.monotonic() + timeout
@@ -89,8 +67,6 @@ class SyslogParsingTests(unittest.TestCase):
         self.assertEqual(event["message"], "nginx: upstream timed out password=[REDACTED]")
         self.assertNotIn("hunter2", event["raw"])
 
-<<<<<<< HEAD
-=======
     def test_generic_message_redacts_before_the_length_cut(self):
         secret = "SUPERSECRET"
         value = 'a\\"' + secret + ("p" * 40)
@@ -106,7 +82,6 @@ class SyslogParsingTests(unittest.TestCase):
         self.assertLessEqual(len(event["message"]), MAX_LEN["message"])
         self.assertIn("[REDACTED]", event["message"])
 
->>>>>>> upstream/main
     def test_pri_severity_mapping(self):
         for pri, severity in [(8, "critical"), (10, "critical"), (12, "medium"), (13, "low"), (14, "info")]:
             self.assertEqual(frame_to_event(f"<{pri}>Sep 28 10:00:00 h1 app: x")["severity"], severity)
@@ -118,11 +93,7 @@ class SyslogParsingTests(unittest.TestCase):
         self.assertEqual((event["host"], event["event_type"], event["severity"]), ("192.0.2.2", "syslog", "low"))
 
     def test_rfc5424_structured_data_bom_and_nil_values(self):
-<<<<<<< HEAD
-        parsed = parse_frame('<165>1 2026-09-28T10:00:05Z - app - ID47 [ex@32473 iut="3" x="a\\]b"] ï»¿Hello')
-=======
         parsed = parse_frame('<165>1 2026-09-28T10:00:05Z - app - ID47 [ex@32473 iut="3" x="a\\]b"] ﻿Hello')
->>>>>>> upstream/main
         self.assertEqual((parsed["format"], parsed["host"], parsed["app"], parsed["msg"], parsed["facility"],
                           parsed["level"]), ("rfc5424", None, "app", "Hello", 20, 5))
 
@@ -153,8 +124,6 @@ class SyslogParsingTests(unittest.TestCase):
                                "SRC=198.51.100.3 DST=192.0.2.10 LEN=60 PROTO=TCP SPT=40001 DPT=443")
         self.assertEqual(allow["event_type"], "fw_allow")
 
-<<<<<<< HEAD
-=======
     def test_fortigate_without_reliable_zone_keeps_the_envelope_time(self):
         frame = ('<189>1 2026-09-28T08:15:00-04:00 relay FortiGate - - - date=2026-09-27 time=23:58:00 '
                  'devname="FG100" logid="13" type="traffic" action="deny" srcip=192.0.2.2 dstip=192.0.2.3')
@@ -346,7 +315,6 @@ class SyslogParsingTests(unittest.TestCase):
             asa = frame_to_event(frame, "192.0.2.254")
             self.assertEqual((asa["event_type"], asa["host"], asa["dest_port"]), ("fw_deny", host, 3389))
 
->>>>>>> upstream/main
     def test_tcp_framing_octet_counting_and_newlines(self):
         import io
         msg = b"<13>1 2026-09-28T10:00:00Z h a - - - one\nstill one"
@@ -363,15 +331,9 @@ class SyslogParsingTests(unittest.TestCase):
         self.assertEqual(read_tcp_frame(stream, max_bytes=20), b"<13>next\n")
 
 
-<<<<<<< HEAD
-class SyslogListenerTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-=======
 class ListenerTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
->>>>>>> upstream/main
         self.db_path = os.path.join(self.tmp.name, "test.db")
         App(Config.from_env(db_path=self.db_path, admin_password="admin-test-password-1",
                             analyst_password="analyst-test-password-1"))
@@ -381,11 +343,7 @@ class ListenerTestCase(unittest.TestCase):
         for listener in self.listeners:
             listener.stop()
         self.assertNotIn("syslog", health._COMPONENT_CHECKS)
-<<<<<<< HEAD
-        cleanup_tempdir(self.tmp)
-=======
         self.tmp.cleanup()
->>>>>>> upstream/main
 
     def listener(self, **kw):
         kw.setdefault("port", 0)
@@ -404,11 +362,8 @@ class ListenerTestCase(unittest.TestCase):
         report = run_health_checks(lambda: connect(self.db_path), self.db_path)
         return {c["name"]: c for c in report["checks"]}
 
-<<<<<<< HEAD
-=======
 
 class SyslogListenerTests(ListenerTestCase):
->>>>>>> upstream/main
     def test_udp_and_tcp_frames_land_as_events(self):
         listener = self.listener()
         self.assertTrue(listener.start())
@@ -428,16 +383,10 @@ class SyslogListenerTests(ListenerTestCase):
         self.assertTrue(all(e["source"] == "syslog" and e["synthetic"] == 0 for e in events))
         batches = self.rows("SELECT * FROM ingest_batches")
         self.assertTrue(batches and all(b["submitted_by"] == "syslog-listener" for b in batches))
-<<<<<<< HEAD
-        check = self.health()["syslog"]
-        self.assertEqual(check["status"], "ok")
-        self.assertEqual(check["details"]["events_ingested"], 3)
-=======
         # The flush commits rows before it bumps the counter, so wait for the counter too.
         check = wait_for(lambda: (c := self.health()["syslog"])["details"]["events_ingested"] == 3 and c)
         self.assertTrue(check, "events_ingested never reached 3")
         self.assertEqual(check["status"], "ok")
->>>>>>> upstream/main
 
     def test_nginx_and_firewall_frames_land_with_specific_types(self):
         listener = self.listener()
@@ -485,8 +434,6 @@ class SyslogListenerTests(ListenerTestCase):
         listener.flush()
         self.assertEqual(self.rows(), [])
 
-<<<<<<< HEAD
-=======
     def test_an_ipv4_sender_matches_the_allow_list_when_the_listener_is_bound_to_every_address(self):
         # Bound to "::", the listener sees an IPv4 sender as ::ffff:a.b.c.d. That must still match an IPv4 entry.
         listener = self.listener(allow="192.0.2.0/24,2001:db8::/32")
@@ -526,7 +473,6 @@ class SyslogListenerTests(ListenerTestCase):
                 self.assertEqual(listener.stats["denied"], 1)
                 self.assertEqual(list(listener._queue), [("<13>accepted", "192.0.2.5")])
 
->>>>>>> upstream/main
     def test_invalid_allow_list_fails_closed(self):
         listener = self.listener(allow="not-an-ip")
         self.assertFalse(listener.start())
@@ -561,8 +507,6 @@ class SyslogListenerTests(ListenerTestCase):
         self.assertFalse(Config.from_env().syslog_enabled)
 
 
-<<<<<<< HEAD
-=======
 CA_NAME = "Watchpost test CA"
 
 
@@ -880,7 +824,6 @@ class SyslogDeployDocsTests(unittest.TestCase):
         self.assertEqual(config.syslog_tls_client_ca, "/etc/watchpost-tls/ca.pem")
 
 
->>>>>>> upstream/main
 class SyslogHealthApiTests(ServerTestCase):
     def test_listener_appears_in_health_endpoints(self):
         listener = SyslogListener(self.db_path, port=0, flush_interval=0.1)
@@ -920,11 +863,8 @@ class FakeIngest:
                 payload = json.dumps({"accepted": lines if status < 300 else 0,
                                       "rejected": 0 if status < 300 else lines}).encode()
                 self.send_response(status)
-<<<<<<< HEAD
-=======
                 if 300 <= status < 400:
                     self.send_header("Location", "/moved")
->>>>>>> upstream/main
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
@@ -943,11 +883,7 @@ class ShipperTests(unittest.TestCase):
     TOKEN = "wp_test-token-value-0123456789"
 
     def setUp(self):
-<<<<<<< HEAD
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-=======
         self.tmp = tempfile.TemporaryDirectory()
->>>>>>> upstream/main
         self.dir = Path(self.tmp.name)
         self.log = self.dir / "auth.log"
         self.state = self.dir / "state" / "positions.json"
@@ -957,11 +893,7 @@ class ShipperTests(unittest.TestCase):
     def tearDown(self):
         for fake in self.fakes:
             fake.close()
-<<<<<<< HEAD
-        cleanup_tempdir(self.tmp)
-=======
         self.tmp.cleanup()
->>>>>>> upstream/main
 
     def fake(self, statuses=(201,)):
         fake = FakeIngest(statuses)
@@ -978,8 +910,6 @@ class ShipperTests(unittest.TestCase):
         with open(path or self.log, "ab") as handle:
             handle.write(text.encode())
 
-<<<<<<< HEAD
-=======
     def test_redirect_preserves_unsent_position(self):
         redirect = self.fake((302,))
         self.append("old line\n")
@@ -996,7 +926,6 @@ class ShipperTests(unittest.TestCase):
         self.assertEqual(self.make(endpoint.url, from_start=False).ship_once(), 0)
         self.assertEqual([r["body"] for r in endpoint.requests], [b"new line\n"])
 
->>>>>>> upstream/main
     def test_ships_complete_lines_and_resumes_from_position_file(self):
         fake = self.fake()
         self.append("line 1\nline 2\n\nline 3\npartial")
@@ -1006,11 +935,7 @@ class ShipperTests(unittest.TestCase):
         self.assertEqual(request["query"], {"format": "authlog", "source": "box-auth"})
         self.assertEqual(request["auth"], f"Bearer {self.TOKEN}")
         self.assertEqual(request["body"], b"line 1\nline 2\nline 3\n")
-<<<<<<< HEAD
-        saved = json.loads(self.state.read_text(encoding="utf-8"))[str(self.log)]
-=======
         saved = json.loads(self.state.read_text())[str(self.log)]
->>>>>>> upstream/main
         self.assertEqual(saved, {"inode": os.stat(self.log).st_ino, "offset": len(b"line 1\nline 2\n\nline 3\n")})
 
         self.append(" done\nline 4\n")
@@ -1020,99 +945,6 @@ class ShipperTests(unittest.TestCase):
         self.assertEqual(restarted.ship_once(), 0)
         self.assertEqual(len(fake.requests), 2)
 
-<<<<<<< HEAD
-    def test_max_batches_per_pass_bounds_a_pass_and_resumes(self):
-        """A backlog drains over several passes so a big replay cannot flood the server."""
-        fake = self.fake()
-        self.append("".join(f"line {i}\n" for i in range(10)))
-        tail = shipper.Shipper(fake.url, self.TOKEN, [(str(self.log), "authlog", "box-auth")], self.state,
-                               batch_lines=4, from_start=True, max_batches_per_pass=1,
-                               sleep=self.sleeps.append)
-        self.addCleanup(tail.close)
-        self.assertEqual(tail.ship_once(), 4)          # one batch, then the pass ends
-        self.assertEqual(len(fake.requests), 1)
-        self.assertEqual(tail.ship_once(), 4)          # the next pass continues where this stopped
-        self.assertEqual(tail.ship_once(), 2)
-        self.assertEqual(tail.ship_once(), 0)
-        self.assertEqual(len(fake.requests), 3)
-        self.assertEqual([r["body"].count(b"\n") for r in fake.requests], [4, 4, 2])
-
-    def test_without_a_cap_one_pass_sends_everything(self):
-        fake = self.fake()
-        self.append("".join(f"line {i}\n" for i in range(10)))
-        tail = shipper.Shipper(fake.url, self.TOKEN, [(str(self.log), "authlog", "box-auth")], self.state,
-                               batch_lines=4, from_start=True, sleep=self.sleeps.append)
-        self.addCleanup(tail.close)
-        self.assertEqual(tail.ship_once(), 10)
-        self.assertEqual(len(fake.requests), 3)
-
-    def multi(self, fake, files, **kwargs):
-        """A Shipper over several files, for the fairness tests below."""
-        tail = shipper.Shipper(fake.url, self.TOKEN,
-                               [(str(self.dir / name), "authlog", source) for name, source in files],
-                               self.state, sleep=self.sleeps.append, **kwargs)
-        self.addCleanup(tail.close)
-        return tail
-
-    def test_a_capped_pass_gives_every_file_a_turn(self):
-        """Regression: nginx logs stopped arriving entirely.
-
-        A capped pass used to walk the file list from the top and return the moment the budget was
-        spent, so one source with a backlog larger than a single pass starved every file after it.
-        Those files were not shipped slowly â€” they were never shipped at all.
-        """
-        fake = self.fake()
-        (self.dir / "auth.log").write_text("".join(f"b{i}\n" for i in range(40)))
-        (self.dir / "access.log").write_text("".join(f"s{i}\n" for i in range(2)))
-        tail = self.multi(fake, [("auth.log", "box-auth"), ("access.log", "box-web")],
-                          batch_lines=5, from_start=True, max_batches_per_pass=2)
-        tail.ship_once()
-        sources = sorted(r["query"]["source"] for r in fake.requests)
-        self.assertEqual(sources, ["box-auth", "box-web"],
-                         "the small file must be served in the same pass as the big one")
-
-    def test_capping_does_not_delay_the_small_file_by_more_than_a_pass(self):
-        fake = self.fake()
-        (self.dir / "auth.log").write_text("".join(f"b{i}\n" for i in range(400)))
-        (self.dir / "access.log").write_text("".join(f"s{i}\n" for i in range(4)))
-        tail = self.multi(fake, [("auth.log", "box-auth"), ("access.log", "box-web")],
-                          batch_lines=5, from_start=True, max_batches_per_pass=2)
-        for _ in range(3):
-            tail.ship_once()
-        shipped = {}
-        for request in fake.requests:
-            shipped[request["query"]["source"]] = \
-                shipped.get(request["query"]["source"], 0) + request["body"].count(b"\n")
-        self.assertEqual(shipped.get("box-web"), 4, "a long backlog elsewhere must not hold this back")
-
-    def test_the_rotation_position_survives_a_restart(self):
-        """Cron and `--once` passes are separate processes, so the turn has to be written down."""
-        fake = self.fake()
-        (self.dir / "a.log").write_text("".join(f"a{i}\n" for i in range(20)))
-        (self.dir / "b.log").write_text("".join(f"b{i}\n" for i in range(20)))
-        files = [("a.log", "box-a"), ("b.log", "box-b")]
-
-        first = self.multi(fake, files, batch_lines=5, from_start=True, max_batches_per_pass=1)
-        first.ship_once()
-        saved = json.loads(self.state.read_text(encoding="utf-8"))
-        self.assertIn(shipper.CURSOR_KEY, saved, "a capped pass must record whose turn is next")
-        self.assertTrue(saved[shipper.CURSOR_KEY].endswith("b.log"))
-
-        restarted = self.multi(fake, files, batch_lines=5, from_start=True, max_batches_per_pass=1)
-        restarted.ship_once()
-        self.assertEqual(fake.requests[-1]["query"]["source"], "box-b",
-                         "the next process must resume the rotation, not restart at the top")
-
-    def test_an_uncapped_pass_clears_the_rotation(self):
-        """Nothing to remember once every file has been drained."""
-        fake = self.fake()
-        (self.dir / "a.log").write_text("a\n")
-        tail = self.multi(fake, [("a.log", "box-a")], batch_lines=5, from_start=True)
-        tail.ship_once()
-        self.assertNotIn(shipper.CURSOR_KEY, json.loads(self.state.read_text(encoding="utf-8")))
-
-=======
->>>>>>> upstream/main
     def test_batches_respect_line_limit(self):
         fake = self.fake()
         self.append("".join(f"l{i}\n" for i in range(7)))
@@ -1163,11 +995,7 @@ class ShipperTests(unittest.TestCase):
         self.append("new 1\n")
         tail.ship_once()
         self.assertEqual(b"".join(r["body"] for r in fake.requests), b"old 1\nold 2\nold 3\nnew 1\n")
-<<<<<<< HEAD
-        self.assertEqual(json.loads(self.state.read_text(encoding="utf-8"))[str(self.log)]["inode"], os.stat(self.log).st_ino)
-=======
         self.assertEqual(json.loads(self.state.read_text())[str(self.log)]["inode"], os.stat(self.log).st_ino)
->>>>>>> upstream/main
 
     def test_handles_truncation_in_place(self):
         fake = self.fake()
@@ -1179,11 +1007,7 @@ class ShipperTests(unittest.TestCase):
         self.append("after\n")
         tail.ship_once()
         self.assertEqual([r["body"] for r in fake.requests], [b"first line that is long\n", b"after\n"])
-<<<<<<< HEAD
-        self.assertEqual(json.loads(self.state.read_text(encoding="utf-8"))[str(self.log)]["offset"], 6)
-=======
         self.assertEqual(json.loads(self.state.read_text())[str(self.log)]["offset"], 6)
->>>>>>> upstream/main
 
     def test_new_file_starts_at_end_unless_from_start(self):
         fake = self.fake()
@@ -1215,19 +1039,10 @@ class ShipperTests(unittest.TestCase):
                 os.environ["WATCHPOST_TOKEN"] = old
 
     def test_file_spec_parsing(self):
-<<<<<<< HEAD
-        # The spec returns an absolute path; that is platform-specific by design, so compare with the
-        # same normalisation rather than hard-coding a POSIX string (it fails on Windows otherwise).
-        self.assertEqual(shipper.parse_file_spec("/var/log/auth.log", hostname="box"),
-                         (os.path.abspath("/var/log/auth.log"), "auto", "box-auth"))
-        self.assertEqual(shipper.parse_file_spec("/var/log/nginx/access.log:nginx:web 01", hostname="box"),
-                         (os.path.abspath("/var/log/nginx/access.log"), "nginx", "web-01"))
-=======
         self.assertEqual(shipper.parse_file_spec("/var/log/auth.log", hostname="box"),
                          ("/var/log/auth.log", "auto", "box-auth"))
         self.assertEqual(shipper.parse_file_spec("/var/log/nginx/access.log:nginx:web 01", hostname="box"),
                          ("/var/log/nginx/access.log", "nginx", "web-01"))
->>>>>>> upstream/main
 
 
 class ShipperEndToEndTests(ServerTestCase):
@@ -1249,11 +1064,7 @@ class ShipperEndToEndTests(ServerTestCase):
         status, data, _ = self.client("analyst").get("/api/events?source=web01-auth")
         self.assertEqual(data["total"], 2)
         self.assertEqual({e["event_type"] for e in data["events"]}, {"auth_failure", "auth_success"})
-<<<<<<< HEAD
-        self.assertEqual(json.loads(state.read_text(encoding="utf-8"))[str(log_path)]["offset"], log_path.stat().st_size)
-=======
         self.assertEqual(json.loads(state.read_text())[str(log_path)]["offset"], log_path.stat().st_size)
->>>>>>> upstream/main
 
     def test_shipper_cli_delivers_nginx_access_log_as_web_events(self):
         admin = self.client("admin")

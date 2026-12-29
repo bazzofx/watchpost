@@ -6,13 +6,6 @@ through here.
 
 - Usernames are matched by exact known value (every distinct events.user plus every account name), up to
   CANDIDATE_LIMIT distinct names; past that a viewer is refused (Unavailable) rather than shown raw names. Matched
-<<<<<<< HEAD
-  case-insensitively, in structured fields and inside free text alike. Not by guessing what a name looks like.
-  An account named after a role ("analyst") is masked in identity fields (USER_FIELDS) but not as a word in
-  text, where it is the product's own vocabulary ("Analyst notes"). An event username is masked everywhere.
-- IPs are found with an IPv4/IPv6 regex and confirmed with `ipaddress`. Only internal addresses are masked
-  (RFC 1918, loopback, link-local, IPv6 ULA); public addresses are the attacker side and stay visible.
-=======
   on ASCII case only (A–Z), in structured fields and inside free text alike, so Alice and alice are one name
   and ÉRIN and érin stay two. Not by guessing what a name looks like.
   An account named after a role ("analyst") is masked in identity fields (USER_FIELDS) but not as a word in
@@ -23,20 +16,15 @@ through here.
   that v4 is internal. A leading-zero quad is read as decimal, or as octal when only the octal reading is
   internal. Public addresses, including the documentation ranges, stay visible. A token `ipaddress` rejects
   is still masked when it embeds one of those quads or begins with an internal address.
->>>>>>> upstream/main
 - A pseudonym is HMAC-SHA256(key, value), truncated: `user-3f9a2c1b`, `internal-8b21e0d4`. The key is derived
   from SIEM_AUDIT_KEY when that is set, else it is a random per-database secret kept in the `meta` table, so
   the same value gets the same pseudonym on every endpoint and across restarts, and nothing here is a constant.
 - Pivots: a pseudonym in a query parameter or path segment is resolved back to the real value server-side by
-<<<<<<< HEAD
-  hashing candidate values (bounded DISTINCT queries). No reverse map is stored.
-=======
   hashing candidate values. No reverse map is stored. Address candidates are the stored src_ip and dest_ip
   spellings `is_internal` accepts, so dotted and hex IPv4-mapped IPv6, 6to4, and Teredo reverse the same way
   they are recognized. IP_SCAN_LIMIT bounds all distinct spellings inspected. When several spellings are one
   address, the spelling `str(ipaddress)` would store wins. Past that ceiling the extra pseudonyms stay
   unresolved, and a failed pivot does not reveal a raw internal address.
->>>>>>> upstream/main
 
 This is presentation-layer masking for a low-trust role, not anonymization. See README.
 """
@@ -53,33 +41,22 @@ from .auth import ROLES
 
 SETTING = "viewer_masking"
 CANDIDATE_LIMIT = 10000  # distinct usernames / IPs considered per request
-<<<<<<< HEAD
-DIGEST_CHARS = 8
-=======
 IP_SCAN_LIMIT = CANDIDATE_LIMIT  # all distinct stored spellings examined, including public addresses
 DIGEST_CHARS = 8
 # A–Z only. str.lower() and re.IGNORECASE also fold É/é, which would make two accounts one pseudonym.
 _ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
->>>>>>> upstream/main
 INTERNAL_NETS = [ipaddress.ip_network(n) for n in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",
     "::1/128", "fe80::/10", "fc00::/7")]
 # Fields that always hold an account or event username, masked whatever their value.
 USER_FIELDS = frozenset(("user", "username", "assignee", "author", "actor", "proposed_by", "reviewed_by",
                          "approved_by", "updated_by", "changed_by", "submitted_by", "created_by"))
-<<<<<<< HEAD
-IP_RE = re.compile(
-    r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]{1,4})?(?![\w:])"
-    r"|(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)")
-PSEUDONYM_RE = re.compile(r"\b(?:user|internal)-[0-9a-f]{%d}\b" % DIGEST_CHARS)
-=======
 # A dotted octet may be four digits so a zero-padded octal loopback (0177) is one token, not skipped.
 IP_RE = re.compile(
     r"(?:(?<![\w:.])|(?<=(?i:ip):))(?:[0-9A-Fa-f]{0,4}:){2,7}(?:\d{1,4}(?:\.\d{1,4}){3}|[0-9A-Fa-f]{1,4})?(?![\w:])"
     r"|(?<![\w.])\d{1,4}(?:\.\d{1,4}){3}(?!\w|\.\d)")
 PSEUDONYM_RE = re.compile(r"\b(?:user|internal)-[0-9a-f]{%d}\b" % DIGEST_CHARS)
 _QUAD_RE = re.compile(r"\d{1,4}(?:\.\d{1,4}){3}")
->>>>>>> upstream/main
 
 
 class Unavailable(Exception):
@@ -87,13 +64,6 @@ class Unavailable(Exception):
     status = 503
 
 
-<<<<<<< HEAD
-def is_internal(ip):
-    ip = getattr(ip, "ipv4_mapped", None) or ip
-    return any(ip.version == n.version and ip in n for n in INTERNAL_NETS)
-
-
-=======
 def _ascii_fold(value):
     """Fold A–Z and leave every other character, including É, as it is."""
     return value.translate(_ASCII_FOLD)
@@ -175,24 +145,18 @@ def _internal_prefix(text):
     return None
 
 
->>>>>>> upstream/main
 def key(conn):
     """The pseudonym key: derived from the audit chain key when configured, else a random per-database secret."""
     audit_key = getattr(conn, "audit_key", None)
     if audit_key:
         raw = audit_key.encode() if isinstance(audit_key, str) else audit_key
         return hmac.new(raw, b"watchpost viewer masking key", hashlib.sha256).digest()
-<<<<<<< HEAD
-    conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('masking_key', ?)", (secrets.token_hex(32),))
-    return bytes.fromhex(conn.execute("SELECT value FROM meta WHERE key = 'masking_key'").fetchone()[0])
-=======
     row = conn.execute("SELECT value FROM meta WHERE key = 'masking_key'").fetchone()
     if row is None:
         # Only write when the key is missing, so a read-only snapshot never takes the write lock.
         conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('masking_key', ?)", (secrets.token_hex(32),))
         row = conn.execute("SELECT value FROM meta WHERE key = 'masking_key'").fetchone()
     return bytes.fromhex(row[0])
->>>>>>> upstream/main
 
 
 def enabled(conn):
@@ -204,39 +168,20 @@ def for_user(conn, user):
     """A Masker for this request, or None: only viewers are masked, and only with the setting on."""
     if not user or user.get("role") != "viewer" or not enabled(conn):
         return None
-<<<<<<< HEAD
-=======
     # SQLite lower() folds ASCII only. The count uses that set, so ÉRIN and érin are two names toward the cap.
->>>>>>> upstream/main
     names = {r[0] for r in conn.execute("SELECT DISTINCT lower(user) FROM events WHERE user IS NOT NULL"
                                         " AND user != '' LIMIT ?", (CANDIDATE_LIMIT + 1,))}
     if len(names) > CANDIDATE_LIMIT:  # fail closed: names past the bound would go out unmasked in free text
         raise Unavailable(f"the masked view is unavailable: more than {CANDIDATE_LIMIT:,} distinct usernames")
-<<<<<<< HEAD
-    names |= {r[0].lower() for r in conn.execute("SELECT username FROM users")} - set(ROLES)
-    return Masker(key(conn), names, self_name=user["username"])
-=======
     accounts = {_ascii_fold(r[0]) for r in conn.execute("SELECT username FROM users")}
     names |= accounts - set(ROLES)  # a role word in prose stays visible; an event username is still masked
     return Masker(key(conn), names, self_name=user["username"], reversible=accounts)
->>>>>>> upstream/main
 
 
 @functools.lru_cache(maxsize=8)
 def _names_re(names):
     if not names:
         return None
-<<<<<<< HEAD
-    return re.compile(r"(?<![\w.@-])(?:" + "|".join(map(re.escape, names)) + r")(?![\w@-])", re.IGNORECASE)
-
-
-class Masker:
-    def __init__(self, secret, names, self_name=None):
-        self.secret = secret
-        self.self_name = (self_name or "").lower()
-        names = {n.lower() for n in names if n} - {self.self_name}
-        self.names = tuple(sorted(names, key=lambda n: (-len(n), n)))  # longest first: ops-admin before admin
-=======
     # Names are already ASCII-folded. The search text is folded the same way, so this stays case-sensitive.
     return re.compile(r"(?<![\w.@-])(?:" + "|".join(map(re.escape, names)) + r")(?![\w@-])")
 
@@ -250,38 +195,17 @@ class Masker:
         extra = {_ascii_fold(n) for n in reversible if n} - {self.self_name}
         self.names = tuple(sorted(names, key=lambda n: (-len(n), n)))  # longest first: ops-admin before admin
         self._reversible = names | extra  # role accounts are not in self.names, but their pseudonyms pivot
->>>>>>> upstream/main
         self.names_re = _names_re(self.names)
 
     def _digest(self, kind, value):
         return hmac.new(self.secret, f"{kind}\0{value}".encode(), hashlib.sha256).hexdigest()[:DIGEST_CHARS]
 
     def user(self, name):
-<<<<<<< HEAD
-        return "user-" + self._digest("user", name.lower())
-=======
         return "user-" + self._digest("user", _ascii_fold(name))
->>>>>>> upstream/main
 
     def ip(self, ip):
         return "internal-" + self._digest("ip", str(ip))
 
-<<<<<<< HEAD
-    def _ip_sub(self, match):
-        try:
-            ip = ipaddress.ip_address(match.group(0))
-        except ValueError:
-            return match.group(0)
-        return self.ip(ip) if is_internal(ip) else match.group(0)
-
-    def text(self, s):
-        s = IP_RE.sub(self._ip_sub, s)  # IPs first, so a numeric username cannot split an address
-        return self.names_re.sub(lambda m: self.user(m.group(0)), s) if self.names_re else s
-
-    def mask(self, value, field=None):
-        if isinstance(value, str):
-            if field in USER_FIELDS and value and value.lower() != self.self_name:
-=======
     def _mask_quads(self, text):
         def sub(match):
             addr = _v4_reading(match.group(0))
@@ -325,7 +249,6 @@ class Masker:
     def mask(self, value, field=None):
         if isinstance(value, str):
             if field in USER_FIELDS and value and _ascii_fold(value) != self.self_name:
->>>>>>> upstream/main
                 return self.user(value)
             return self.text(value)
         if isinstance(value, dict):
@@ -340,12 +263,6 @@ class Masker:
         if not PSEUDONYM_RE.search(s):
             return s
         if not hasattr(self, "_reverse"):
-<<<<<<< HEAD
-            reverse = {self.user(n): n for n in self.names}
-            for (value,) in conn.execute("SELECT DISTINCT src_ip FROM events WHERE src_ip IS NOT NULL UNION"
-                                         " SELECT DISTINCT dest_ip FROM events WHERE dest_ip IS NOT NULL LIMIT ?",
-                                         (CANDIDATE_LIMIT,)):
-=======
             reverse = {self.user(n): n for n in self._reversible}
             self._reverse = reverse
         if "internal-" in s and not getattr(self, "_ips_loaded", False):
@@ -356,18 +273,10 @@ class Masker:
                     "SELECT src_ip FROM events WHERE src_ip IS NOT NULL AND src_ip != '' UNION "
                     "SELECT dest_ip FROM events WHERE dest_ip IS NOT NULL AND dest_ip != '' "
                     "ORDER BY 1 LIMIT ?", (IP_SCAN_LIMIT,)):
->>>>>>> upstream/main
                 try:
                     ip = ipaddress.ip_address(value)
                 except ValueError:
                     continue
-<<<<<<< HEAD
-                if is_internal(ip):
-                    reverse[self.ip(ip)] = value
-            self._reverse = reverse  # this request only; never kept beyond it
-        found = lambda m: self._reverse.get(m.group(0), m.group(0))  # noqa: E731
-        return PSEUDONYM_RE.sub((lambda m: quote(found(m), safe="")) if path else found, s)
-=======
                 if not is_internal(ip):
                     continue
                 pseudo = self.ip(ip)
@@ -387,4 +296,3 @@ class Masker:
                 self.resolved_ips.add(value)
             return quote(value, safe="") if path else value
         return PSEUDONYM_RE.sub(found, s)
->>>>>>> upstream/main

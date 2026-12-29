@@ -1,14 +1,9 @@
 """Rule backtesting: replay a proposed rule change over stored events before it is approved.
 
 The rule runs twice over the same stored events, once with today's params and once with the proposed
-<<<<<<< HEAD
-ones, through the engine's own event loading (engine.scan_events) and finding filter
-(engine.rule_findings), so active tuning exceptions and history context apply exactly as in detection.
-=======
 ones, through the engine's finding filter (engine.rule_findings), so active tuning exceptions and
 history context apply as in detection. The rows are the span detection would read, including padded
 lookback and type-filtered history, but that read is bounded before the rows are materialized.
->>>>>>> upstream/main
 Findings are compared by group key: kept, new (only the proposal fires) and lost (only today fires).
 
 It replays what is stored, nothing else: it cannot predict traffic that has not arrived, and on the demo
@@ -16,21 +11,14 @@ the stored events are synthetic. The result names the window, the events scanned
 """
 
 import json
-<<<<<<< HEAD
-from datetime import timedelta
-=======
 from datetime import datetime, timedelta, timezone
->>>>>>> upstream/main
 
 from . import engine
 from . import rules as rules_mod
 from .db import iso, parse_iso
 
-<<<<<<< HEAD
-=======
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
->>>>>>> upstream/main
 DEFAULT_WINDOW_DAYS = 7   # lookback, counted back from the newest stored event
 MAX_WINDOW_DAYS = 30
 MAX_EVENTS = 100_000      # cost bound: a full detection run is about 0.7 s at 100k events (README)
@@ -80,20 +68,14 @@ def _open_alerts(conn, rule_id):
 
 
 def _empty(rule_id, window_days, max_events, running):
-<<<<<<< HEAD
-    return {"rule": rule_id, "window": None, "window_days": window_days, "capped": False, "max_events": max_events,
-=======
     return {"rule": rule_id, "window": None, "window_days": window_days, "capped": False, "incomplete": False,
             "events_omitted": 0, "bound": None, "max_events": max_events,
->>>>>>> upstream/main
             "max_event_id": 0, "events_scanned": 0, "synthetic": "none", "synthetic_events": 0,
             "running": running, "suppressed": {"today": 0, "proposed": 0},
             "counts": {"kept": 0, "new": 0, "lost": 0, "open_alerts_lost": 0},
             "kept": [], "new": [], "lost": [], "open_alerts_lost": [], "truncated": False}
 
 
-<<<<<<< HEAD
-=======
 def _ms(dt):
     """Whole milliseconds since the epoch. Timestamp text is millisecond UTC, so this stays exact."""
     delta = dt - _EPOCH
@@ -214,21 +196,11 @@ def _budget(conn, rules, max_id, end, requested_dt, max_events):
     return _loaded(events, hist, scan_start, iso(scan_dt + pad), True, False, 0, None)
 
 
->>>>>>> upstream/main
 def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_events=MAX_EVENTS,
              running=(True, True), limit=LIST_LIMIT):
     """Replay `rule_id` with its stored params and with `new_params` over the same stored events.
 
     The window is the last `window_days` (capped at MAX_WINDOW_DAYS) of stored event time, ending at the
-<<<<<<< HEAD
-    newest stored event. When it holds more than `max_events` events its start moves later until it
-    does not (at least one rule window is always scanned) and `capped` says so. `running` is
-    (enabled today, enabled after the change): a rule that is not running fires on nothing.
-    Deterministic for a given database state, so its digest is stable until an event is appended or a
-    rule, exception or open alert changes.
-    """
-    row = conn.execute("SELECT params FROM rules WHERE id = ?", (rule_id,)).fetchone()
-=======
     newest stored event. Padded lookback and type-filtered history count toward `max_events`. When the
     asked window does not fit, its start moves later to the earliest exact span that does, and `capped`
     says so. When even the newest lookback does not fit, only that lookback's newest rows are read
@@ -238,17 +210,13 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
     rule, exception or open alert changes.
     """
     row = conn.execute("SELECT params, grouping FROM rules WHERE id = ?", (rule_id,)).fetchone()
->>>>>>> upstream/main
     if row is None:
         raise rules_mod.RuleConfigError(f"unknown rule {rule_id!r}")
     current = rules_mod.validate_params(rule_id, json.loads(row["params"]))
     proposed = rules_mod.validate_params(rule_id, new_params)
-<<<<<<< HEAD
-=======
     # The same stored grouping detection applies (rules.grouping). A proposed grouping change is previewed
     # on its own; both sides of this replay use what is stored now.
     grouping = json.loads(row["grouping"] or "[]")
->>>>>>> upstream/main
     window_days = max(1, min(int(window_days), MAX_WINDOW_DAYS))
     running = {"today": bool(running[0]), "proposed": bool(running[1])}
 
@@ -257,19 +225,6 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
     end = conn.execute("SELECT MAX(ts) FROM events WHERE id <= ?", (max_id,)).fetchone()[0]
     if end is None:
         return _empty(rule_id, window_days, max_events, running)
-<<<<<<< HEAD
-    start = iso(parse_iso(end) - timedelta(days=window_days))
-    rules = [{"id": rule_id, "params": current}, {"id": rule_id, "params": proposed}]
-    pad = timedelta(seconds=rules_mod.lookback_seconds(rules))
-    # The newest event past the cap, if the padded window holds more than max_events: start after it.
-    over = conn.execute(
-        "SELECT ts FROM events WHERE id <= ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT 1 OFFSET ?",
-        (max_id, iso(parse_iso(start) - pad), end, max_events)).fetchone()
-    if over:
-        start = min(end, iso(parse_iso(over["ts"]) + timedelta(milliseconds=1) + pad))
-
-    events, history, scan_start = engine.scan_events(conn, rules, max_id, start, end)
-=======
     end_dt = parse_iso(end)
     requested = end_dt - timedelta(days=window_days)
     rules = [{"id": rule_id, "params": current, "grouping": grouping},
@@ -277,7 +232,6 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
     loaded = _budget(conn, rules, max_id, end, requested, max_events)
     events, history = loaded["events"], loaded["history"]
     scan_start, finding_start = loaded["scan_start"], loaded["finding_start"]
->>>>>>> upstream/main
     scanned = events + history
     events_by_id = {e["id"]: e for e in scanned}
     suppressed = engine.active_suppressions(conn)
@@ -285,16 +239,10 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
     def run(params, on):
         if not on:
             return {}, 0
-<<<<<<< HEAD
-        findings, skipped = engine.rule_findings({"id": rule_id, "params": params}, events, history,
-                                                 scan_start, suppressed)
-        return _by_key(f for f in findings if f["last_seen"] >= start), skipped  # ends inside the window
-=======
         findings, skipped = engine.rule_findings(
             {"id": rule_id, "params": params, "grouping": grouping}, events, history,
             scan_start, suppressed)
         return _by_key(f for f in findings if f["last_seen"] >= finding_start), skipped  # ends inside the window
->>>>>>> upstream/main
 
     today, skipped_today = run(current, running["today"])
     after, skipped_after = run(proposed, running["proposed"])
@@ -326,18 +274,12 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
                        key=lambda a: a["id"])
     return {
         "rule": rule_id,
-<<<<<<< HEAD
-        "window": {"start": start, "end": end},
-        "window_days": window_days,
-        "capped": bool(over),
-=======
         "window": {"start": finding_start, "end": end},
         "window_days": window_days,
         "capped": loaded["capped"],
         "incomplete": loaded["incomplete"],
         "events_omitted": loaded["events_omitted"],
         "bound": loaded["bound"],
->>>>>>> upstream/main
         "max_events": max_events,
         "max_event_id": max_id,
         "events_scanned": len(scanned),
@@ -352,10 +294,7 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
     }
 
 
-<<<<<<< HEAD
-=======
 PREVIEW_GROUP_KEYS = 10  # first sorted keys on a new-rule preview; the rest are group_keys_omitted
->>>>>>> upstream/main
 PREVIEW_SAMPLE_FINDINGS = 5  # findings listed in a new rule's preview; the count is complete
 
 
@@ -363,40 +302,16 @@ def preview_new_rule(conn, rule_id, params, matches, window_days=DEFAULT_WINDOW_
     """What a rule that does not exist yet would find among stored events (an imported Sigma rule, a promoted
     saved search). `rule_id` only picks the rule function; `matches(event)` counts the events its filter matches.
 
-<<<<<<< HEAD
-    Uses the engine's own event loading and finding filter (engine.scan_events / rule_findings), so it reads
-    what detection would read. Window: the last `window_days` of stored event time, newest event last.
-=======
     Uses the engine's finding filter (engine.rule_findings) on the same span detection would read, including
     lookback and type-filtered history, bounded before those rows are materialized. Findings that end before
     the window are left out. Events scanned are the ones inside the window. When the exact span cannot fit
     in `max_events`, `incomplete` is true and only the newest rows are read. `window_days` is capped at
     MAX_WINDOW_DAYS, the same bound as a rule backtest.
->>>>>>> upstream/main
     """
     rule = {"id": rule_id, "params": params}
     max_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
     end = conn.execute("SELECT MAX(ts) FROM events WHERE id <= ?", (max_id,)).fetchone()[0]
     out = {"window": None, "max_event_id": max_id, "events_scanned": 0, "synthetic_events": 0,
-<<<<<<< HEAD
-           "matched_events": 0, "findings": 0, "group_keys": [], "sample_findings": [], "capped": False}
-    if end is None:
-        return out
-    start = iso(parse_iso(end) - timedelta(days=window_days))
-    over = conn.execute("SELECT ts FROM events WHERE id <= ? AND ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT 1"
-                        " OFFSET ?", (max_id, start, end, max_events)).fetchone()
-    if over:
-        start = over["ts"]
-    events, history, scan_start = engine.scan_events(conn, [rule], max_id, start, end)
-    events = [e for e in events if e["ts"] >= start]
-    findings, _ = engine.rule_findings(rule, events, [], None, set())
-    keys = sorted({f["group_key"] for f in findings})
-    newest = sorted(findings, key=lambda f: (f["last_seen"], f["group_key"]), reverse=True)
-    out.update(window={"start": start, "end": end}, events_scanned=len(events),
-               synthetic_events=sum(1 for e in events if e["synthetic"]), capped=bool(over),
-               matched_events=sum(1 for e in events if matches(e)), findings=len(findings),
-               group_keys=keys[:10],
-=======
            "matched_events": 0, "findings": 0, "group_keys": [], "group_keys_omitted": 0,
            "sample_findings": [], "capped": False, "incomplete": False, "events_omitted": 0, "bound": None}
     if end is None:
@@ -418,7 +333,6 @@ def preview_new_rule(conn, rule_id, params, matches, window_days=DEFAULT_WINDOW_
                incomplete=loaded["incomplete"], events_omitted=loaded["events_omitted"], bound=loaded["bound"],
                matched_events=sum(1 for e in window_events if matches(e)), findings=len(findings),
                group_keys=shown, group_keys_omitted=len(keys) - len(shown),
->>>>>>> upstream/main
                sample_findings=[{"group_key": f["group_key"], "event_count": len(f["event_ids"]),
                                  "first_seen": f["first_seen"], "last_seen": f["last_seen"], "title": f["title"]}
                                 for f in newest[:PREVIEW_SAMPLE_FINDINGS]])

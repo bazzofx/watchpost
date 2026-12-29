@@ -12,17 +12,6 @@ optional labeled sample: malicious events that must match and benign look-alikes
 cannot be enabled until its sample passes, and its ATT&CK techniques count as validated only while it does.
 """
 
-<<<<<<< HEAD
-import hashlib
-import ipaddress
-import json
-import re
-from collections import defaultdict
-
-from . import attack
-from . import ecs
-from .db import parse_iso
-=======
 import base64
 import hashlib
 import ipaddress
@@ -34,7 +23,6 @@ from collections import Counter, defaultdict
 from . import attack
 from . import ecs
 from .db import now_iso, parse_iso
->>>>>>> upstream/main
 
 MAX_SOURCE_BYTES = 64 * 1024
 MAX_LINES = 2000
@@ -49,14 +37,10 @@ MAX_COMPILED_VALUES = 2000
 MAX_COMPILED_CHARS = 128 * 1024
 SAMPLE_VALUE_LIMIT = 2048
 GROUP_GAP_SECONDS = 3600  # matching events of one group key further apart than this become separate findings
-<<<<<<< HEAD
-RULE_PREFIX = "sigma_"
-=======
 # SQLite COLLATE NOCASE folds these letters only. Host and user group keys use the same fold.
 _ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 RULE_PREFIX = "sigma_"
 COMPILED_FORMAT = "sigma-v2"
->>>>>>> upstream/main
 SAMPLE_PREFIX = "sigma_sample:"
 
 
@@ -66,12 +50,8 @@ class SigmaError(ValueError):
 
 # --- YAML subset ---------------------------------------------------------------------------
 
-<<<<<<< HEAD
-_INT_RE = re.compile(r"[-+]?[0-9]+")
-=======
 # A leading zero (00000429) marks an identifier, not a number: keep the text so matching sees every digit.
 _INT_RE = re.compile(r"[-+]?(?:0|[1-9][0-9]*)")
->>>>>>> upstream/main
 _NULLS = {"", "~", "null", "Null", "NULL"}
 _TRUE = {"true", "True", "TRUE"}
 _FALSE = {"false", "False", "FALSE"}
@@ -363,35 +343,22 @@ FIELD_MAP = {
     **{target: field for field, target in ecs.FIELD_MAP.items() if field in EVENT_FIELDS},  # ECS names
     **SIGMA_FIELDS,
 }
-<<<<<<< HEAD
-MODIFIERS = ("contains", "startswith", "endswith", "all", "cidr")
-REFUSED_MODIFIERS = {
-    "re": "regular expressions are refused (a pattern from an imported rule could take unbounded time)",
-    "base64": "base64 modifiers are not supported", "base64offset": "base64 modifiers are not supported",
-    "wide": "encoding modifiers are not supported", "utf16le": "encoding modifiers are not supported",
-    "utf16be": "encoding modifiers are not supported", "utf16": "encoding modifiers are not supported",
-    "windash": "windash is not supported", "expand": "placeholders are not supported",
-=======
 MODIFIERS = ("contains", "startswith", "endswith", "all", "cidr", "windash", "base64", "base64offset")
 REFUSED_MODIFIERS = {
     "re": "regular expressions are refused (a pattern from an imported rule could take unbounded time)",
     "wide": "encoding modifiers are not supported", "utf16le": "encoding modifiers are not supported",
     "utf16be": "encoding modifiers are not supported", "utf16": "encoding modifiers are not supported",
     "expand": "placeholders are not supported",
->>>>>>> upstream/main
     "lt": "numeric comparisons are not supported", "lte": "numeric comparisons are not supported",
     "gt": "numeric comparisons are not supported", "gte": "numeric comparisons are not supported",
     "exists": "exists is not supported; match null instead",
 }
-<<<<<<< HEAD
-=======
 _MATCH_MODS = ("contains", "startswith", "endswith", "cidr")
 _WILDCARD_MODS = ("contains", "startswith", "endswith")
 _ENCODE_MODS = ("base64", "base64offset")
 # Fixed scanner. It is not a regular expression taken from the rule (`re` stays refused).
 _WINDASH_RE = re.compile(r"\B[-/]\b")
 _WINDASH_CHARS = ("-", "/", "\u2013", "\u2014", "\u2015")
->>>>>>> upstream/main
 LEVELS = {"informational": "low", "low": "low", "medium": "medium", "high": "high", "critical": "critical"}
 INFO_KEYS = {"title", "id", "status", "description", "level", "tags", "logsource", "detection", "author", "date",
              "modified", "references", "falsepositives", "fields", "license", "related", "name", "taxonomy"}
@@ -415,9 +382,6 @@ def _value(v, where):
     raise SigmaError(f"{where}: values must be strings, numbers or null")
 
 
-<<<<<<< HEAD
-def _field_match(key, value, where):
-=======
 def _unescape_literals(value, where):
     """Sigma `\\*`, `\\?`, and `\\\\` become literals. An unescaped `*` or `?` is a wildcard."""
     out, i = [], 0
@@ -528,7 +492,6 @@ def _transform_values(text, mods, where, budget):
 
 
 def _field_match(key, value, where, budget):
->>>>>>> upstream/main
     """One `field|mod|...: value(s)` entry -> a match node."""
     if not isinstance(key, str) or not key:
         raise SigmaError(f"{where}: field names must be strings")
@@ -540,20 +503,6 @@ def _field_match(key, value, where, budget):
             raise SigmaError(f"{where}: modifier {mod!r} is not supported (supported: {', '.join(MODIFIERS)})")
     if len(mods) != len(set(mods)):
         raise SigmaError(f"{where}: a modifier is repeated")
-<<<<<<< HEAD
-    kinds = [m for m in mods if m != "all"]
-    if len(kinds) > 1:
-        raise SigmaError(f"{where}: combine at most one of contains/startswith/endswith/cidr with all")
-    values = value if isinstance(value, list) else [value]
-    if not values or len(values) > MAX_VALUES:
-        raise SigmaError(f"{where}: between 1 and {MAX_VALUES} values per field")
-    values = [_value(v, where) for v in values]
-    kind = kinds[0] if kinds else "eq"
-    if kind == "cidr":
-        for v in values:
-            try:
-                ipaddress.ip_network(str(v), strict=False)
-=======
     kinds = [m for m in mods if m in _MATCH_MODS]
     if len(kinds) > 1:
         raise SigmaError(f"{where}: combine at most one of contains/startswith/endswith/cidr with all")
@@ -596,38 +545,23 @@ def _field_match(key, value, where, budget):
         for v in values:
             try:
                 ipaddress.ip_network(str(v), strict=True)
->>>>>>> upstream/main
             except ValueError:
                 raise SigmaError(f"{where}: {v!r} is not a CIDR network")
     elif kind != "eq" and None in values:
         raise SigmaError(f"{where}: null cannot be combined with {kind}")
-<<<<<<< HEAD
-    return {"op": "match", "field": _field(field), "mod": kind, "all": "all" in mods, "values": values}
-
-
-def _selection(name, body):
-=======
     budget.add(len(values), sum(len(str(v)) for v in values))
     return {"op": "match", "field": _field(field), "mod": kind, "all": "all" in mods, "values": values}
 
 
 def _selection(name, body, budget):
->>>>>>> upstream/main
     where = f"selection {name!r}"
     if isinstance(body, dict):
         if not body:
             raise SigmaError(f"{where} is empty")
-<<<<<<< HEAD
-        args = [_field_match(k, v, where) for k, v in body.items()]
-        return args[0] if len(args) == 1 else {"op": "and", "args": args}
-    if isinstance(body, list) and body and all(isinstance(b, dict) for b in body):
-        args = [_selection(name, b) for b in body]  # a list of maps: any of them
-=======
         args = [_field_match(k, v, where, budget) for k, v in body.items()]
         return args[0] if len(args) == 1 else {"op": "and", "args": args}
     if isinstance(body, list) and body and all(isinstance(b, dict) for b in body):
         args = [_selection(name, b, budget) for b in body]  # a list of maps: any of them
->>>>>>> upstream/main
         return args[0] if len(args) == 1 else {"op": "or", "args": args}
     if isinstance(body, (list, str, int)) and not isinstance(body, bool):
         # Keywords: a bare value or list of values, matched as a substring of the event message.
@@ -635,14 +569,9 @@ def _selection(name, body, budget):
         if not values or len(values) > MAX_VALUES or not all(isinstance(v, (str, int)) and not isinstance(v, bool)
                                                               for v in values):
             raise SigmaError(f"{where}: keyword lists hold 1-{MAX_VALUES} strings")
-<<<<<<< HEAD
-        return {"op": "match", "field": "message", "mod": "contains", "all": False,
-                "values": [_value(v, where) for v in values]}
-=======
         values = [_value(v, where) for v in values]
         budget.add(len(values), sum(len(str(v)) for v in values))
         return {"op": "match", "field": "message", "mod": "contains", "all": False, "values": values}
->>>>>>> upstream/main
     raise SigmaError(f"{where} must be a map of fields, a list of maps, or a keyword list")
 
 
@@ -663,10 +592,6 @@ def _tokens(text):
 
 
 def _glob_names(pattern, names):
-<<<<<<< HEAD
-    """Selection names matching a condition pattern like 'sel*' (a trailing or embedded * only)."""
-    return [n for n in names if _glob(_pattern(pattern), n.casefold())]
-=======
     """Selection names a `1 of` / `all of` pattern refers to.
 
     `*` matches any length at any position, over the whole name. The match is case-sensitive:
@@ -677,7 +602,6 @@ def _glob_names(pattern, names):
     pat = _name_glob(pattern)
     allow_private = pattern.startswith("_")
     return [n for n in names if (allow_private or not n.startswith("_")) and _glob(pat, n)]
->>>>>>> upstream/main
 
 
 class _Condition:
@@ -694,14 +618,11 @@ class _Condition:
         if "near" in text.lower().split():
             raise SigmaError("condition: 'near' is not supported")
         self.toks, self.i, self.sel = _tokens(text), 0, selections
-<<<<<<< HEAD
-=======
         self.references = Counter()
 
     def _reference(self, name):
         self.references[name] += 1
         return self.sel[name]
->>>>>>> upstream/main
 
     def parse(self):
         node = self._or(0)
@@ -760,19 +681,11 @@ class _Condition:
                 names = [n for n in names if not n.startswith("_")]
             if not names:
                 raise SigmaError(f"condition: {target!r} matches no selection")
-<<<<<<< HEAD
-            args = [self.sel[n] for n in names]
-            return args[0] if len(args) == 1 else {"op": "or" if low == "1" else "and", "args": args}
-        if tok not in self.sel:
-            raise SigmaError(f"condition: unknown selection {tok!r}")
-        return self.sel[tok]
-=======
             args = [self._reference(n) for n in names]
             return args[0] if len(args) == 1 else {"op": "or" if low == "1" else "and", "args": args}
         if tok not in self.sel:
             raise SigmaError(f"condition: unknown selection {tok!r}")
         return self._reference(tok)
->>>>>>> upstream/main
 
 
 def slug(title):
@@ -815,11 +728,6 @@ def compile_rule(source):
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.\-]+", name) or \
                 name.lower() in ("and", "or", "not", "of", "them", "near", "all", "1"):
             raise SigmaError(f"selection name {name!r} is not usable in a condition")
-<<<<<<< HEAD
-    selections = {name: _selection(name, body) for name, body in named.items()}
-    tree = _Condition(detection["condition"], selections).parse()
-    _check_budget(tree)
-=======
     # The condition holds references to these nodes. Count them before expanding any
     # transform, then fill each shared node once, charging its full serialized size.
     selections = {name: {} for name in named}
@@ -832,18 +740,10 @@ def compile_rule(source):
             continue
         budget.references = condition.references[name]
         selections[name].update(_selection(name, body, budget))
->>>>>>> upstream/main
 
     techniques, ignored_tags = [], []
     for tag in tags:
         m = _TECHNIQUE_TAG.fullmatch(tag.lower())
-<<<<<<< HEAD
-        if m and m.group(1).upper() in attack.TECHNIQUES:
-            if m.group(1).upper() not in [t["id"] for t in techniques]:
-                techniques.append(attack.technique(m.group(1).upper()))
-        else:
-            ignored_tags.append(tag)
-=======
         if not m:
             ignored_tags.append(tag)
             continue
@@ -856,7 +756,6 @@ def compile_rule(source):
             continue
         if item["id"] not in [t["id"] for t in techniques]:
             techniques.append(item)
->>>>>>> upstream/main
     description = (doc.get("description") or "").strip()
     rule_id = slug(title)
     return {
@@ -869,11 +768,7 @@ def compile_rule(source):
         "severity": LEVELS[level],
         "techniques": techniques,
         "logsource": logsource or {},
-<<<<<<< HEAD
-        "params": {"title": title.strip()[:200], "detection": tree},
-=======
         "params": {"format": COMPILED_FORMAT, "title": title.strip()[:200], "detection": tree},
->>>>>>> upstream/main
         "conditions": describe(tree),
         "warnings": ([f"tags not mapped to the ATT&CK catalog (kept out of coverage): {', '.join(ignored_tags)}"]
                      if ignored_tags else []) +
@@ -886,11 +781,8 @@ def compile_rule(source):
 def describe(node):
     """The compiled tree as one readable line, e.g. (event_type = 'auth_failure' AND src_ip in 10.0.0.0/8)."""
     op = node["op"]
-<<<<<<< HEAD
-=======
     if op == "rejected":
         return f"Rule disabled during Sigma upgrade: {node['reason']}"
->>>>>>> upstream/main
     if op == "not":
         return f"NOT {describe(node['arg'])}"
     if op in ("and", "or"):
@@ -904,15 +796,10 @@ def describe(node):
 
 def validate_params(params):
     """Check a stored compiled tree before it runs (it came from compile_rule; this guards edits)."""
-<<<<<<< HEAD
-    if not isinstance(params, dict) or set(params) != {"title", "detection"} or not isinstance(params["title"], str):
-        raise SigmaError("Sigma rule params must be the compiled {title, detection}; they are not tunable")
-=======
     # Historical params can still be read/exported. _Compiled enforces the executable format.
     if not isinstance(params, dict) or set(params) not in ({"title", "detection"}, {"format", "title", "detection"}) \
             or not isinstance(params["title"], str) or ("format" in params and params["format"] != COMPILED_FORMAT):
         raise SigmaError("Sigma rule params must be the compiled Sigma detection; they are not tunable")
->>>>>>> upstream/main
 
     def check(node, depth):
         if depth > 4 * MAX_DEPTH or not isinstance(node, dict):
@@ -935,15 +822,11 @@ def validate_params(params):
         else:
             raise SigmaError("compiled detection is malformed")
 
-<<<<<<< HEAD
-    check(params["detection"], 0)
-=======
     root = params["detection"]
     if isinstance(root, dict) and root.get("op") == "rejected" and set(root) == {"op", "reason"} \
             and isinstance(root["reason"], str):
         return params
     check(root, 0)
->>>>>>> upstream/main
     _check_budget(params["detection"])
     return params
 
@@ -962,20 +845,11 @@ def _check_budget(tree):
             values += len(node["values"])
             chars += sum(len(str(v)) for v in node["values"])
         if values > MAX_COMPILED_VALUES or chars > MAX_COMPILED_CHARS:
-<<<<<<< HEAD
-            raise SigmaError(f"the compiled detection is too large (at most {MAX_COMPILED_VALUES} values and "
-                             f"{MAX_COMPILED_CHARS // 1024} KB once the condition is expanded); a condition that "
-                             "names the same selections many times multiplies them")
-=======
             _raise_too_large()
->>>>>>> upstream/main
 
 
 # --- Evaluation ---------------------------------------------------------------------------------
 
-<<<<<<< HEAD
-_STAR, _ONE = object(), object()
-=======
 _STAR, _ONE, _BAD_CIDR = object(), object(), object()
 
 
@@ -994,7 +868,6 @@ def _name_glob(pattern):
         else:
             out.append(c)
     return out
->>>>>>> upstream/main
 
 
 def _pattern(value):
@@ -1041,14 +914,9 @@ def _glob(pattern, text):
 class _Compiled:
     """Patterns prepared once per run; `matches(event)` then walks the tree."""
 
-<<<<<<< HEAD
-    def __init__(self, tree):
-        self.tree = tree
-=======
     def __init__(self, params):
         # The old tree erased transform provenance. Only the database upgrade can recover it.
         self.tree = params["detection"] if params.get("format") == COMPILED_FORMAT else None
->>>>>>> upstream/main
         self.cache = {}
 
     def _patterns(self, node):
@@ -1059,14 +927,10 @@ class _Compiled:
                 if v is None:
                     pats.append(None)
                 elif node["mod"] == "cidr":
-<<<<<<< HEAD
-                    pats.append(ipaddress.ip_network(str(v), strict=False))
-=======
                     try:
                         pats.append(ipaddress.ip_network(str(v), strict=True))
                     except ValueError:
                         pats.append(_BAD_CIDR)  # stored host bits must not widen to the masked network
->>>>>>> upstream/main
                 else:
                     pat = _pattern(str(v))
                     if node["mod"] in ("contains", "endswith") and (not pat or pat[0] is not _STAR):
@@ -1080,23 +944,13 @@ class _Compiled:
     def _one(self, pat, mod, value):
         if pat is None:
             return value is None or value == ""
-<<<<<<< HEAD
-        if value is None or value == "":
-=======
         if pat is _BAD_CIDR:
->>>>>>> upstream/main
             return False
         if mod == "cidr":
             try:
                 return ipaddress.ip_address(str(value)) in pat
             except ValueError:
                 return False
-<<<<<<< HEAD
-        return _glob(pat, str(value).casefold())
-
-    def matches(self, event, node=None):
-        node = self.tree if node is None else node
-=======
         if value is None:
             return False
         return _glob(pat, str(value).casefold())
@@ -1106,7 +960,6 @@ class _Compiled:
             node = self.tree
             if node is None or node["op"] == "rejected":
                 return False
->>>>>>> upstream/main
         op = node["op"]
         if op == "and":
             return all(self.matches(event, a) for a in node["args"])
@@ -1120,14 +973,6 @@ class _Compiled:
 
 
 def matches(params, event):
-<<<<<<< HEAD
-    return _Compiled(params["detection"]).matches(event)
-
-
-def group_key(event):
-    """Findings are grouped per source IP; events without one by host, then by user."""
-    return event.get("src_ip") or event.get("host") or event.get("user") or "unknown"
-=======
     return _Compiled(params).matches(event)
 
 
@@ -1148,7 +993,6 @@ def group_key(event):
     if user:
         return user.translate(_ASCII_FOLD) if isinstance(user, str) else user
     return "unknown"
->>>>>>> upstream/main
 
 
 def run(events, params):
@@ -1157,11 +1001,7 @@ def run(events, params):
     Every matching event counts (there is no threshold). Matching events are grouped by `group_key`, and
     within a group events more than GROUP_GAP_SECONDS apart start a new finding.
     """
-<<<<<<< HEAD
-    compiled = _Compiled(params["detection"])
-=======
     compiled = _Compiled(params)
->>>>>>> upstream/main
     title = params["title"]
     groups = defaultdict(list)
     for e in events:
@@ -1229,11 +1069,7 @@ def sample_result(params, sample):
     look-alike does. None when there is no sample."""
     if not sample:
         return None
-<<<<<<< HEAD
-    compiled = _Compiled(params["detection"])
-=======
     compiled = _Compiled(params)
->>>>>>> upstream/main
     missed = [i for i, e in enumerate(sample["malicious"]) if not compiled.matches(e)]
     fired = [i for i, e in enumerate(sample["benign"]) if compiled.matches(e)]
     passes = not missed and not fired
@@ -1252,8 +1088,6 @@ def is_sigma(rule_id):
     return isinstance(rule_id, str) and rule_id.startswith(RULE_PREFIX)
 
 
-<<<<<<< HEAD
-=======
 def _approved_params(row):
     """Bind the retained source to the reviewed import before compiling any selections."""
     source = row["source"]
@@ -1305,7 +1139,6 @@ def upgrade_stored_rules(conn):
                      (rule_id, version, enabled, encoded, row["grouping"], now, note))
 
 
->>>>>>> upstream/main
 def stored(conn, rule_id):
     """The sigma_rules row for a rule, with the sample decoded, or None."""
     row = conn.execute("SELECT * FROM sigma_rules WHERE rule_id = ?", (rule_id,)).fetchone()
@@ -1378,9 +1211,5 @@ def preview(conn, params, window_days=7, max_events=100_000):
     (backtest.preview_new_rule, shared with promoted saved searches)."""
     from . import backtest
 
-<<<<<<< HEAD
-    compiled = _Compiled(params["detection"])
-=======
     compiled = _Compiled(params)
->>>>>>> upstream/main
     return backtest.preview_new_rule(conn, "sigma_preview", params, compiled.matches, window_days, max_events)

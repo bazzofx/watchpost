@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-// Headless UI check: every view at desktop (1440px) and phone (390px) width, plus keyboard triage.
-=======
 // Headless UI check: every view at 320px, 390px and 1440px, plus keyboard triage.
->>>>>>> upstream/main
 // Needs playwright-core and a Chromium (headless shell) outside this repo; no node deps are added here.
 //
 //   NODE_PATH=/path/to/node_modules CHROME=/path/to/chrome-headless-shell node scripts/ui_check.js
@@ -11,19 +7,12 @@
 // synthetic demo data as admin, runs the checks, and stops that server by PID. Exit code 1 on any failure.
 // What it asserts per view: no horizontal page scroll, every visible input/select/textarea/button and
 // link has an accessible name (a small in-page audit, not axe), landmarks and aria-current are present,
-<<<<<<< HEAD
-// tap targets are at least 40px tall at 390px, and no JS errors. It is not a screen-reader audit.
-"use strict";
-const { chromium } = require("playwright-core");
-const { spawn } = require("child_process");
-=======
 // tap targets are at least 44px tall on phones, and no JS errors. It is not a screen-reader audit.
 // A second server on SIEM_PORT+1 runs with SIEM_PUBLIC_DEMO=1 to cover the signed-out landing, the demo
 // entry, Back between the landing, the sign-in card and the console, and the phone tab bar's clearance.
 "use strict";
 const { chromium } = require("playwright-core");
 const { spawn, execFileSync } = require("child_process");
->>>>>>> upstream/main
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -31,10 +20,7 @@ const path = require("path");
 const PORT = process.env.SIEM_PORT || "8090";
 const BASE = `http://127.0.0.1:${PORT}/`;
 const ADMIN_PW = "ui-check-admin-pass-1";
-<<<<<<< HEAD
-=======
 const ANALYST_PW = "ui-check-analyst-pass-1";
->>>>>>> upstream/main
 const VIEWER_PW = "ui-check-viewer-pass-1";
 const failures = [];
 const fail = (msg) => { failures.push(msg); console.log(`  FAIL ${msg}`); };
@@ -42,17 +28,10 @@ const ok = (msg) => console.log(`  ok   ${msg}`);
 const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-<<<<<<< HEAD
-function startServer() {
-  const dir = fs.mkdtempSync(path.join("/tmp", "watchpost-ui-"));
-  const env = { ...process.env, SIEM_PORT: PORT, SIEM_HOST: "127.0.0.1", SIEM_DB: path.join(dir, "ui.db"),
-    SIEM_ADMIN_PASSWORD: ADMIN_PW, SIEM_ANALYST_PASSWORD: "ui-check-analyst-pass-1", SIEM_VIEWER_PASSWORD: VIEWER_PW,
-=======
 function startServer(port = PORT, extra = {}) {
   const dir = fs.mkdtempSync(path.join("/tmp", "watchpost-ui-"));
   const env = { ...process.env, ...extra, SIEM_PORT: String(port), SIEM_HOST: "127.0.0.1", SIEM_DB: path.join(dir, "ui.db"),
     SIEM_ADMIN_PASSWORD: ADMIN_PW, SIEM_ANALYST_PASSWORD: ANALYST_PW, SIEM_VIEWER_PASSWORD: VIEWER_PW,
->>>>>>> upstream/main
     SIEM_RATE_LIMIT: "0" };
   const proc = spawn("python3", ["main.py"], { cwd: path.join(__dirname, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
@@ -60,15 +39,9 @@ function startServer(port = PORT, extra = {}) {
   return { proc, dir, stderr: () => stderr };
 }
 
-<<<<<<< HEAD
-async function waitReady() {
-  for (let i = 0; i < 100; i += 1) {
-    try { const r = await fetch(`${BASE}api/health`); if (r.status === 200 || r.status === 503) return; } catch { /* not up yet */ }
-=======
 async function waitReady(base = BASE) {
   for (let i = 0; i < 100; i += 1) {
     try { const r = await fetch(`${base}api/health`); if (r.status === 200 || r.status === 503) return; } catch { /* not up yet */ }
->>>>>>> upstream/main
     await sleep(100);
   }
   throw new Error("server did not start");
@@ -79,11 +52,7 @@ function audit(minTap) {
   const visible = (n) => {
     const r = n.getBoundingClientRect();
     const st = getComputedStyle(n);
-<<<<<<< HEAD
-    return r.width > 0 && r.height > 0 && st.visibility !== "hidden" && !n.closest("[hidden]") && !n.closest("svg");
-=======
     return r.width > 0 && r.height > 0 && st.visibility !== "hidden" && n.checkVisibility() && !n.closest("[hidden]") && !n.closest("svg");
->>>>>>> upstream/main
   };
   const name = (n) => {
     const by = n.getAttribute("aria-labelledby");
@@ -98,23 +67,14 @@ function audit(minTap) {
   };
   const problems = [];
   const scope = document.querySelector("dialog[open]") || document;
-<<<<<<< HEAD
-  for (const n of scope.querySelectorAll("input:not([type=hidden]), select, textarea, button, a[href]")) {
-=======
   for (const n of scope.querySelectorAll("input:not([type=hidden]), select, textarea, button, a[href], summary")) {
->>>>>>> upstream/main
     if (!visible(n)) continue;
     const desc = `${n.tagName.toLowerCase()}${n.name ? `[name=${n.name}]` : ""}${n.className ? `.${String(n.className).split(" ")[0]}` : ""}`;
     if (!name(n)) problems.push(`unlabeled ${desc}`);
     // Inline text links are exempt from the target size (WCAG 2.5.8); link-styled buttons are not.
-<<<<<<< HEAD
-    if (minTap && (n.tagName !== "A" || n.classList.contains("button")) && n.type !== "checkbox" && n.type !== "radio") {
-      const h = n.getBoundingClientRect().height;
-=======
     if (minTap && (n.tagName !== "A" || n.matches(".button, .ph a, .bmore, .page-head a"))) {
       const target = ["checkbox", "radio"].includes(n.type) ? n.closest("label") || n : n;
       const h = target.getBoundingClientRect().height;
->>>>>>> upstream/main
       if (h < minTap - 0.5) problems.push(`small tap target ${desc} "${name(n).slice(0, 30)}" ${Math.round(h)}px`);
     }
   }
@@ -131,16 +91,11 @@ function audit(minTap) {
   return problems;
 }
 
-<<<<<<< HEAD
-async function login(browser, user, pw, width) {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 } });
-=======
 async function login(browser, user, pw, width, extra = {}) {
   const ctx = await browser.newContext({
     viewport: { width, height: extra.height || (width === 320 ? 568 : width === 390 ? 844 : 900) },
     hasTouch: extra.hasTouch ?? width < 761, isMobile: !!extra.isMobile, reducedMotion: extra.reducedMotion,
   });
->>>>>>> upstream/main
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -163,14 +118,6 @@ async function show(page, hash) {
 }
 
 async function auditView(page, label, width) {
-<<<<<<< HEAD
-  const problems = await page.evaluate(audit, width <= 400 ? 40 : 0);
-  check(!problems.length, `${width}px ${label}${problems.length ? `: ${problems.join("; ")}` : ""}`);
-}
-
-async function main() {
-  const server = startServer();
-=======
   const problems = await page.evaluate(audit, width <= 400 ? 44 : 0);
   check(!problems.length, `${width}px ${label}${problems.length ? `: ${problems.join("; ")}` : ""}`);
 }
@@ -370,32 +317,10 @@ function matrixGeometry(box) {
 
 async function main() {
   const server = startServer(PORT, { SIEM_PUBLIC_DEMO: "0" });
->>>>>>> upstream/main
   console.log(`server pid ${server.proc.pid}, db ${server.dir}`);
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   try {
     await waitReady();
-<<<<<<< HEAD
-
-    // Login form (logged out), both widths.
-    for (const width of [1440, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: 900 } });
-      const p = await ctx.newPage();
-      await p.goto(BASE);
-      await p.waitForSelector("#login-view:not([hidden])");
-      await auditView(p, "login form", width);
-      await ctx.close();
-    }
-
-    // Demo data, loaded through the Admin view like a person would.
-    const admin = await login(browser, "admin", ADMIN_PW, 1440);
-    await show(admin.page, "admin");
-    await admin.page.click("text=Load synthetic demo data");
-    await admin.page.waitForSelector("text=Alerts created", { timeout: 60000 });
-    ok("demo data loaded");
-    const alertId = await admin.page.evaluate(async () => (await (await fetch("/api/alerts?status=open")).json())[0].id);
-    const incidentId = await admin.page.evaluate(async () => (await (await fetch("/api/incidents")).json())[0]?.id);
-=======
     const overview = await (await fetch(BASE + "overview")).text();
     check(overview.includes("Open the console") && !/running an attack right now|every value is synthetic|all data is synthetic/i.test(overview),
       "private overview describes an empty installation accurately");
@@ -500,35 +425,12 @@ async function main() {
     await checkGraphTouch(browser, 820, 1180, incidentId);
     await checkGraphTouch(browser, 820, 1180, incidentId, "hold");
     await checkGraphTouch(browser, 1024, 1366, incidentId);
->>>>>>> upstream/main
     const ruleId = await admin.page.evaluate(async () => (await (await fetch("/api/rules")).json())[0].id);
     // A saved search, so the hunt page shows "Promote to detection…" (state.csrf is the app's own token).
     const savedStatus = await admin.page.evaluate(async () => (await fetch("/api/hunt/saved", { method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrf },
       body: JSON.stringify({ name: "UI check failed logins", query: "event_type:auth_failure" }) })).status);
     check(savedStatus === 201, `saved a search for the promote dialog (${savedStatus})`);
-<<<<<<< HEAD
-    await admin.ctx.close();
-
-    const views = ["dashboard", "incidents", "alerts", `alerts/${alertId}`, incidentId ? `incidents/${incidentId}` : null, "events",
-      "hunt", "hunt/user%3Aalice%20last%3A7d", "overview", "ingest", "rules", "noise", "coverage", "health", "admin", "account",
-      "entity/user/alice"].filter(Boolean);
-
-    for (const width of [1440, 390]) {
-      console.log(`\n== ${width}px, admin ==`);
-      const { ctx, page, errors } = await login(browser, "admin", ADMIN_PW, width);
-      if (width <= 400) {
-        check(await page.isHidden("#nav"), "390px nav folded behind the Menu button");
-        await page.click("#nav-toggle");
-        check(await page.isVisible("#nav") && (await page.getAttribute("#nav-toggle", "aria-expanded")) === "true", "Menu opens the nav (aria-expanded=true)");
-        await page.click("#nav button[data-view=alerts]");
-        await page.waitForTimeout(500);
-        check(await page.isHidden("#nav") && page.url().endsWith("#alerts"), "choosing a view closes the menu");
-      }
-      for (const v of views) {
-        await show(page, v);
-        await auditView(page, `#${v}`, width);
-=======
     // Exercise logout, expired MFA and sign-in again in the same tab.
     const page = admin.page;
     check(await page.locator("#login-view[hidden]").count() === 1, "signed-in page keeps the sign-in section hidden");
@@ -656,16 +558,11 @@ async function main() {
             check(size.offset === 0 && size.total === size.visible, `${width}px ATT&CK matrix fits its ${size.visible}px box`);
           }
         }
->>>>>>> upstream/main
       }
       await show(page, "overview");
       const triage = await page.evaluate(() => { const c = document.querySelector("#triage-metrics");
         return { rows: c ? c.querySelectorAll("tbody tr").length : 0, synth: !!c?.querySelector(".pill.synthetic") }; });
-<<<<<<< HEAD
-      check(triage.rows > 0 && triage.synth, `${width}px overview renders the triage metrics panel with the synthetic label (${triage.rows} rows)`);
-=======
       check(triage.rows > 0 && !triage.synth, `${width}px overview renders triage metrics without a repeating origin badge (${triage.rows} rows)`);
->>>>>>> upstream/main
       await show(page, "health");
       const sources = await page.evaluate(() => { const c = document.querySelector("#source-health");
         return { rows: c ? c.querySelectorAll("tbody tr").length : 0, pills: c ? c.querySelectorAll(".pill").length : 0 }; });
@@ -675,14 +572,11 @@ async function main() {
         return { cols: t ? [...t.querySelectorAll("th")].map((h) => h.textContent).join(",") : "", links: t ? t.querySelectorAll("tbody a").length : 0 }; });
       check(top.cols === "src_ip,count,percent" && top.links > 0, `${width}px hunt "| top src_ip" renders a table with pivot links (${top.links})`);
       await auditView(page, "hunt top", width);
-<<<<<<< HEAD
-=======
       await show(page, `hunt/${encodeURIComponent("event_type:auth_failure | timechart span=1h")}`);
       const chart = page.locator("#hunt-agg");
       check(await chart.locator("svg[role=img]").isVisible(), `${width}px populated timechart paints its chart`);
       await chart.getByText("Data table", { exact: true }).click();
       check(await chart.locator("tbody tr").first().isVisible(), `${width}px timechart data rows are readable`);
->>>>>>> upstream/main
       const current = await page.evaluate(() => [...document.querySelectorAll("#nav [aria-current=page]")].map((b) => b.dataset.view));
       check(current.length <= 1, `aria-current marks at most one nav item (${current.join(",") || "none on the entity page"})`);
       await show(page, "rules");
@@ -702,16 +596,11 @@ async function main() {
       ];
       for (const [label, view, trigger] of dialogs) {
         await show(page, view);
-<<<<<<< HEAD
-        if (width <= 400 && trigger === "#kbd-help") { await page.click("#nav-toggle"); }
-        await page.locator(trigger).first().click();
-=======
         if (width <= 400 && trigger === "#kbd-help") {
           await page.tap("#tab-more");
           await page.tap(trigger);
           check(await page.locator("#modal h2").textContent() === "Keyboard shortcuts", `${width}px tap opens shortcut help`);
         } else await page.locator(trigger).first().click();
->>>>>>> upstream/main
         await page.waitForSelector("#modal[open]");
         const box = await page.evaluate(() => { const r = document.querySelector("#modal").getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth, label: document.querySelector("#modal").getAttribute("aria-labelledby") }; });
         check(box.l >= 0 && box.r <= box.w, `${width}px ${label} fits the screen (${Math.round(box.l)}..${Math.round(box.r)} of ${box.w})`);
@@ -750,8 +639,6 @@ async function main() {
       await ctx.close();
     }
 
-<<<<<<< HEAD
-=======
     // Motion follows the document scroll and preserves layout, navigation and fallbacks.
     console.log("\n== scroll motion and reload ==");
     {
@@ -805,7 +692,6 @@ async function main() {
       await noScript.close();
     }
 
->>>>>>> upstream/main
     // Keyboard triage as admin.
     console.log("\n== keyboard triage (admin) ==");
     {
@@ -861,8 +747,6 @@ async function main() {
       check((await page.textContent("#modal h2")) === "Keyboard shortcuts", "? shows the shortcut help");
       await page.keyboard.press("Escape");
       await show(page, "incidents");
-<<<<<<< HEAD
-=======
       // Leave Hunt before its query returns, then reopen it without the shortcut.
       let releaseQuery;
       const held = new Promise((resolve) => { releaseQuery = resolve; });
@@ -878,7 +762,6 @@ async function main() {
       check(await page.locator('#nav [data-view="hunt"]').evaluate((b) => b === document.activeElement),
         "leaving a pending Hunt cancels shortcut focus on the next visit");
       await show(page, "incidents");
->>>>>>> upstream/main
       await page.keyboard.press("j");
       const inc = await page.evaluate(() => document.activeElement?.getAttribute("href"));
       check(/^#(incidents|alerts)\/\d+$/.test(inc || ""), `j selects the first incident card (${inc})`);
@@ -893,8 +776,6 @@ async function main() {
       await ctx.close();
     }
 
-<<<<<<< HEAD
-=======
     // Phone More owns the keyboard until dismissed, even on a writable detail page.
     {
       const { ctx, page } = await login(browser, "analyst", ANALYST_PW, 390);
@@ -923,7 +804,6 @@ async function main() {
       await ctx.close();
     }
 
->>>>>>> upstream/main
     // Viewer: can move and open, has no action keys.
     console.log("\n== keyboard triage (viewer) ==");
     {
@@ -946,22 +826,13 @@ async function main() {
       await page.keyboard.press("?");
       check(!/(^|\n)r\b/.test(await page.textContent("#modal")) && !(await page.textContent("#modal")).includes("resolve dialog"), "viewer: help lists no action keys");
       await page.keyboard.press("Escape");
-<<<<<<< HEAD
-      for (const v of ["dashboard", "alerts", "hunt", "coverage", "rules"]) { await show(page, v); await auditView(page, `viewer #${v}`, 390); }
-=======
       for (const v of ["dashboard", "graph", "alerts", "hunt", "coverage", "rules"]) { await show(page, v); await auditView(page, `viewer #${v}`, 390); }
->>>>>>> upstream/main
       check(await page.locator("a[href='/api/rules/export']").count() === 1 && await page.locator("button:has-text('Import rules…')").count() === 0
         && await page.locator("button:has-text('Import Sigma rule…')").count() === 0,
         "viewer: rules export link shown, no import buttons");
       await show(page, "hunt");
       check(await page.locator("button:has-text('Promote to detection…')").count() === 0, "viewer: no promote button on saved searches");
       check(await page.locator("#masked-pill").count() === 0, "viewer: no Masked view pill while viewer_masking is off (the default)");
-<<<<<<< HEAD
-      check(!errors.length, `viewer: no JS errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
-      await ctx.close();
-    }
-=======
       await page.goto(BASE + "#account");
       await page.reload();
       await page.getByRole("heading", { name: "Your sessions" }).waitFor();
@@ -975,7 +846,6 @@ async function main() {
     server.proc.kill("SIGTERM");
     await stopped;
     await checkPublicDemo(browser);
->>>>>>> upstream/main
   } finally {
     await browser.close();
     server.proc.kill("SIGTERM");  // our own server only, by PID
@@ -985,8 +855,6 @@ async function main() {
   process.exit(failures.length ? 1 : 0);
 }
 
-<<<<<<< HEAD
-=======
 // Exercise the actual saved-view controls against a mix of critical and medium routes.
 async function checkSavedMap(browser, base, width, height) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: width === 390 });
@@ -1396,5 +1264,4 @@ async function checkPublicDemo(browser) {
   }
 }
 
->>>>>>> upstream/main
 main().catch((e) => { console.error(e); process.exit(1); });

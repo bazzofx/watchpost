@@ -1,14 +1,5 @@
 """Read-side incident queries, incident status changes, and ATT&CK coverage."""
 
-<<<<<<< HEAD
-from . import assets, attack, improve, search_rules, sigma, simulate
-from .db import audit, now_iso, row_to_dict, transaction
-from .engine import load_rules
-from .normalize import SEVERITIES
-from .queries import EVENT_FIELDS, QueryError, _int, alert_row
-
-INCIDENT_STATUSES = ("open", "investigating", "resolved")
-=======
 import json
 import re
 from itertools import chain
@@ -25,38 +16,10 @@ INCIDENT_EVENT_LIMIT = 1000
 # Incident detail returns this many linked alerts, earliest first_seen then id. The rest are alerts_omitted.
 # The timeline uses that same page. Techniques, stages, and severity still cover every linked alert.
 INCIDENT_ALERT_LIMIT = 200
->>>>>>> upstream/main
 _SEVERITY_ORDER = ("CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
                    "WHEN 'low' THEN 3 ELSE 4 END")
 
 
-<<<<<<< HEAD
-def _incident(row):
-    return row_to_dict(row, ["entities", "stages"])
-
-
-def list_incidents(conn, params):
-    where, args = [], []
-    if params.get("status"):
-        statuses = params["status"].split(",")
-        if not set(statuses) <= set(INCIDENT_STATUSES):
-            raise QueryError(f"status must be from {', '.join(INCIDENT_STATUSES)}")
-        where.append(f"status IN ({','.join('?' for _ in statuses)})")
-        args += statuses
-    if params.get("severity"):
-        if params["severity"] not in SEVERITIES:
-            raise QueryError("invalid severity")
-        where.append("severity = ?")
-        args.append(params["severity"])
-    limit = _int(params.get("limit"), "limit", 100, 1, 500)
-    clause = (" WHERE " + " AND ".join(where)) if where else ""
-    rows = conn.execute(f"SELECT * FROM incidents{clause} ORDER BY status = 'resolved', {_SEVERITY_ORDER},"
-                        f" last_seen DESC LIMIT ?", args + [limit])
-    return [_incident(r) for r in rows]
-
-
-def get_incident(conn, incident_id):
-=======
 def _json_field(value, kind, fallback):
     """Decoded JSON of `kind`, or `fallback` when the column is null, corrupt, or another type."""
     if isinstance(value, str):
@@ -213,25 +176,10 @@ def linked_alerts(conn, incident_id, *, include_unlisted=False):
 
 
 def get_incident(conn, incident_id, *, include_unlisted=False):
->>>>>>> upstream/main
     row = conn.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone()
     if row is None:
         raise QueryError("incident not found", 404)
     incident = _incident(row)
-<<<<<<< HEAD
-    rules = {r["id"]: r for r in load_rules(conn, enabled_only=False)}
-
-    alerts = [alert_row(r) for r in conn.execute(
-        "SELECT a.* FROM alerts a JOIN incident_alerts ia ON ia.alert_id = a.id WHERE ia.incident_id = ?"
-        " ORDER BY a.first_seen, a.id", (incident_id,))]
-    techniques = {}
-    for alert in alerts:
-        rule = rules.get(alert["rule_id"]) or {}
-        alert["rule_name"] = rule.get("name", alert["rule_id"])
-        alert["techniques"] = rule.get("techniques", [])
-        for t in alert["techniques"]:
-            techniques.setdefault(t["id"], {**t, "alert_ids": []})["alert_ids"].append(alert["id"])
-=======
 
     alerts = linked_alerts(conn, incident_id, include_unlisted=include_unlisted)
     techniques = {}
@@ -239,7 +187,6 @@ def get_incident(conn, incident_id, *, include_unlisted=False):
         for t in alert["techniques"]:
             techniques.setdefault(t["id"], {**t, "alert_ids": []})["alert_ids"].append(alert["id"])
     shown = alerts[:INCIDENT_ALERT_LIMIT]
->>>>>>> upstream/main
 
     event_alerts = {}
     for r in conn.execute("SELECT ae.event_id, ae.alert_id FROM alert_events ae JOIN incident_alerts ia"
@@ -249,13 +196,6 @@ def get_incident(conn, incident_id, *, include_unlisted=False):
     events = [{**dict(r), "alert_ids": sorted(event_alerts.get(r["id"], []))} for r in conn.execute(
         f"SELECT DISTINCT {fields} FROM events e JOIN alert_events ae ON ae.event_id = e.id"
         " JOIN incident_alerts ia ON ia.alert_id = ae.alert_id WHERE ia.incident_id = ?"
-<<<<<<< HEAD
-        " ORDER BY e.ts, e.id LIMIT 1000", (incident_id,))]
-
-    ordered = sorted(techniques.values(), key=lambda t: (attack.tactic_rank(t["tactic"]), t["id"]))
-    incident["alerts"] = alerts
-    incident["events"] = events
-=======
         " ORDER BY e.ts, e.id LIMIT ?", (incident_id, INCIDENT_EVENT_LIMIT))]
     # Same join as the page. A second alert link is still one event. A link whose event is gone is not a row.
     event_total = conn.execute(
@@ -269,29 +209,18 @@ def get_incident(conn, incident_id, *, include_unlisted=False):
     incident["alerts_omitted"] = len(alerts) - len(shown)
     incident["events"] = events
     incident["events_omitted"] = event_total - len(events)
->>>>>>> upstream/main
     incident["timeline"] = [{
         "ts": a["first_seen"], "last_seen": a["last_seen"], "alert_id": a["id"], "rule_id": a["rule_id"],
         "title": a["title"], "severity": a["severity"], "status": a["status"],
         "tactics": attack.tactic_order(t["tactic"] for t in a["techniques"]),
         "techniques": [t["id"] for t in a["techniques"]],
-<<<<<<< HEAD
-    } for a in alerts]
-=======
     } for a in shown]
->>>>>>> upstream/main
     incident["techniques"] = ordered
     incident["techniques_by_tactic"] = [
         {"tactic": tactic, "techniques": [t for t in ordered if t["tactic"] == tactic]}
         for tactic in incident["stages"]
     ]
     incident["escalated"] = len(incident["stages"]) >= 3
-<<<<<<< HEAD
-    # Assets behind the incident: by host name and by the addresses its evidence reached.
-    incident["assets"] = assets.for_entities(
-        conn, incident["entities"].get("host"),
-        sorted({e["dest_ip"] for e in events if e.get("dest_ip")} | set(incident["entities"].get("src_ip") or [])))
-=======
     incident["correlation_rule"] = correlate.rule_summary()
     # The event list above is capped. Addresses the incident reached still count past that page.
     addresses = conn.execute(
@@ -301,7 +230,6 @@ def get_incident(conn, incident_id, *, include_unlisted=False):
     incident["assets"] = assets.for_entities(
         conn, _entity_values(incident["entities"].get("host")),
         chain(_entity_values(incident["entities"].get("src_ip")), (row[0] for row in addresses)))
->>>>>>> upstream/main
     return incident
 
 
@@ -316,28 +244,18 @@ def update_status(conn, incident_id, actor, status, note=None):
             raise QueryError("incident not found", 404)
         now = now_iso()
         if status == "resolved":
-<<<<<<< HEAD
-            conn.execute("UPDATE incidents SET status = ?, resolved_at = ?, updated_at = ? WHERE id = ?",
-                         (status, now, now, incident_id))
-=======
             # A note added after resolve must not move the time the incident page shows.
             conn.execute(
                 "UPDATE incidents SET status = ?, resolved_at = COALESCE(resolved_at, ?), updated_at = ?"
                 " WHERE id = ?",
                 (status, now, now, incident_id))
->>>>>>> upstream/main
         else:
             conn.execute("UPDATE incidents SET status = ?, resolved_at = NULL,"
                          " assignee = CASE WHEN ? = 'investigating' THEN ? ELSE assignee END, updated_at = ?"
                          " WHERE id = ?", (status, status, actor, now, incident_id))
-<<<<<<< HEAD
-        audit(conn, actor, "incident_status_changed", str(incident_id),
-              {"from": row["status"], "to": status, "note": note.strip() if note else None})
-=======
         recorded = note.strip() if note else None
         audit(conn, actor, "incident_status_changed", str(incident_id),
               {"from": row["status"], "to": status, "note": recorded or None})
->>>>>>> upstream/main
     return _incident(conn.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone())
 
 

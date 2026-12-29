@@ -1,21 +1,13 @@
 # Watchpost API
 
-<<<<<<< HEAD
-Base URL: `http://127.0.0.1:8080`. All request and response bodies are JSON unless noted otherwise. Errors come back as `{"error": "..."}`.
-=======
 Base URL: `http://127.0.0.1:8080`. All request and response bodies are JSON unless noted otherwise. Errors come back as `{"error": "..."}`. A 4xx from the API and the generic 500 send `Cache-Control: no-store`, the same as a successful `/api` response, because the message can repeat a request value. A missing static file is 404 `not found` (`text/plain`) and a non-GET on a static path is 405 `{"error": "method not allowed"}`. Both send `Cache-Control: no-store`. A static file that exists stays `Cache-Control: no-cache`. A query string may name each key once. A repeated key (`severity=low&severity=critical`) is 400 `repeated query key 'severity'`. A query string longer than 8192 bytes is 414 `query string exceeds 8192 bytes`, before the parameters are parsed. A POST with `Transfer-Encoding` set, or with no `Content-Length`, is 400 (`Transfer-Encoding is not supported`, or `Content-Length is required` when that header is the one missing) and the connection closes. The body is not read. A POST whose `Content-Length` appears twice, or whose value is not one token of ASCII digits (`4, 2`, `abc`), is 400 `invalid Content-Length`. That response also closes the connection, and the body is not read. `Content-Length: 0` is an empty body. Where an endpoint accepts several values, send them as one comma list.
->>>>>>> upstream/main
 
 ## Authentication
 
 | Method | How | Used by |
 |---|---|---|
 | Session cookie | `POST /api/auth/login` sets `wp_session` (HttpOnly, SameSite=Strict). Every session `POST` must also send `X-CSRF-Token: <csrf_token from login or /api/auth/me>`. | Browser UI, scripts |
-<<<<<<< HEAD
-| Bearer token | `Authorization: Bearer wp_...`, created by an admin. **Ingest endpoints only**; any other endpoint returns 403. No CSRF header needed. | Log shippers, simulator |
-=======
 | Bearer token | `Authorization: Bearer wp_...`, created by an admin. Capabilities are `read`, `ingest`, and `triage`. A new token defaults to `["ingest"]`. A GET needs `read`. `POST /api/ingest` and `POST /api/ingest/upload` need `ingest`. Alert notes, alert status, alert assign, and incident status need `triage`. Any other call is 403 `API token does not have the required capability`. The token role is `viewer` or `analyst` and must still meet the route minimum (403 `requires the analyst role`, or whichever minimum the route names). A viewer token is exactly `["read"]`. A non-GET from a viewer-role token that already passed the capability check is 403 `viewer tokens are read-only`. A missing, revoked, expired, or other-role token is 401 `invalid or revoked API token`. No CSRF header needed. | Log shippers, simulator |
->>>>>>> upstream/main
 
 Roles: `viewer` (read) < `analyst` (read, ingest, triage, propose rule changes) < `admin` (everything, plus approvals, tokens, demo data, and audit log).
 
@@ -36,23 +28,15 @@ Every request spends a token from a per-client-IP bucket held in memory:
 
 | Bucket | Applies to | Default | Settings |
 |---|---|---|---|
-<<<<<<< HEAD
-| login | `POST /api/auth/login` | burst 10, then 10 per minute | `SIEM_LOGIN_RATE_BURST`, `SIEM_LOGIN_RATE_PER_MIN` |
-=======
 | login | `POST /api/auth/login` and `POST /api/auth/mfa` | burst 10, then 10 per minute | `SIEM_LOGIN_RATE_BURST`, `SIEM_LOGIN_RATE_PER_MIN` |
->>>>>>> upstream/main
 | general | every other request, API and static files | burst 300, then 1200 per minute | `SIEM_RATE_BURST`, `SIEM_RATE_PER_MIN` |
 
 An empty bucket answers **429** before authentication, with a `Retry-After: <seconds>` header and
 `{"error": "too many login attempts; retry in 6 s", "retry_after": 6}` (or `too many requests`). The two buckets are
 independent, so a client locked out of login can still load the page. `SIEM_RATE_LIMIT=0` turns limiting off. The
 client IP is the TCP peer. With `SIEM_TRUST_PROXY=1` and a loopback peer (a local reverse proxy), it is the **last**
-<<<<<<< HEAD
-`X-Forwarded-For` entry, the one the proxy wrote, so client-supplied entries earlier in the header are ignored.
-=======
 comma-separated entry of the one `X-Forwarded-For` header, the line the proxy wrote. Earlier entries in that header
 are ignored. Two `X-Forwarded-For` headers, or a value that is not an address, stay the peer address.
->>>>>>> upstream/main
 Account lockout is separate: it is per account, also answers 429, and has no `Retry-After`.
 
 ```bash
@@ -62,11 +46,6 @@ curl -c jar -H 'Content-Type: application/json' -d '{"username":"analyst","passw
 
 | Endpoint | Role | Notes |
 |---|---|---|
-<<<<<<< HEAD
-| `POST /api/auth/login` | public | `{username, password}` |
-| `POST /api/auth/logout` | any | |
-| `GET /api/auth/me` | any | current user and CSRF token |
-=======
 | `POST /api/auth/login` | public | `{username, password}`. A username that is not 3–32 characters is the same 401 `invalid username or password` as an unknown account. Login does not truncate it. A password that is not a string, or is longer than 256 characters, is that same 401. Login does not hash that value and does not look up the account. A disabled account is that same 401. Login checks the stored hash, does not increment `failed_logins`, and does not lock the account. The body does not say the account is disabled. An enrolled TOTP account does not get a session here: the body is `{mfa_required: true, mfa_token, expires_in: 300}`, with no `wp_session` cookie and no `csrf_token`. That password step audits `login_mfa_challenge`. A correct password does not clear earlier code failures. |
 | `POST /api/auth/logout` | any | `{ok: true}` and clears `wp_session` |
 | `GET /api/auth/me` | any | Current user and, for a session, the CSRF token. A viewer also gets `masked: true` when masking is on |
@@ -77,17 +56,12 @@ curl -c jar -H 'Content-Type: application/json' -d '{"username":"analyst","passw
 | `POST /api/auth/mfa/confirm` | analyst | `{code}` → `{enabled: true}`. 409 `no enrollment in progress; start one first`. A bad code is 400 `invalid authentication code`. Audited as `mfa_enabled` |
 | `POST /api/auth/mfa/disable` | analyst | `{code}` → `{enabled: false}`. A pending-only enrollment cancels with no code and is audited as `mfa_enroll_cancelled`. Neither enrolled nor pending is 409 `two-factor authentication is not on`. A bad code is 400 `invalid authentication code` and counts toward lockout (five 400s, then 429; the factor stays on). Success is audited as `mfa_disabled` and clears `failed_logins` and `locked_until` |
 | `POST /api/auth/sessions/{sid}/revoke` | analyst | `{sid}` is 16 lowercase hex. `{ok: true}`. Another account's sid is 404 `session not found`, not 403. Uppercase hex does not match the route (404 `not found`). A viewer is 403 `requires the analyst role`. Audited as `session_revoked` |
->>>>>>> upstream/main
 
 ## Ingestion
 
 ### `POST /api/ingest` (analyst session or token)
 
-<<<<<<< HEAD
-Body: one event object, an array of events, or `{"source": "vpn01", "synthetic": false, "events": [...]}`. `Content-Type` must be `application/json`.
-=======
 Body: one event object, an array of events, or `{"source": "vpn01", "synthetic": false, "events": [...]}`. `Content-Type` must be `application/json`. `synthetic` on that wrapper, when present, is `0`, `1`, `true`, or `false`. ASCII case folds, so `True` is `true` and `FALSE` is `false`. JSON `true` and `false`, and the integers `0` and `1`, are those words. Any other present value is 400 `synthetic must be 0, 1, true or false`. An absent flag stores the batch as not synthetic. `1` or `true` stores `synthetic=1` on the events and the ingest batch, and prefixes the source with `demo:`.
->>>>>>> upstream/main
 
 Accepted fields (aliases in parentheses):
 
@@ -100,10 +74,6 @@ Accepted fields (aliases in parentheses):
 | `dest_ip` | `destination_ip`, `server_ip`, `dst_ip` | |
 | `dest_port` | `destination_port`, `dst_port`, `dport` | Integer 0–65535 (firewall events) |
 | `bytes` | `bytes_out`, `bytes_sent`, `sent_bytes`, `out_bytes` | Non-negative integer (outbound volume) |
-<<<<<<< HEAD
-| `http_status` | `status_code`, `response_code` | Integer 100–599 (the HTTP response code). Deliberately **not** aliased from `status`, which already means `outcome`: a 404 is a failure, but a 200 is not a success of anything in particular. `NULL` on nginx error-log lines, which carry no code |
-=======
->>>>>>> upstream/main
 | `host` | `hostname`, `Computer`, `device`, `host.name` | |
 | `severity` | `level` | `info`, `low`, `medium`, `high`, or `critical`; defaults by type |
 | `outcome`, `message`, `source` | | Secrets like `password=` are redacted before storage |
@@ -121,58 +91,20 @@ Response:
 ```json
 {"batch_id": "…", "received": 3, "accepted": 2, "rejected": 1,
  "rejections": [{"index": 2, "reason": "src_ip is not a valid IP address"}],
-<<<<<<< HEAD
-=======
  "rejections_omitted": 0,
->>>>>>> upstream/main
  "detection": {"run_id": 7, "status": "ok", "events_scanned": 40, "alerts_created": 1, "alerts_updated": 0,
                "correlation": {"status": "ok", "incidents_created": 1, "incidents_updated": 0}}}
 ```
 
-<<<<<<< HEAD
-=======
 `rejections` is the first 100 reasons. `rejections_omitted` is `rejected` minus that array (0 when every reason is listed). The stored batch `errors` field is that same first 100, not the full list.
 
->>>>>>> upstream/main
 Status codes: **201** all accepted · **207** some rejected · **422** none accepted · **400** malformed body or bad source name · **413** body too large · **415** wrong content type · **401/403** auth · **429** rate limited (see Rate limiting).
 If `detection.status` is `"failed"`, the events **were stored**. Fix the cause, then run `POST /api/detection/run`.
 If only `detection.correlation.status` is `"failed"`, alerts were stored and only incident grouping was skipped; the next run retries it.
 
-<<<<<<< HEAD
-`detection.events_scanned` is how many **distinct** events the run examined — the size of the history it looked at, not the sum of what each rule read. Rules are read with their own windows (a 300-second rule reads 300 seconds, not the widest window any rule needs), so this number stays comparable whatever the rule set is.
-
-### Idempotent uploads: `batch_id` / `Idempotency-Key`
-
-Both ingest routes accept a stable **batch id**, which makes a retry safe. Send it as the `batch_id`
-query parameter or the `Idempotency-Key` header — 1–64 characters of letters, digits, `_ . : -`;
-anything else is `400`.
-
-If that id is already stored, the server returns the original acknowledgement with
-`"duplicate": true` and does **not** parse, store, or detect again. A retry therefore cannot duplicate
-events, inflate occurrence counts, or create a second alert, and the HTTP status matches the original
-response because it is derived from the same stored counts. Without an id, every call stores a new
-batch — the historical behaviour, so existing senders are unaffected.
-
-The id identifies the *batch*, not its contents: replaying an id with a different payload returns the
-original acknowledgement. Identical log lines arriving under different ids are still separate events.
-
-```bash
-curl -X POST "http://127.0.0.1:8080/api/ingest/upload?format=authlog&source=bastion01&batch_id=bastion01-auth-2026-10-03T10:00" \
-  -H "Authorization: Bearer $SIEM_INGEST_TOKEN" -H "Content-Type: text/plain" --data-binary @/var/log/auth.log
-```
-
-Full contract: [Documentation/ingestion/idempotency.md](../Documentation/ingestion/idempotency.md).
-
-### `POST /api/ingest/upload?format=&source=&synthetic=&year=` (analyst session or token)
-
-Raw UTF-8 file body (`Content-Type: text/plain`). `format` is `auto` (default), `json`, `jsonl`, `csv`, `authlog`, `weblog`, or `nginx_error`. `authlog` also understands sudo/su, useradd, auditd `exe=`/`type=PATH` records, UFW/iptables `[BLOCK]`/`[ALLOW]` lines, and OpenVPN "Peer Connection Initiated" lines. `weblog` is the nginx/Apache combined access log; requests for scanner paths (`/.env`, `/wp-login.php`, `.git`, …), injection strings, or scanner user agents become `web_scan`, 5xx responses `web_error`. `nginx_error` is the nginx **error** log (`2026/10/03 08:50:02 [error] 1234#1234: *5678 open() "/x" failed, client: 203.0.113.5, request: "GET /x HTTP/1.1"`), which is not in the combined access format and has its own parser: every line becomes `web_error`, severity follows the nginx level (`crit` → critical, `error` → high, `warn` → medium, `notice` → low), the `client:` address becomes `src_ip`, and a message with a request leads with `METHOD PATH` like an access event. It is auto-detected — which matters, because these lines contain commas and were previously mistaken for **CSV**, which silently yielded no records at all. `year` applies only to BSD syslog lines, which carry no year. `synthetic=1` tags events and prefixes the source with `demo:`.
-
-nginx error lines are deliberately never classified as `web_scan`, even when the path looks like a probe: the same request is usually recorded in `access.log` as well, and counting it twice would make the `web_scanner` threshold fire at half the real number of requests. Scanner detection stays on access logs, which see every request.
-=======
 ### `POST /api/ingest/upload?format=&source=&synthetic=&year=` (analyst session or token)
 
 Raw UTF-8 file body (`Content-Type: text/plain`). `format` is `auto` (default), `json`, `jsonl`, `csv`, `authlog`, or `weblog`. `authlog` also understands pfSense/OPNsense and Cisco ASA/FTD syslog, sudo/su, useradd, auditd `exe=`/`type=PATH` records, UFW/iptables `[BLOCK]`/`[ALLOW]` lines, and OpenVPN "Peer Connection Initiated" lines. `weblog` is the nginx/Apache combined access log; requests for scanner paths (`/.env`, `/wp-login.php`, `.git`, …), injection strings, or scanner user agents become `web_scan`, 5xx responses `web_error`. `year` applies only to BSD syslog lines, which carry no year. `synthetic`, when present, is `0`, `1`, `true`, or `false` (ASCII case, so `True` is `true`). Any other value is 400 `synthetic must be 0, 1, true or false`. An absent flag is not synthetic. `1` or `true` stores `synthetic=1` on the events and the ingest batch and prefixes the source with `demo:`.
->>>>>>> upstream/main
 
 ```bash
 curl -X POST "http://127.0.0.1:8080/api/ingest/upload?format=authlog&source=bastion01&year=2026" \
@@ -182,21 +114,13 @@ curl -X POST "http://127.0.0.1:8080/api/ingest/upload?format=authlog&source=bast
 ### Live ingestion (no new routes)
 
 - **File shipper.** `scripts/shipper.py` tails files and posts complete new lines to `POST /api/ingest/upload` with `Authorization: Bearer wp_...`, using `format` and `source` query parameters. It keeps a position file and retries network errors, 5xx, and 401/403 with backoff. It skips batches refused with 400, 413, 415, or 422.
-<<<<<<< HEAD
-- **Syslog listener.** With `SIEM_SYSLOG=1`, Watchpost also accepts RFC 3164 and RFC 5424 syslog over UDP and TCP on `SIEM_SYSLOG_BIND:SIEM_SYSLOG_PORT` (default `127.0.0.1:5514`). Frames are stored as batches with `source=syslog`, `format=syslog`, and `submitted_by=syslog-listener`. Lines that no parser recognizes get `event_type=syslog`, with severity taken from PRI.
-=======
 - **Syslog listener.** With `SIEM_SYSLOG=1`, Watchpost also accepts RFC 3164 and RFC 5424 syslog over UDP and TCP on `SIEM_SYSLOG_BIND:SIEM_SYSLOG_PORT` (default `127.0.0.1:5514`). With `SIEM_SYSLOG_TLS_CERT` and `SIEM_SYSLOG_TLS_KEY` it takes the same frames over TLS (RFC 5425) on `SIEM_SYSLOG_TLS_PORT` (default `6514`) instead, and with `SIEM_SYSLOG_TLS_CLIENT_CA` only from senders that present a certificate from that CA. Frames are stored as batches with `source=syslog`, `format=syslog`, and `submitted_by=syslog-listener`. Lines that no parser recognizes get `event_type=syslog`, with severity taken from PRI.
->>>>>>> upstream/main
 
 Setup and rsyslog configuration: [LIVE_INGEST.md](LIVE_INGEST.md).
 
 | Endpoint | Role | Notes |
 |---|---|---|
-<<<<<<< HEAD
-| `GET /api/ingest/batches` | viewer | Last 50 batches, with up to 100 rejection reasons each |
-=======
 | `GET /api/ingest/batches` | viewer | Last 50 batches by `created_at` descending, then `id` descending. The same timestamp keeps the higher id. Each row has up to 100 rejection reasons. The body stays a bare array. `X-Watchpost-Omitted` is how many batches were past that cap (0 when the table fits) |
->>>>>>> upstream/main
 | `POST /api/detection/run` | analyst | Full rescan; processes any backlog |
 | `GET /api/demo/scenarios` | viewer | Labeled synthetic scenarios |
 | `POST /api/demo/load` | admin | `{seed?, force?}`: loads every scenario (409 if already loaded) |
@@ -209,37 +133,6 @@ Setup and rsyslog configuration: [LIVE_INGEST.md](LIVE_INGEST.md).
 | Param | Meaning |
 |---|---|
 | `start`, `end` | ISO timestamps (inclusive) |
-<<<<<<< HEAD
-| `source`, `host`, `user`, `batch_id` | Exact match (`user` ignores case); a trailing `*` makes it a prefix match |
-| `ip` | Matches `src_ip` or `dest_ip` |
-| `event_type` | One normalized type |
-| `severity` | Comma list, or a single level with `severity_mode=min` for "at least" |
-| `q` | Substring of `message` (`%` and `_` are literal) |
-| `synthetic` | `0` or `1` |
-| `limit` (1–1000, default 100), `offset` | Paging; response includes `total` |
-| `since_id` | Only events stored after that event id, newest stored first (ignores event time). Used by the dashboard's polling fallback |
-
-| Endpoint | Role | Notes |
-|---|---|---|
-| `GET /api/events/{id}` | viewer | Includes the redacted `raw` record and linked alerts |
-| `GET /api/events/{id}/ecs` | viewer | The event as an ECS-shaped document (field mapping for export; see the README, "ECS field mapping") |
-| `GET /api/hunt?q=&limit=&offset=` | viewer | Runs a hunt query (syntax in the README, "Hunting"). Returns the event-search page plus `query` and `terms` (`[{field, value, negate, text}]`, how each term was read). Bad syntax or an unknown field is 400 with the reason |
-| `GET /api/hunt/saved` | viewer | Saved searches: `[{id, name, query, description, owner, created_at}]` by name |
-| `POST /api/hunt/saved` | analyst | `{name (≤ 80), query, description? (≤ 300)}`; the query must parse. 409 on a duplicate name (case-insensitive). Audited as `saved_search_created` |
-| `POST /api/hunt/saved/{id}/delete` | analyst | Owner or admin only (403 otherwise). Audited as `saved_search_deleted` |
-| `GET /api/alerts?status=open,investigating&severity=&rule_id=&limit=` | viewer | Sorted by active first, then severity, then recency |
-| `GET /api/alerts/{id}` | viewer | Adds `rule`, `evidence`, `timeline` (events involving the same IPs or users, ±30 min), `notes`, `activity`. Every alert also carries `base_severity` (the rule's), `assets` (matched inventory entries, see [Asset inventory](#asset-inventory)), and `severity_note` |
-| `POST /api/alerts/{id}/notes` | analyst | `{body}` (≤ 5000 chars) |
-| `POST /api/alerts/{id}/status` | analyst | `{status: open\|investigating\|resolved, disposition?, note?}`. `resolved` requires `disposition` (`true_positive`, `false_positive`, or `benign`); reopening clears it |
-| `GET /api/incidents?status=open,investigating&severity=&limit=` | viewer | Correlated incidents: `title`, `severity`, `status`, `first_seen`, `last_seen`, `entities` (`{src_ip, user, host}` lists), `stages` (ATT&CK tactics in kill-chain order), `alert_count`, `synthetic`. Active first, then severity, then recency |
-| `GET /api/incidents/{id}` | viewer | Adds `alerts` (each with `techniques`), `events` (evidence, each with `alert_ids`), `timeline` (one entry per alert with tactics and technique ids), `techniques`, `techniques_by_tactic`, `escalated`, `assets` (inventory entries behind the incident's hosts and addresses). 404 if missing |
-| `POST /api/incidents/{id}/status` | analyst | `{status: open\|investigating\|resolved, note?}`; audited as `incident_status_changed` |
-| `GET /api/attack/coverage` | viewer | `{tactics, techniques: [{id, name, tactic, level, scenarios, rules: [{id, name, enabled, hits, verdict, lookalikes_fired, proves}], hits, covered}], summary, levels, level_meaning}` over the built-in ATT&CK subset. `level` is `validated`, `mapped`, `disabled`, or `gap` (see the README, "ATT&CK coverage"); `covered` is true only for `validated`. `hits` counts alerts from the mapped rules; `summary.levels` counts techniques per level |
-| `GET /api/attack/navigator.json` | viewer | The same coverage as a MITRE ATT&CK Navigator layer, colored by level and scored by alert count |
-| `GET /api/entities?kind=&limit=` | viewer | Riskiest entities (`kind` is `user`, `src_ip`, or `host`; `limit` 1–100, default 10), each with its score and the alerts that contribute to it |
-| `GET /api/entities/{kind}/{value}` | viewer | One entity (value percent-encoded): score breakdown, alerts, incidents, and recent events |
-| `GET /api/metrics?hours=24` | viewer | Counts, severity/rule breakdowns, MTTR, top failing IPs/users, and a 24-hour histogram ending at the newest event |
-=======
 | `source`, `host`, `user`, `outcome`, `batch_id` | Exact match (`user`, `host`, `source`, `outcome`, and `batch_id` ignore ASCII case; grouping by source, outcome, and batch_id stays the stored spelling); a trailing `*` makes it a prefix match |
 | `ip` | Matches `src_ip` or `dest_ip`. A complete address is the form ingest stores (`2001:DB8::1` matches `2001:db8::1`). Anything that is not one address is 400 |
 | `event_type` | One normalized type. ASCII case folds onto the catalog spelling (`Auth_Failure` binds `auth_failure`). An unknown name is 400 listing the catalog. Grouping by `event_type` stays the stored spelling |
@@ -382,7 +275,6 @@ Each page considers up to 40 alerts in descending id order and the 64 highest ev
   ]
 }
 ```
->>>>>>> upstream/main
 
 ## Reports
 
@@ -400,11 +292,7 @@ viewers included (since 2.0 / F; before that, analyst and admin only). Each down
 Both formats carry the same sections: header (id, severity, status, first/last seen, generation time), summary,
 kill-chain stages (incidents only), entities (IPs, accounts, hosts), assets (inventory entries with criticality and
 sensitive-data tags; each alert also shows its asset weighting when it changed the severity), MITRE ATT&CK techniques grouped
-<<<<<<< HEAD
-by tactic, a merged timeline (evidence events marked), each alert with its explanation and up to 25 evidence events,
-=======
 by tactic with the coverage evidence level on each one (the report says mapped is not proof; only validated is a labeled scenario), a merged timeline (the first 200 events by `ts`, then `id`; one row per event even when two alerts share it; evidence events marked; `timeline_omitted` is how many merged events were past that cap, and 0 when the timeline fits; Markdown and PDF name that count when it is not 0), each alert with its explanation and up to 25 evidence events,
->>>>>>> upstream/main
 analyst notes, and recommended actions keyed by technique (generic actions when no technique is mapped).
 Reports built from synthetic data open with a "SYNTHETIC DATA" banner and repeat it in the PDF page footer.
 Log-derived text is escaped in Markdown so it cannot inject tables, links, or HTML.
@@ -419,11 +307,7 @@ Errors are JSON: unknown alert → 404 `alert not found`; unknown incident → 4
 ## Asset inventory
 
 Assets give hosts a weight of importance and tag the systems that process sensitive data. Detection matches each
-<<<<<<< HEAD
-alert's evidence events to the inventory by `host` name (case-insensitive) and by `dest_ip`/`src_ip` against an
-=======
 alert's evidence events to the inventory by `host` name (ASCII case only, the same fold as entity hosts: `WEB01` matches `web01`, and `Érin-host` stays apart from `érin-host`) and by `dest_ip`/`src_ip` against an
->>>>>>> upstream/main
 asset's `addresses`, then raises the alert's severity:
 
 | Matched asset | Levels added |
@@ -441,13 +325,8 @@ seeds a fictional inventory (marked `synthetic`) for the demo hosts; existing na
 
 | Endpoint | Role | Notes |
 |---|---|---|
-<<<<<<< HEAD
-| `GET /api/assets` | viewer | `{assets: [...], criticalities, kinds, data_tags: {tag: description}}`, most critical first |
-| `POST /api/assets` | admin | `{name, kind?, criticality?, data_tags?, addresses?, owner?, description?}` → 201 `{asset, alerts_rescored}`. `name` is unique ignoring case (409 on a clash); `data_tags` and `addresses` accept a list or a comma-separated string. Audited as `asset_created` |
-=======
 | `GET /api/assets` | viewer | `{assets: [...], criticalities, kinds, data_tags: {tag: description}, pending, pending_omitted, assets_omitted}`, most critical first, then name. `assets` is the first 100 in that order. `assets_omitted` is how many were past that cap (0 when they fit, including none). `pending` is the newest 100 pending `asset_add`, `asset_update`, and `asset_delete` requests by `id`. `pending_omitted` is how many of those were past that cap (0 when they fit, including none). A pending change of another kind is not in `pending` and not in `pending_omitted` |
 | `POST /api/assets` | admin | `{name, kind?, criticality?, data_tags?, addresses?, owner?, description?}` → 201 `{asset, alerts_rescored}`. `name` is unique ignoring case (409 on a clash); `data_tags` and `addresses` accept a list or a comma-separated string. `kind` and `criticality` fold ASCII case onto the catalog spelling, so `Server` stores `server` and `High` stores `high`. A value that is only spaces, and `Hıgh`, stay 400 naming that catalog. A missing kind stays `server` and a missing criticality stays `medium`. An address stays the form already stored (`2001:DB8::1` is `2001:db8::1`). Audited as `asset_created` |
->>>>>>> upstream/main
 | `POST /api/assets/{id}` | admin | Same body; replaces the asset. Audited as `asset_updated` |
 | `POST /api/assets/{id}/delete` | admin | Always 409 `review_required`: a delete needs a second admin, through the proposal route below |
 | `POST /api/assets/{id}/proposals` | admin | `{...asset, reason}` for an edit, or `{"delete": true, reason}` → 201 change request, approved through `POST /api/changes/{id}/review` |
@@ -466,38 +345,14 @@ Asset fields: `id`, `name`, `kind` (`server`, `workstation`, `network`, `cloud`,
 
 | Endpoint | Role | Notes |
 |---|---|---|
-<<<<<<< HEAD
-| `GET /api/rules` | viewer | Params, version, `techniques` (`[{id, name, tactic}]`), `performance` (from verdicts), latest `evaluation` |
-| `GET /api/rules/{id}/history` | viewer | Every version, with who proposed and who approved it |
-| `GET /api/rules/export` | viewer | Download `watchpost-rules.json`: `{format: "watchpost-rules", format_version: 1, watchpost_version, exported_at, note, rules: [{id, name, version, enabled, severity, params, techniques, description}]}`, sorted. Tuning only; detection logic is code and is not exported |
-=======
 | `GET /api/rules` | viewer | Params, version, `techniques` (`[{id, name, tactic}]`), `performance` (from verdicts), latest `evaluation`. The body stays a bare array of the first 100 rules by `id`. A Sigma rule on that page still includes its YAML and sample. `X-Watchpost-Omitted` is how many rules were past that cap (0 when there are 100 or fewer, including none). Each rule also includes `grouping`. A Sigma rule also has `sigma`: `{source, sha256, sigma_id, imported_by, approved_by, change_request_id, created_at, sample, conditions, sample_result}`, null when that stored record is missing. A search rule also has `search`: `{query, saved_search_id, proposed_by, approved_by, change_request_id, created_at, sample, conditions, sample_result}`, null when that stored record is missing |
 | `GET /api/rules/{id}/history` | viewer | Versions of one rule, newest by `version`, at most 50, with who proposed and who approved it. The body stays a bare array. An unknown rule is an empty array. `X-Watchpost-Omitted` is how many versions were past that cap (0 when the history fits) |
 | `GET /api/rules/export` | viewer | Download `watchpost-rules.json`: `{format: "watchpost-rules", format_version: 1, watchpost_version, exported_at, note, rules: [{id, name, version, enabled, severity, params, grouping, techniques, description}]}`, sorted. Tuning only; detection logic is code and is not exported |
->>>>>>> upstream/main
 | `POST /api/rules/import` | analyst | Body: an exported document (max 256 KB). `?dry_run=1` proposes nothing; `?label=` names the file in each reason. Applies nothing: each changed rule becomes a `rule_update` change request. Returns `{dry_run, label, summary, rules: [{id, outcome: proposed\|would_propose\|unchanged\|refused, change_id?, changes?, reason?}]}`. 400 on a bad format, 413 when too large, 429 when the backtest quota cannot cover every changed rule |
 | `POST /api/rules/sigma` | analyst | Body: `{source, sample?, reason?}` (max 256 KB). Imports a Sigma rule in the supported subset (README, "Sigma rule import"). `?dry_run=1` returns `{dry_run, ok, refused, compiled: {rule_id, title, severity, techniques, conditions, warnings, sha256, params, logsource}, sample, backtest}` and creates nothing (one preview backtest). Otherwise 201 with a pending `sigma_add` change request; approval adds the rule disabled. 400 with the refusal reason, 409 when the rule id exists, 413 when too large, 429 when the backtest quota is spent |
 | `POST /api/rules/<id>/sigma-sample` | analyst | Body: `{sample: {malicious: [events], benign: [events]}, reason}`. 201 with a pending `sigma_sample` change request. A Sigma rule can be enabled only while its sample passes |
 | `POST /api/hunt/saved/<id>/promote` | analyst | Body: `{group_by, threshold, window_minutes, severity, techniques?, name?, sample?, reason?}` (max 64 KB). Promotes the saved search's filter to a threshold rule `search_<slug>` (README, "Saved searches as detections"). `?dry_run=1` returns `{dry_run, ok, refused, compiled: {rule_id, title, severity, techniques, conditions, query, params}, sample, backtest}` and creates nothing. Otherwise 201 with a pending `search_add` change request; approval adds the rule disabled. Either spends one rule-proposal backtest. 400 with the refusal reason (time terms, `\|` stages, fields detection does not load), 404 unknown saved search, 409 when the rule id exists, 429 when the quota is spent |
 | `POST /api/rules/<id>/search-sample` | analyst | Body: `{sample: {malicious: [events], benign: [events]}, reason}`. 201 with a pending `search_sample` change request. A search rule can be enabled only while its sample passes (the malicious events raise a finding, the benign ones none) |
-<<<<<<< HEAD
-| `POST /api/rules/{id}/proposals` | analyst | `{params?: {...partial}, enabled?: bool, reason}`; validated, then scored against scenarios |
-| `POST /api/rules/suggestions` | analyst | Generates proposals from false-positive feedback (deduplicated) |
-| `POST /api/rules/{id}/suppressions` | analyst | `{group_key, days (1–90), reason}`: proposes a tuning exception; nothing is suppressed until an admin approves it |
-| `GET /api/suppressions` | viewer | Approved tuning exceptions, newest first, with `active` false once expired or revoked |
-| `POST /api/suppressions/{id}/revoke` | admin | Ends an exception early; audited as `suppression_revoked` |
-| `POST /api/rules/{id}/suppression-windows` | analyst | `{starts_at, expires_at, reason}` proposes a reviewed, rule-wide pause of at most 30 days; approval must acknowledge labeled detection loss |
-| `GET /api/rule-suppression-windows` | viewer | Approved rule-wide windows, including `upcoming`, `active`, `expired`, and `ended` history |
-| `POST /api/rule-suppression-windows/{id}/end` | admin | Ends an active or upcoming rule-wide window early; the approved interval remains in history |
-| `GET /api/noise-lab` | viewer | Each rule against the labeled scenarios and its benign look-alikes: recall, precision, tp/fn/fp, look-alikes tested and fired, and a `verdict` (`quiet`, `noisy`, `blind`, `untested`, `disabled`) |
-| `GET /api/settings` | viewer | Security settings with allowed ranges |
-| `POST /api/settings/{key}/proposals` | admin | `{value, reason}` |
-| `GET /api/settings/hq` | viewer | The map's HQ country — `current: {country, name, city, lat, lon}` — and every selectable `countries: [{code, name}]` |
-| `POST /api/settings/hq` | admin | `{country}` moves the dashboard's HQ marker. Unknown code → `400`; audited as `hq_country_changed` |
-| `GET /api/changes?status=pending` | viewer | Change requests |
-| `POST /api/changes/{id}/review` | admin | `{decision: approve\|reject, note, evidence_digest?, acknowledge_detection_loss?}`. Approval must send the `evidence_digest` of the evidence the reviewer was shown; if the evidence changed, nothing is applied and the answer is 409. A rule change that loses a labeled detection also needs `acknowledge_detection_loss: true`. Self-review → 403; already reviewed → 409 |
-| `GET /api/evaluations` / `POST /api/evaluations` | viewer / analyst | Evaluation history / run one now |
-=======
 | `POST /api/rules/{id}/proposals` | analyst | `{params?: {...partial}, enabled?: bool, grouping?: [field, ...], reason}` → 201. `grouping` is a list of at most 3 unique fields from `src_ip`, `dest_ip`, `user`, `host`, `event_type`, and `source` (`grouping must be a list of field names`, or `grouping may contain up to 3 unique fields from src_ip, dest_ip, user, host, event_type, source`). The payload must be a non-empty subset of `params`, `enabled`, and `grouping` (`rule changes may only contain params, enabled and/or grouping`). `enabled` must be a boolean. `reason` is 5–2000 characters. Validated, then scored against scenarios. Spends one from the change-proposal backtest quota (burst 20 per account, separate from the preview burst of 6) |
 | `GET /api/rules/{id}/backtest` | analyst | `params` is a JSON object (default `{}`) and `days` is 1–30, default 7. A non-object `params` is 400 `params must be a JSON object`. `days` outside that range, or not ASCII digits, is 400 `days must be an integer between 1 and 30`. An unknown rule is 404 `unknown rule '<id>'`. A params object the rule rejects is 400. Does not persist the change. 429 `too many backtests; retry in N s` once that account's preview bucket is empty (burst 6, then 12 per minute). Another account has its own bucket. Body: `{rule, window: {start, end}, window_days, capped, max_events, max_event_id, events_scanned, synthetic, synthetic_events, running: {today, proposed}, suppressed: {today, proposed}, counts: {kept, new, lost, open_alerts_lost}, kept, new, lost, open_alerts_lost, truncated}`. `synthetic` is `none`, `all`, or `some`. The window is the last `window_days` of stored event time, ending at the newest stored event. `capped` is true when that padded window was trimmed to `max_events`. `kept`, `new`, `lost`, and `open_alerts_lost` are capped at 25 (open-alert losses first, then newest `last_seen`). `counts` stay complete and `truncated` is true when one of those lists was cut. A viewer is 403 |
 | `POST /api/rules/suggestions` | analyst | Generates proposals from false-positive feedback (deduplicated) |
@@ -520,22 +375,16 @@ Exception evidence (`live_impact`) and each `ignore_additions` entry on a rule c
 A `rule_update` that sets `grouping` includes `grouping_preview`. It scans the newest 10000 events by `id`. `events_omitted` is how many stored events were past that cap (0 when the table has 10000 or fewer). `capped` is true only when `events_omitted` is not 0. `before` and `after` each keep the first 20 sorted `group_keys`. `group_keys_omitted` is how many keys were past that cap (0 when the set fits).
 
 A new-rule preview (`backtest` on a Sigma import or a saved-search promotion, including `?dry_run=1`) keeps the first 10 sorted `group_keys`. `group_keys_omitted` is how many distinct keys were past that cap (0 when the set fits). `findings` stays the full count. `sample_findings` stays the newest 5. The scan window stays the last 7 days of stored event time.
->>>>>>> upstream/main
 
 ## SOC dashboard and live stream
 
 | Endpoint | Role | Notes |
 |---|---|---|
-<<<<<<< HEAD
-| `GET /api/dashboard` | viewer | One read for the dashboard: counts (`events_total`, `synthetic_events`, `alerts_open`, `alerts_investigating`, `alerts_critical_open`, `alerts_total`), `events_per_minute` (60 one-minute buckets by ingest time, ending now), `alert_timeline` (`bucket_minutes` 60 or 5, and 24 `bins` of `{start, critical, high, medium, low, events}` by event time, ending at the newest alert; 5-minute buckets when all recent alerts fall in the last 2 hours), `attackers` (source IPs in alert evidence: `{ip, events, alerts, open_alerts, max_severity, last_seen}`, top 40), `top_rules`, `alerts` (up to 60, for the board), `recent_events` (60 newest by event time, no `raw`) |
-| `GET /api/geo?ips=a,b,c` | viewer | Up to 200 IPs. `{label: "synthetic geo", ips: {ip: {city, lat, lon, synthetic: true, internal} \| null}}`. Only RFC 5737 documentation ranges (fictional cities) and RFC 1918 ranges (internal sites) have entries; every other address is `null` ("unknown") and is never guessed. 400 on an invalid address |
-=======
 | `GET /api/dashboard` | viewer | One read for the dashboard: counts (`events_total`, `synthetic_events`, `alerts_open`, `alerts_investigating`, `alerts_critical_open`, `alerts_total`), `events_per_minute` (60 one-minute buckets by ingest time, ending now), `alert_timeline` (`bucket_minutes` 60 or 5, and 24 `bins` of `{start, critical, high, medium, low, events}` by event time, ending at the newest alert; 5-minute buckets when all recent alerts fall in the last 2 hours), `attackers` (source IPs in alert evidence: `{ip, events, alerts, open_alerts, max_severity, last_seen}`, the top 40 by alerts, then events, then `ip`). `attackers_omitted` is how many source IPs on alerts were past that cap (0 when there are 40 or fewer). An event that is not alert evidence is not a source IP in that count. `top_rules` (`{rule_id, name, severity, alerts, open}`, the top 10 by alerts, then `rule_id`). `rules_omitted` is how many rule ids on alerts were past that cap (0 when there are 10 or fewer). A rule with no alerts is not in that count. `alerts` (the board: not resolved first, then severity, then last_seen, then `id` descending, the first 60). `board_omitted` is how many alerts were past that cap (0 when there are 60 or fewer). `recent_events` (the newest 60 by `ts`, then `id`, no `raw`). `recent_events_omitted` is how many stored events were past that cap (0 when there are 60 or fewer). `events_total` stays the full count. `risky_entities` is the top 8 scored entities (the same rows as `GET /api/entities?limit=8`). `risky_entities_omitted` is how many scored entities were past that cap (0 when there are 8 or fewer, including none). A false positive or benign close is not scored and is not part of that count |
 | `GET /api/dashboard/views` | viewer | Views this account can see (its own, or `shared`), at most 100, in `name COLLATE NOCASE` then `id`. A private view owned by someone else is not a row and is not counted. The body stays a bare array. `X-Watchpost-Omitted` is how many visible views were past that cap (0 when the list fits) |
 | `POST /api/dashboard/views` | analyst | `{name (1–80), visibility: private\|shared, filters: {severities}, layout}`. A name that differs only by ASCII case from one this owner already saved is 409 naming the stored row (`you already have a dashboard view named 'dup'` when `dup` is stored), including when the insert loses that race. Another owner's view of that name is not a conflict. `POST /api/dashboard/views/{id}` updates that owner's view the same way |
 | `POST /api/dashboard/views/{id}/delete` | analyst | Owner only. `{ok: true}`. Another owner's view, including an admin deleting it, is 404 `dashboard view not found`. Audited as `dashboard_view_deleted` |
 | `GET /api/geo?ips=a,b,c` | viewer | Up to 200 distinct addresses. Duplicate spellings count once and collapse to the compressed form `ipaddress` uses (`2001:DB8::1` and `2001:0db8::1` are one key `2001:db8::1`). `{label: "synthetic geo", ips: {ip: {city, lat, lon, synthetic: true, internal} \| null}}`. Only RFC 5737 documentation ranges (fictional cities) and RFC 1918 ranges (internal sites) have entries; every other address is `null` ("unknown") and is never guessed. 400 on an invalid address |
->>>>>>> upstream/main
 | `GET /api/stream` | viewer | Server-Sent Events (`text/event-stream`), see below |
 
 ### `GET /api/stream`
@@ -545,17 +394,10 @@ Session cookie required (EventSource sends it). One thread per connection; at mo
 | `event` | When | `data` |
 |---|---|---|
 | `hello` | on connect | `{version, user, heartbeat_seconds}` |
-<<<<<<< HEAD
-| `health` | on connect (full), after each detection run (partial) | `{partial: false, status, checked_at, checks: {name: status}}` or `{partial: true, checks: {detection: ok\|failing}, error}` |
-| `event` | after a batch is stored | `{batch_id, count, synthetic, events: [...]}`: the newest 50 events of the batch (no `raw`) |
-| `alert` | after detection, per alert created or extended | alert row fields plus `change: created\|updated` |
-| `incident` | after detection, per incident touched (once the `incidents` table exists) | the incident row |
-=======
 | `health` | on connect (full), after each detection run (partial) | `{partial: false, status, checked_at, checks: {name: status}}` or `{partial: true, checks: {detection: ok\|failing}, error, alerts_omitted, incidents_omitted}`. `alerts_omitted` is how many alerts this run touched past the newest 100 by `id` (0 when the run fits, and 0 on a failing run). `incidents_omitted` is the same count for incidents |
 | `event` | after a batch is stored | `{batch_id, count, synthetic, events: [...], events_omitted}`: the newest 50 events of the batch (no `raw`). `events_omitted` is `count` minus the events array (0 when the batch fits). The events stay the newest 50 by `ts`, then `id` |
 | `alert` | after detection, per alert created or extended | the newest 100 alerts this run touched, by `id`, frames still in `id` order. Each frame keeps the alert row fields plus `change: created\|updated` |
 | `incident` | after detection, per incident touched (once the `incidents` table exists) | the newest 100 incidents this run touched, by `id`, frames still in `id` order. Each frame keeps the incident row |
->>>>>>> upstream/main
 | `heartbeat` | every 15 s without other traffic | `{ts, subscribers}` |
 | `resync` | the client fell behind (its 500-message queue overflowed) | `{reason}`: refetch `/api/dashboard` |
 
@@ -563,88 +405,18 @@ Clients that cannot hold a stream can poll `GET /api/events?since_id=<last id>` 
 
 The dashboard also reads `GET /api/incidents`, `GET /api/attack/coverage`, and `GET /api/storyline/status` when the server has them (workstreams A and C). A 404 shows a "pending" panel.
 
-<<<<<<< HEAD
-## Collection agents
-
-The **Agents** page shows the fleet of collection agents that report to this instance. There is no
-registration step and no agent table: an agent *is* an ingest token plus the batches it sent, so the
-fleet is derived from data already stored. Any batch sent with `Authorization: Bearer wp_...` is
-recorded as `submitted_by = "token:<name>"`, which is what links batches, events, and sources back
-to a token. Nothing extra has to be deployed for an agent to appear.
-
-`GET /api/agents` (viewer):
-
-| Field | Meaning |
-|---|---|
-| `name`, `token_prefix`, `token_id` | The ingest token the agent authenticates with |
-| `installed_at`, `installed_by` | When the token was created, and by whom. This is the agent's provisioning date |
-| `hostname` | The hostname the agent's own events reported (the most frequent non-empty `host`), not a value the agent declares |
-| `sources` | Per log source: `source` (as stored, e.g. `web01-auth`), `kind` (the short name, e.g. `auth`), `formats`, `batches`, `accepted`, `rejected`, `events`, `last_log_at` |
-| `batches`, `events`, `rejected`, `detection_failures` | Totals across the agent's sources |
-| `first_batch_at`, `last_batch_at` | First and most recent batch received from this agent |
-| `last_token_use_at` | When the token was last presented on any request |
-| `status` | `reporting`, `quiet`, `silent`, `never_reported`, or `revoked` |
-
-`reporting` means a batch arrived within `reporting_seconds` (default 600), `quiet` within
-`quiet_seconds` (default 3600), `silent` longer than that, `never_reported` no batches at all, and
-`revoked` the token is revoked. Both thresholds are returned so a client can label them.
-
-**Status is activity based, not a heartbeat.** An agent only contacts the server when it has new log
-lines to send, so an idle host and a stopped agent look the same. A `silent` agent means no logs
-arrived, which may be a quiet machine rather than a broken service. Batches submitted by a user
-session (UI uploads, the demo loader) or by the syslog listener are not agents and are excluded.
-
-=======
->>>>>>> upstream/main
 ## Health and administration
 
 | Endpoint | Role | Notes |
 |---|---|---|
-<<<<<<< HEAD
-| `GET /api/health` | public | `{status, checks: {name: status}}`; HTTP 503 when failing. `checks` includes `syslog` while the listener is enabled and always includes `storyline` |
-| `GET /api/health/details` | viewer | Full checks with guidance, recent redacted errors, recent detection runs |
-| `GET /api/tokens` / `POST /api/tokens` | admin | `{name}` → `{token}` (shown once; only a SHA-256 hash is stored) |
-| `POST /api/tokens/{id}/revoke` | admin | |
-| `GET /api/audit` | admin | Last 200 audit entries |
-| `GET /api/admin/log-data` | admin | What a reset would delete, and which tables it keeps. Read-only; changes nothing |
-| `POST /api/admin/log-data/reset` | admin | Deletes all ingested data. Body **must** be `{"confirm": "RESET"}` |
-| `GET /api/admin/retention` | admin | Dry run for the configured policy (`age`: what would be archived; `alerts`: what would be discarded and how much linked evidence stays). Changes nothing |
-| `POST /api/admin/retention/run` | admin | Runs it. `age` mode archives then deletes and needs `{"confirm": "ARCHIVE"}`; `alerts` mode keeps only alert-linked events and needs `{"confirm": "DISCARD"}` |
-| `GET /api/admin/quarantine` | admin | Rejected-record bounds and the newest entries (content only when kept) |
-| `GET /api/pipeline` | viewer | Stage counters: observed / accepted / rejected / stored / aggregated / detected / quarantined |
-| `GET /api/rollups` | viewer | Rolled-up routine traffic, hourly buckets (`?hours=`, `?limit=`) |
-| `GET /api/audit/verify` | admin | Walks the audit hash chain: `{ok, status (verified\|partial\|broken), entries, keyed, head, chain_started, legacy, first_break}` (README, "Tamper-evident audit log") |
-
-### Resetting the log data
-
-`POST /api/admin/log-data/reset` is the destructive one: it empties every table that ingestion
-populates and leaves all configuration alone. The body must carry `{"confirm": "RESET"}` — anything
-else is a `400` — so a stray or replayed request cannot wipe the store.
-
-| Removed | Kept |
-|---|---|
-| `events`, `alerts`, `alert_events`, `alert_notes`, `alert_activity`, `incidents`, `incident_alerts`, `ingest_batches`, `detection_runs`, `event_rollups`, `quarantine`, `error_log` | `users`, `sessions`, `api_tokens`, `rules`, `rule_history`, `settings`, `change_requests`, `evaluation_runs`, `audit_log`, and internal bookkeeping |
-
-Keeping sessions means nobody is signed out; keeping API tokens means an agent does not start
-failing with `401`; keeping rules means tuned thresholds and their history survive. The response
-reports `removed` per table, `removed_total`, and `vacuumed` — `VACUUM` returns the file to the
-filesystem afterwards, and if it cannot run (no room for the rewrite) the deletion still stands and
-`vacuumed` is `false` with a `vacuum_note`.
-
-The action is written to the audit log as `logs_reset` with the per-table counts, because the data it
-removed is gone. `AUTOINCREMENT` counters are reset, so a fresh store starts again at id 1. With
-retention enabled, a reset also makes any existing archive partitions look orphaned — ids restart, so
-treat a reset as "and its archives" (see `Documentation/retention/archive.md`).
-
-`GET /api/admin/log-data` returns the same numbers without changing anything, which is what the
-Admin page shows before you are asked to confirm. There is no undo: take a copy of the database file
-first if the data might be wanted back.
-=======
 | `GET /api/health` | public | `{status, version, checked_at, checks: {name: status}}`; HTTP 503 when failing. `checks` includes `syslog` while the listener is enabled and always includes `storyline` |
 | `GET /api/health/details` | viewer | Full checks with guidance, a `means` sentence (what failing or degraded means on this demo). `recent_errors` is the newest 20 `error_log` rows by `id`. `recent_errors_omitted` is how many were past that cap (0 when the table fits). `recent_detection_runs` is the newest 10 detection runs by `id`. `recent_detection_runs_omitted` is how many were past that cap (0 when the table fits) |
 | `GET /api/sources/health` | viewer | Every (source, host) with cadence and status. `sources` is at most 100 rows, silent first, then source, then host. `sources_omitted` is how many pairs were past that cap (0 when the inventory fits, including none). `summary` counts every pair, including ones left off `sources`. `maintenance` is the active windows that cover that row, at most 5, ordered by `starts_at` descending then `id` descending. `maintenance_omitted` is how many active windows were past that cap (0 when the set fits, including none). Detection still uses every window. `maintenance_windows` is windows whose effective end is still ahead, at most 100, in that same order. `maintenance_windows_omitted` is how many of those were past that cap (0 when the list fits, including none) |
 | `POST /api/sources/maintenance` | admin | `{source, start, end, host?, reason}` → 201 pending `maintenance_add`. Silence is excused only after a second admin approves. A reason outside 5–2000 characters is 400 `a reason of 5-2000 characters is required`. The window needs `start` and `end` or 400 `a maintenance window needs start and end (ISO 8601 UTC) and may name a host`. `host`, when present, must be 1–255 characters or 400 `host must be 1-255 characters, or omitted for every host of the source`. Timestamps that are not ISO 8601 are 400 `start and end must be ISO 8601 timestamps`. A missing zone is 400 `start and end must include a time zone (e.g. Z)`. `end` must be after `start` (`end must be after start`). Longer than 30 days is 400 `a maintenance window lasts at most 30 days`. An `end` already past is 400 `end is in the past; a window only excuses silence it covers`. Approval inserts the window and audits `maintenance_window_added`. The proposal is audited as `change_proposed`. A viewer or analyst is 403 `requires the admin role` |
 | `POST /api/sources/maintenance/{id}/end` | admin | Ends the window early and returns that row, including `active` (false once ended) and `effective_end` (the earlier of `ends_at` and `ended_at`). 404 `maintenance window not found`. 409 `maintenance window has already ended` when `ended_at` is set or `ends_at` is already past. `ended_at` becomes the later of now and `starts_at`. No second reviewer. Audited as `maintenance_window_ended` |
+| `GET /api/agents` | admin | Agent installer settings: `{fqdn, port, ip, ca_found, ca_path, check: {status, names}}`. `check` is a TLS connection to this machine's own `port`: `ok`, `wrong_name` (`names` lists the valid ones), `untrusted`, `offline`, or `not_set_up` |
+| `POST /api/agents/settings` | admin | `{fqdn, port?, ip?}` → the same object. `port` defaults to 8443; an empty `ip` means agents rely on DNS. 400 on an invalid value, or a name the running server certificate does not cover. Audited as `agent_settings_updated` |
+| `GET /api/agents/linux-installer` | admin | `watchpost-agent-linux.tar.gz`: `install.sh`, `shipper.py` and `ca.pem`. It holds no API key and no private key. 409 before a name is saved or without a CA certificate. Audited as `agent_bundle_downloaded` |
 | `GET /api/sessions` | admin | Every user's active sessions, newest by `created_at` then `sid`, at most 100. Optional `?user=` folds ASCII case, so `Admin` matches `admin` and `Admin`, and `Érin` does not match `érin`. The cap counts only those matches. An unknown name is an empty array and omitted 0, not 404. An expired session is not a row. The body stays a bare array and never includes the token or its hash. `X-Watchpost-Omitted` is how many active sessions were past that cap (0 when the list fits or is empty). Revoking a session past the cap by `sid` still works |
 | `POST /api/sessions/{sid}/revoke` | admin | `{sid}` is 16 lowercase hex. No owner filter. `{ok: true}`. An unknown sid is 404 `session not found`. Audited as `session_revoked`. An analyst is 403 `requires the admin role` |
 | `GET /api/tokens` / `POST /api/tokens` | admin | `GET` returns tokens newest by `id`, at most 100, including revoked rows (`revoked_at` stays on those rows). The body stays a bare array and never includes the secret or its hash. `X-Watchpost-Omitted` is how many tokens were past that cap (0 when the list fits). Revoking a token past the cap by `id` still works. Rows also include `role`, `capabilities`, `expires_at`, and `last_used_at`. `POST` `{name (1–64), role?: viewer or analyst (default analyst), capabilities?: unique non-empty subset of read, ingest, triage (default ["ingest"]), expires_in_days?: integer 1–365}` → 201 `{token, note: "Shown once. Only a hash is stored."}`. A viewer token must be exactly `["read"]`. A bad name is 400 `token name must be 1-64 characters`. A bad role is 400 `token role must be viewer or analyst`. A bad capability list is 400 `capabilities must be a non-empty list` or `capabilities must be unique and chosen from read, ingest, triage`. A viewer token with any other capability list is 400 `viewer tokens can only have the read capability`. A bad expiry is 400 `expires_in_days must be an integer from 1 to 365`. Only a SHA-256 hash is stored |
@@ -654,7 +426,6 @@ first if the data might be wanted back.
 | `GET /api/audit/verify` | admin | Walks the audit hash chain: `{ok, status (verified\|partial\|broken), entries, keyed, head, chain_started, legacy, first_break}` (README, "Tamper-evident audit log") |
 
 Public health polls, viewer diagnostics, and stream connections share database probes for up to five seconds. Registered component checks run on each poll. Analyst and administrator diagnostics refresh all checks.
->>>>>>> upstream/main
 
 ## Attack storyline (synthetic demo)
 
@@ -662,13 +433,8 @@ A scripted six-stage intrusion (recon → credential attack → foothold → esc
 
 | Endpoint | Role | Notes |
 |---|---|---|
-<<<<<<< HEAD
-| `POST /api/storyline/start` | admin | `{speed?: 0.1–10000 (default 1 = about 2 minutes), seed?: int}` → 202 with the status below. 409 while a run is active. Audited as `storyline_started` |
-| `POST /api/storyline/stop` | admin | Stops the current run after the batch in flight; audited as `storyline_stopped` |
-=======
 | `POST /api/storyline/start` | admin | `{speed?: 0.1–10000 (default 1 = about 2 minutes), seed?: int}` → 202 with the runner snapshot (`running`, `stage`, `progress`, `events_sent`, `alerts_created`, `started_at`, `finished_at`, `error`, `speed`, `seed`, `started_by`). `stages` and `synthetic` are added by `GET /api/storyline/status`. 409 while a run is active: `a storyline is already running; stop it first`. A bad speed is 400 `speed must be a number between 0.1 and 10000`. A bad seed is 400 `seed must be an integer`. Audited as `storyline_started` |
 | `POST /api/storyline/stop` | admin | Stops the current run after the batch in flight; audited as `storyline_stopped` when that stop ends the run. A run that finishes on its own is audited as `storyline_finished`. The response is the runner snapshot. The route itself does not write the audit row; the worker does, after the batch in flight |
->>>>>>> upstream/main
 | `GET /api/storyline/status` | viewer | `{running, stage, progress (0–1), events_sent, alerts_created, started_at, finished_at, error, speed, seed, started_by, stages: [{name, starts_at, description}], synthetic: true}` |
 
 Only one run per process. Events are fed through the normal ingest path, so the SSE stream, detection, correlation, and reports all see them. With `SIEM_DEMO_LOOP=<minutes>` (and optional `SIEM_DEMO_LOOP_SPEED`) `main.py` restarts the storyline on that interval for unattended public demos.

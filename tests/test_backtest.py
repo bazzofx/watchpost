@@ -6,19 +6,13 @@ from datetime import timedelta
 from urllib.parse import quote
 
 from watchpost import backtest, engine, improve
-<<<<<<< HEAD
-from watchpost.db import connect, init_schema, iso, utcnow
-=======
 from watchpost.db import SCHEMA, connect, init_schema, iso, utcnow
->>>>>>> upstream/main
 from watchpost.normalize import parse_payload
 
 from .helpers import ServerTestCase
 
 RULE = "brute_force_ip"  # threshold 10 failed logins from one IP within 300 s
 
-<<<<<<< HEAD
-=======
 # Stored on a proposal while credential_stuffing, lateral_movement, dns_exfil and ransomware_precursors
 # were still scored. Threshold 41 on an empty event store. Review must refresh this, not trust it.
 EARLIER_EVALUATION = {
@@ -49,7 +43,6 @@ EARLIER_EVALUATION = {
     "rule": "brute_force_ip",
 }
 
->>>>>>> upstream/main
 
 def failures(ip, n, minutes_ago=10, user="alice"):
     start = utcnow().replace(microsecond=0) - timedelta(minutes=minutes_ago)
@@ -174,24 +167,17 @@ class BacktestTests(unittest.TestCase):
         alert = self.conn.execute("SELECT id FROM alerts WHERE rule_id = ?", (RULE,)).fetchone()["id"]
         change = improve.propose_change(self.conn, "rule_update", RULE, {"params": {"threshold": 13}},
                                         "too noisy for the helpdesk", "analyst")
-<<<<<<< HEAD
-        self.assertEqual(change["evaluation"]["after"]["missed"], [])  # the labeled scenarios see no loss
-=======
         # Twelve stored failures are under 13. The shipped brute_force fixture is forty attempts, so no
         # labeled attack is lost. The open alert is its own loss and still needs an acknowledgement.
         self.assertEqual(change["evaluation"]["after"]["missed"], [])
->>>>>>> upstream/main
         for ack in (False, "yes"):
             with self.assertRaises(improve.ChangeError) as caught:
                 improve.review_change(self.conn, change["id"], "approve", "admin", digest=change["evidence_digest"],
                                       acknowledge_detection_loss=ack)
             self.assertIn(f"#{alert}", str(caught.exception))
             self.assertIn("acknowledge_detection_loss", str(caught.exception))
-<<<<<<< HEAD
-=======
             self.assertNotIn("labeled attacks", str(caught.exception))
             self.assertNotIn("dns_exfil", str(caught.exception))
->>>>>>> upstream/main
         self.assertEqual(improve.get_change(self.conn, change["id"])["status"], "pending")
         done = improve.review_change(self.conn, change["id"], "approve", "admin", digest=change["evidence_digest"],
                                      acknowledge_detection_loss=True)
@@ -206,8 +192,6 @@ class BacktestTests(unittest.TestCase):
         done = improve.review_change(self.conn, change["id"], "approve", "admin", digest=change["evidence_digest"])
         self.assertEqual(done["status"], "approved")
 
-<<<<<<< HEAD
-=======
     def test_a_threshold_above_forty_attempts_loses_brute_force(self):
         # The detector fires at len(window) >= threshold, so 40 still sees the fixture and 41 does not.
         still = improve.propose_change(self.conn, "rule_update", RULE, {"params": {"threshold": 40}},
@@ -278,7 +262,6 @@ class BacktestTests(unittest.TestCase):
         self.assertEqual((done["status"], done["reviewed_by"]), ("approved", "admin"))
         self.assertEqual(improve.current_params(conn)[RULE]["threshold"], 41)
 
->>>>>>> upstream/main
 
 class BacktestApiTests(ServerTestCase):
     def url(self, params, rule=RULE, extra=""):

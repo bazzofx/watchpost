@@ -6,15 +6,9 @@ timestamps. Alerts only: incidents are out of scope here.
 """
 
 import math
-<<<<<<< HEAD
-from datetime import timedelta
-
-from .db import iso, now_iso, parse_iso, utcnow
-=======
 from datetime import datetime, timedelta, timezone
 
 from .db import iso, parse_iso, utcnow
->>>>>>> upstream/main
 from .normalize import SEVERITIES
 from .queries import QueryError
 
@@ -45,9 +39,6 @@ def percentile(values, q):
     values = sorted(values)
     if not values:
         return None
-<<<<<<< HEAD
-    return values[max(0, math.ceil(q * len(values)) - 1)]
-=======
     # A fraction past the sample is its min or max, so q > 1 does not raise IndexError.
     if q >= 1:
         return values[-1]
@@ -55,7 +46,6 @@ def percentile(values, q):
         return values[0]
     rank = math.ceil(q * len(values)) - 1
     return values[max(0, min(rank, len(values) - 1))]
->>>>>>> upstream/main
 
 
 def summarize(minutes):
@@ -65,10 +55,6 @@ def summarize(minutes):
             "median_minutes": round(median(minutes), 1), "p90_minutes": round(percentile(minutes, 0.9), 1)}
 
 
-<<<<<<< HEAD
-def _minutes(start, end):
-    return (end - start).total_seconds() / 60
-=======
 def _clock(value):
     """UTC datetime for a stamp or datetime, or None when a stored stamp cannot be read.
 
@@ -111,7 +97,6 @@ def _samples(group, column):
         if minutes is not None:
             samples.append(minutes)
     return samples
->>>>>>> upstream/main
 
 
 def breaches(alert, now):
@@ -123,27 +108,16 @@ def breaches(alert, now):
     target = SLA_TARGETS.get(alert["severity"])
     if target is None:
         return []
-<<<<<<< HEAD
-    created = parse_iso(alert["created_at"])
-    found = []
-    if alert["acknowledged_at"]:
-        ack = _minutes(created, parse_iso(alert["acknowledged_at"]))
-=======
     created = alert["created_at"]
     found = []
     if alert["acknowledged_at"]:
         ack = _minutes(created, alert["acknowledged_at"])
->>>>>>> upstream/main
     else:
         ack = _minutes(created, now) if alert["status"] == "open" else None
     if ack is not None and ack > target["ack"]:
         found.append("ack")
     if alert["resolved_at"]:
-<<<<<<< HEAD
-        resolve = _minutes(created, parse_iso(alert["resolved_at"]))
-=======
         resolve = _minutes(created, alert["resolved_at"])
->>>>>>> upstream/main
     else:
         resolve = _minutes(created, now) if alert["status"] != "resolved" else None
     if resolve is not None and resolve > target["resolve"]:
@@ -156,9 +130,6 @@ def pending_breaches(alert, now):
     is history, shown in the metrics, not a badge)."""
     if alert["status"] == "resolved":
         return []
-<<<<<<< HEAD
-    return [b for b in breaches(alert, now) if b == "resolve" or alert["status"] == "open"]
-=======
     # Reopen sets status back to open and clears resolved_at, but acknowledged_at stays.
     # A step that already has its stamp is not a badge, even when status is open again.
     missing = []
@@ -169,7 +140,6 @@ def pending_breaches(alert, now):
             continue
         missing.append(step)
     return missing
->>>>>>> upstream/main
 
 
 def triage_metrics(conn, window=None, now=None):
@@ -177,12 +147,9 @@ def triage_metrics(conn, window=None, now=None):
     if window not in WINDOWS:
         raise QueryError(f"window must be one of {', '.join(WINDOWS)}")
     now = now or utcnow()
-<<<<<<< HEAD
-=======
     # `iso` reads a naive datetime in the machine's local zone. Callers that pass a clock mean UTC.
     if isinstance(now, datetime) and now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
->>>>>>> upstream/main
     since = iso(now - WINDOWS[window]) if WINDOWS[window] else None
     rows = conn.execute("SELECT severity, status, created_at, acknowledged_at, resolved_at, synthetic FROM alerts"
                         + (" WHERE created_at >= ?" if since else ""), (since,) if since else ()).fetchall()
@@ -198,26 +165,15 @@ def triage_metrics(conn, window=None, now=None):
             "unresolved": sum(r["status"] != "resolved" for r in group),
             # Left `open` before 7.0 recorded acknowledgements: excluded from MTTA and ack breaches.
             "ack_unknown": sum(r["status"] != "open" and not r["acknowledged_at"] for r in group),
-<<<<<<< HEAD
-            "mtta": summarize([_minutes(parse_iso(r["created_at"]), parse_iso(r["acknowledged_at"]))
-                               for r in group if r["acknowledged_at"]]),
-            "mttr": summarize([_minutes(parse_iso(r["created_at"]), parse_iso(r["resolved_at"]))
-                               for r in group if r["resolved_at"]]),
-=======
             "mtta": summarize(_samples(group, "acknowledged_at")),
             "mttr": summarize(_samples(group, "resolved_at")),
->>>>>>> upstream/main
             "sla": {"ack_target_minutes": target["ack"], "resolve_target_minutes": target["resolve"],
                     "ack_breaches": sum("ack" in m for m in missed),
                     "resolve_breaches": sum("resolve" in m for m in missed)},
         })
     synthetic = sum(1 for r in rows if r["synthetic"])
     return {
-<<<<<<< HEAD
-        "generated_at": now_iso(),
-=======
         "generated_at": iso(now),
->>>>>>> upstream/main
         "window": window,
         "since": since,
         "alerts": len(rows),

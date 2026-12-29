@@ -3,13 +3,9 @@
 The engine publishes after ingest (`event`), after detection (`alert`, `incident`,
 `health`). Each SSE connection holds one Subscriber with a bounded queue. A slow
 client never blocks the publisher: when its queue is full the message is dropped
-<<<<<<< HEAD
-and the client is told to `resync` (refetch the dashboard) instead.
-=======
 and the client is told to `resync` (refetch the dashboard) instead. That resync
 is delivered ahead of the backlog, and one queued message is held aside so the
 queue is not left full.
->>>>>>> upstream/main
 """
 
 import itertools
@@ -21,18 +17,13 @@ HEARTBEAT_SECONDS = 15.0
 MAX_SUBSCRIBERS = 64
 QUEUE_SIZE = 500
 KINDS = ("hello", "event", "alert", "incident", "health", "heartbeat", "resync")
-<<<<<<< HEAD
-=======
 _RESYNC_REASON = "client fell behind; refetch current state"
->>>>>>> upstream/main
 
 
 class TooManySubscribers(Exception):
     pass
 
 
-<<<<<<< HEAD
-=======
 def _snapshot(data):
     """Top-level copy so one subscriber cannot change what another will read."""
     if isinstance(data, dict):
@@ -42,21 +33,10 @@ def _snapshot(data):
     return data
 
 
->>>>>>> upstream/main
 class Subscriber:
     def __init__(self):
         self.queue = queue.Queue(maxsize=QUEUE_SIZE)
         self.overflow = False
-<<<<<<< HEAD
-
-    def get(self, timeout):
-        """Next (kind, data), ('resync', ...) after an overflow, or raises queue.Empty."""
-        if self.overflow:
-            self.overflow = False
-            return "resync", {"reason": "client fell behind; refetch current state"}
-        return self.queue.get(timeout=timeout)
-
-=======
         self._lock = threading.Lock()
         self._next = None
 
@@ -86,7 +66,6 @@ class Subscriber:
             except queue.Full:
                 self.overflow = True
 
->>>>>>> upstream/main
 
 class Broker:
     def __init__(self):
@@ -114,14 +93,7 @@ class Broker:
         with self._lock:
             targets = list(self._subscribers)
         for sub in targets:
-<<<<<<< HEAD
-            try:
-                sub.queue.put_nowait((kind, data))
-            except queue.Full:
-                sub.overflow = True
-=======
             sub._offer((kind, _snapshot(data)))
->>>>>>> upstream/main
 
     def next_id(self):
         return next(self._ids)
@@ -130,12 +102,6 @@ class Broker:
 BROKER = Broker()
 
 
-<<<<<<< HEAD
-def frame(kind, data, event_id=None):
-    """One SSE frame. json.dumps never emits raw newlines, so one data line is enough."""
-    head = f"id: {event_id}\n" if event_id is not None else ""
-    return f"{head}event: {kind}\ndata: {json.dumps(data, default=str, separators=(',', ':'))}\n\n".encode()
-=======
 def _sse_field(value):
     """Field text with CR, LF, and NUL removed so one frame stays one record."""
     text = value if isinstance(value, str) else str(value)
@@ -172,4 +138,3 @@ def frame(kind, data, event_id=None):
         payload = json.dumps(
             _json_safe(data), default=str, separators=(",", ":"), allow_nan=False)
     return f"{head}event: {kind_text}\ndata: {payload}\n\n".encode()
->>>>>>> upstream/main

@@ -1,13 +1,6 @@
 """Chronological incident case records and JSON/Markdown rendering."""
 
 import json
-<<<<<<< HEAD
-
-from . import __version__, incidents
-from .db import now_iso
-from .report import md as _md
-
-=======
 from datetime import timezone
 
 from . import __version__, attack, incidents
@@ -19,7 +12,6 @@ from .report import md as _md
 # The rest are notes_omitted, activity_omitted, and status_changes_omitted. An exact cap is not a drop.
 CASE_ROW_LIMIT = 100
 
->>>>>>> upstream/main
 
 def _audit_detail(value):
     try:
@@ -29,13 +21,6 @@ def _audit_detail(value):
     return detail if isinstance(detail, dict) else {}
 
 
-<<<<<<< HEAD
-def build(conn, incident_id):
-    """Combine an incident's evidence and analyst workflow into one ordered record."""
-    incident = incidents.get_incident(conn, incident_id)
-    alert_ids = [alert["id"] for alert in incident["alerts"]]
-    alerts = {alert["id"]: alert for alert in incident["alerts"]}
-=======
 def _time_key(value):
     """Real time when the stamp parses. Unparsed text sorts after every real time.
 
@@ -79,19 +64,12 @@ def build(conn, incident_id):
     full_alerts = incidents.linked_alerts(conn, incident_id)
     alerts = {alert["id"]: alert for alert in full_alerts}
     linked = [alert["id"] for alert in full_alerts]
->>>>>>> upstream/main
     timeline = [{"ts": incident["created_at"], "type": "incident_created",
                  "detail": f"Incident #{incident_id} created"}]
 
     for row in conn.execute(
             "SELECT ia.alert_id, ia.added_at FROM incident_alerts ia WHERE ia.incident_id = ?",
             (incident_id,)):
-<<<<<<< HEAD
-        alert = alerts[row["alert_id"]]
-        timeline.append({"ts": row["added_at"], "type": "alert_added", "alert_id": row["alert_id"],
-                         "rule_id": alert["rule_id"], "severity": alert["severity"], "title": alert["title"]})
-
-=======
         # alert_id is not a foreign key, so a removed alert can leave a link behind.
         alert = alerts.get(row["alert_id"])
         if alert is None:
@@ -100,25 +78,10 @@ def build(conn, incident_id):
                          "rule_id": alert["rule_id"], "severity": alert["severity"], "title": alert["title"]})
 
     # Evidence is already capped on the incident. Copy that count; do not cap it again.
->>>>>>> upstream/main
     for event in incident["events"]:
         timeline.append({"ts": event["ts"], "type": "evidence", "alert_ids": event["alert_ids"],
                          "event": {key: value for key, value in event.items() if key != "alert_ids"}})
 
-<<<<<<< HEAD
-    if alert_ids:
-        marks = ",".join("?" for _ in alert_ids)
-        for row in conn.execute(
-                f"SELECT * FROM alert_activity WHERE alert_id IN ({marks}) AND action != 'note_added'", alert_ids):
-            timeline.append({"ts": row["created_at"], "type": row["action"], "alert_id": row["alert_id"],
-                             "actor": row["actor"], "detail": row["detail"]})
-        for row in conn.execute(f"SELECT * FROM alert_notes WHERE alert_id IN ({marks})", alert_ids):
-            timeline.append({"ts": row["created_at"], "type": "analyst_note", "alert_id": row["alert_id"],
-                             "author": row["author"], "body": row["body"]})
-
-    for row in conn.execute("SELECT created_at, actor, detail FROM audit_log WHERE action = 'incident_status_changed'"
-                            " AND target = ?", (str(incident_id),)):
-=======
     notes, notes_omitted = [], 0
     activity, activity_omitted = [], 0
     if linked:
@@ -136,24 +99,17 @@ def build(conn, incident_id):
     status_rows, status_omitted = _newest(
         conn, "audit_log WHERE action = 'incident_status_changed' AND target = ?", (str(incident_id),))
     for row in status_rows:
->>>>>>> upstream/main
         detail = _audit_detail(row["detail"])
         timeline.append({"ts": row["created_at"], "type": "incident_status_changed", "actor": row["actor"],
                          "from": detail.get("from"), "to": detail.get("to"), "note": detail.get("note")})
 
     order = {"evidence": 0, "incident_created": 1, "alert_added": 2, "assigned": 3,
              "status_changed": 4, "analyst_note": 5, "incident_status_changed": 6}
-<<<<<<< HEAD
-    timeline.sort(key=lambda item: (item["ts"], order.get(item["type"], 99),
-=======
     timeline.sort(key=lambda item: (_time_key(item["ts"]), order.get(item["type"], 99),
->>>>>>> upstream/main
                                     item.get("alert_id", 0), item.get("event", {}).get("id", 0)))
     for sequence, item in enumerate(timeline, 1):
         item["sequence"] = sequence
 
-<<<<<<< HEAD
-=======
     graded = {row["id"]: row["level"] for row in incidents.coverage(conn)["techniques"]}
     techniques = []
     for technique in incident["techniques"]:
@@ -167,18 +123,12 @@ def build(conn, incident_id):
             "alert_ids": list(technique.get("alert_ids") or []),
         })
 
->>>>>>> upstream/main
     return {
         "format": "watchpost-incident-case", "format_version": 1, "generator": f"Watchpost {__version__}",
         "generated_at": now_iso(), "id": incident["id"], "title": incident["title"],
         "severity": incident["severity"], "status": incident["status"], "assignee": incident["assignee"],
         "synthetic": bool(incident["synthetic"]), "first_seen": incident["first_seen"],
         "last_seen": incident["last_seen"], "entities": incident["entities"], "stages": incident["stages"],
-<<<<<<< HEAD
-        "alerts": [{key: alert.get(key) for key in
-                    ("id", "rule_id", "title", "severity", "status", "disposition", "assignee", "first_seen",
-                     "last_seen", "event_count")} for alert in incident["alerts"]],
-=======
         "techniques": techniques,
         "events_omitted": incident["events_omitted"],
         "notes_omitted": notes_omitted,
@@ -187,7 +137,6 @@ def build(conn, incident_id):
         "alerts": [{key: alert.get(key) for key in
                     ("id", "rule_id", "title", "severity", "status", "disposition", "assignee", "first_seen",
                      "last_seen", "event_count")} for alert in full_alerts],
->>>>>>> upstream/main
         "timeline": timeline,
     }
 
@@ -207,25 +156,13 @@ def _timeline_detail(item):
     if kind == "alert_added":
         return "Alert added", f"Alert #{item['alert_id']} ({item['rule_id']}): {item['title']}"
     if kind == "assigned":
-<<<<<<< HEAD
-        return "Alert assigned", f"Alert #{item['alert_id']} by {item['actor']}: {item['detail']}"
-    if kind == "status_changed":
-        return "Alert status changed", f"Alert #{item['alert_id']} by {item['actor']}: {item['detail']}"
-=======
         return "Alert assigned", f"Alert #{item['alert_id']} by {item['actor']}: {_blank(item.get('detail'))}"
     if kind == "status_changed":
         return "Alert status changed", f"Alert #{item['alert_id']} by {item['actor']}: {_blank(item.get('detail'))}"
->>>>>>> upstream/main
     if kind == "analyst_note":
         return "Analyst note", f"Alert #{item['alert_id']} by {item['author']}: {item['body']}"
     if kind == "incident_status_changed":
         note = f" — {item['note']}" if item.get("note") else ""
-<<<<<<< HEAD
-        return "Incident status changed", f"{item['actor']}: {item.get('from')} → {item.get('to')}{note}"
-    return "Alert activity", f"Alert #{item['alert_id']} by {item['actor']}: {kind} — {item.get('detail') or ''}"
-
-
-=======
         src = "-" if item.get("from") is None else item.get("from")
         dst = "-" if item.get("to") is None else item.get("to")
         return "Incident status changed", f"{item['actor']}: {src} → {dst}{note}"
@@ -248,19 +185,12 @@ def _left_out(case):
     return lines
 
 
->>>>>>> upstream/main
 def to_markdown_bytes(case):
     lines = [f"# Incident case #{case['id']}: {_md(case['title'])}", "",
              "SYNTHETIC DATA" if case["synthetic"] else "", "",
              f"- **Status:** {_md(case['status'])}", f"- **Severity:** {_md(case['severity'])}",
              f"- **Assignee:** {_md(case['assignee'])}", f"- **First seen:** {_md(case['first_seen'])}",
              f"- **Last seen:** {_md(case['last_seen'])}", f"- **Generated:** {_md(case['generated_at'])}", "",
-<<<<<<< HEAD
-             "## Chronological timeline", "", "| # | Time | Activity | Detail |", "|---:|---|---|---|"]
-    for item in case["timeline"]:
-        label, detail = _timeline_detail(item)
-        lines.append(f"| {item['sequence']} | {_md(item['ts'])} | {_md(label)} | {_md(detail)} |")
-=======
              "## ATT&CK techniques", "", _LEVEL_NOTE, ""]
     techniques = case.get("techniques") or []
     if techniques:
@@ -280,5 +210,4 @@ def to_markdown_bytes(case):
     if extra:
         lines.append("")
         lines.extend(extra)
->>>>>>> upstream/main
     return ("\n".join(lines).rstrip() + "\n").encode("utf-8")

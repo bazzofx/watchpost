@@ -22,11 +22,7 @@ NEW_INDEXES = ("idx_events_user_nocase", "idx_events_host", "idx_events_dest_ip"
 class SchemaSixUpgradeTests(unittest.TestCase):
     def test_v5_database_gains_the_indexes_and_keeps_its_audit_chain(self):
         from watchpost.server import App
-<<<<<<< HEAD
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-=======
         with tempfile.TemporaryDirectory() as tmp:
->>>>>>> upstream/main
             config = Config.from_env(db_path=os.path.join(tmp, "v5.db"), admin_password=ADMIN_PW,
                                      analyst_password=ANALYST_PW)
             App(config)
@@ -91,13 +87,6 @@ class QueryPlanTests(unittest.TestCase):
             self.assertIn("idx_events_dest_ip", plan)
 
     def test_host_and_severity_filters_use_their_indexes(self):
-<<<<<<< HEAD
-        self.assert_all_use(self.plans(lambda: queries.search_events(self.conn, {"host": "web01"})),
-                            "idx_events_host")
-        self.assert_all_use(self.plans(lambda: queries.search_events(
-            self.conn, {"severity": "high", "severity_mode": "min"})), "idx_events_severity")
-
-=======
         self.assert_all_use(self.plans(lambda: queries.search_events(self.conn, {"host": "WEB01"})),
                             "idx_events_host_nocase (host=?)")
         self.assert_all_use(self.plans(lambda: hunt.run(self.conn, {"q": "host:web01"})),
@@ -131,7 +120,6 @@ class QueryPlanTests(unittest.TestCase):
         for plan in self.plans(lambda: queries.search_events(self.conn, {"batch_id": "abcd*"})):
             self.assertIn("idx_events_batch_nocase (batch_id>? AND batch_id<?)", plan)
 
->>>>>>> upstream/main
 
 class HistoryOnIngestTests(unittest.TestCase):
     def test_every_rule_with_history_declares_the_types_it_reads(self):
@@ -159,11 +147,7 @@ class LoadScriptTests(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
         self.addCleanup(sys.path.pop, 0)
         import loadtest
-<<<<<<< HEAD
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-=======
         with tempfile.TemporaryDirectory() as tmp:
->>>>>>> upstream/main
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 loadtest.main(["--events", "500", "--repeat", "1", "--json", "--db", os.path.join(tmp, "l.db")])

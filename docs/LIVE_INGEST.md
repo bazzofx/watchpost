@@ -1,22 +1,3 @@
-<<<<<<< HEAD
-# Live ingestion: point a Linux box at Watchpost
-
-Watchpost can take real logs as they are written, in three ways:
-
-| Path | Transport | Auth | Best for |
-|---|---|---|---|
-| **Agent** (`scripts/agent.py`) | HTTP(S) `POST /api/ingest/upload` | ingest-only API token | **a real Linux log source**; collects auth, firewall, web, and auditd with one command and one service. See [AGENT.md](AGENT.md) |
-| **Syslog listener** (`SIEM_SYSLOG=1`) | UDP or TCP syslog, RFC 3164 and RFC 5424 | none (address allow list only) | the Watchpost host itself, or boxes on a private network or SSH tunnel |
-| **File shipper** (`scripts/shipper.py`) | HTTPS `POST /api/ingest/upload` | ingest-only API token | any box, including over the internet behind HTTPS; a single file with no source catalogue |
-
-The agent is a superset of the shipper: it reuses the shipper's tailing, position file, and retry
-logic, and adds source detection, an auditd line adapter, and a systemd installer. Use the shipper
-directly when you know exactly which files you want and nothing else.
-
-Events from both paths are real, so they are stored with `synthetic=0`. They go through the same parsers as uploaded files: sshd and sudo lines become `auth_failure`, `auth_success`, `privilege_use`, and `privilege_escalation`; UFW/iptables lines become `fw_deny` and `fw_allow`; OpenVPN logins become `vpn_login`; nginx/Apache access lines become `web_request`, `web_scan`, and `web_error`. Detection runs on every batch.
-
-Both paths use only the Python standard library. The instructions below were written for Debian 12 and Ubuntu 22.04/24.04.
-=======
 # Live ingestion: point a Linux box, a firewall, AWS or Windows at Watchpost
 
 Watchpost can take real logs as they are written, over syslog (plain or TLS), from the file shipper, from AWS CloudTrail, or from Windows hosts that forward their event logs:
@@ -33,7 +14,6 @@ Watchpost can take real logs as they are written, over syslog (plain or TLS), fr
 Events from all of these are real, so they are stored with `synthetic=0`. They go through the same parsers as uploaded files: sshd and sudo lines become `auth_failure`, `auth_success`, `privilege_use`, and `privilege_escalation`; UFW/iptables lines become `fw_deny` and `fw_allow`; OpenVPN logins become `vpn_login`; nginx/Apache access lines become `web_request`, `web_scan`, and `web_error`. Detection runs on every batch.
 
 All of it uses only the Python standard library. The instructions below were written for Debian 12 and Ubuntu 22.04/24.04.
->>>>>>> upstream/main
 
 ---
 
@@ -50,15 +30,6 @@ export SIEM_SYSLOG_PORT=5514      # UDP and TCP; ports below 1024 need root, so 
 | Variable | Default | Purpose |
 |---|---|---|
 | `SIEM_SYSLOG` | `0` | `1` starts the UDP and TCP listener from `main.py` |
-<<<<<<< HEAD
-| `SIEM_SYSLOG_BIND` | `127.0.0.1` | Bind address. Use `::1` or `::` for IPv6 |
-| `SIEM_SYSLOG_PORT` | `5514` | Same port number for UDP and TCP |
-| `SIEM_SYSLOG_ALLOW` | empty (any sender) | Comma-separated IPs or CIDR networks allowed to send, e.g. `10.0.0.0/24,192.0.2.7`. Other senders are counted as `denied` and dropped. An invalid entry stops the listener from starting, so it fails closed |
-
-What the listener does with each message:
-
-1. It reads the frame. UDP takes one message per datagram. TCP accepts newline-terminated messages and RFC 6587 octet-counted messages (`LEN SP MSG`). Frames longer than 16 KB are truncated.
-=======
 | `SIEM_SYSLOG_TLS_CERT` / `SIEM_SYSLOG_TLS_KEY` | unset | PEM certificate (with any intermediates) and its private key, without a passphrase. Setting both starts the TLS listener. See [Syslog over TLS](#syslog-over-tls) |
 | `SIEM_SYSLOG_TLS_PORT` | `6514` | TCP port for syslog over TLS |
 | `SIEM_SYSLOG_TLS_CLIENT_CA` | unset | PEM CA bundle. When set, a sender must present a certificate signed by it |
@@ -70,7 +41,6 @@ What the listener does with each message:
 What the listener does with each message:
 
 1. It reads the frame. UDP takes one message per datagram. Plain TCP accepts LF- or NUL-terminated messages and RFC 6587 octet-counted messages (`LEN SP MSG`) with up to six length digits. A line beginning with seven or more digits, such as `20261126 backup complete`, keeps its LF or NUL framing. Frames longer than 16 KB are truncated.
->>>>>>> upstream/main
 2. It parses PRI and the RFC 5424 or RFC 3164 header. A missing hostname falls back to the sender's IP, and a missing timestamp falls back to the receive time.
 3. It tries the auth.log parser first (sshd, sudo/su, useradd, auditd, UFW/iptables firewall, OpenVPN). A message that parser does not recognize is tried as an nginx/Apache combined access line, so `access_log syslog:server=127.0.0.1:5514 combined;` in nginx gives `web_request`/`web_scan`/`web_error` events with the host from the syslog header and the time from the access line. Lines neither parser recognizes become `event_type=syslog`. Their severity comes from PRI: emerg, alert, and crit map to `critical`, err to `high`, warning to `medium`, notice to `low`, and info and debug to `info`.
 4. Every 2 seconds, everything queued is handed to the engine as one batch. The batch source is `syslog` and the submitter is `syslog-listener`, so it shows up under **Ingest > Recent batches**.
@@ -79,15 +49,9 @@ The listener shows up as the `syslog` component on the Health page and in `GET /
 
 | Status | When |
 |---|---|
-<<<<<<< HEAD
-| `ok` | listening; the details give ports, frames received, events ingested, rejected, denied, and dropped |
-| `degraded` | the last batch failed to store, or frames were dropped in the last 10 minutes because the 50,000-frame queue was full |
-| `failing` | the port could not be bound, `SIEM_SYSLOG_ALLOW` is invalid, or a listener thread stopped |
-=======
 | `ok` | listening; the details give ports, frames received, events ingested, rejected, denied, dropped, and TLS handshakes refused (`tls_failed`, with the latest reason in `last_tls_failure`) |
 | `degraded` | the last batch failed to store, or frames were dropped in the last 10 minutes because the 50,000-frame queue was full |
 | `failing` | a port could not be bound, `SIEM_SYSLOG_ALLOW` is invalid, the TLS certificate, key or client CA could not be loaded, or a listener thread stopped |
->>>>>>> upstream/main
 
 A listener failure is logged to the Errors list. It never stops the web server.
 
@@ -142,16 +106,10 @@ logger --server 127.0.0.1 --port 5514 --tcp --rfc5424 -p auth.notice "hello watc
 
 ### Sending from another machine
 
-<<<<<<< HEAD
-Syslog has no authentication or encryption. Pick one of these:
-
-- **SSH tunnel (recommended).** Keep Watchpost on loopback. On the log source, open a tunnel and point rsyslog at `127.0.0.1:5514` over TCP. UDP does not travel over SSH.
-=======
 Plain syslog has no authentication and no encryption. Pick one of these:
 
 - **TLS with client certificates (recommended).** The stream is encrypted, the sender checks the listener's certificate, and the listener reads frames only from senders that hold a certificate from your CA. See [Syslog over TLS](#syslog-over-tls).
 - **SSH tunnel.** Keep Watchpost on loopback. On the log source, open a tunnel and point rsyslog at `127.0.0.1:5514` over TCP. UDP does not travel over SSH.
->>>>>>> upstream/main
   ```bash
   ssh -N -L 5514:127.0.0.1:5514 you@watchpost-host      # or run autossh from a systemd unit
   ```
@@ -160,9 +118,6 @@ Plain syslog has no authentication and no encryption. Pick one of these:
   sudo ufw allow from 10.0.0.12 to any port 5514 proto tcp
   ```
   Watchpost logs a warning at startup if it listens beyond loopback without an allow list.
-<<<<<<< HEAD
-- **Over the internet:** use the file shipper with HTTPS instead.
-=======
 - **Over the internet:** use the file shipper with HTTPS, or TLS with client certificates and the port open only to the senders' addresses.
 
 ### Syslog over TLS
@@ -329,7 +284,6 @@ Limits:
 - Only the default log formats are read. A custom log format on the device will not match, and its lines stay generic `syslog` events.
 - Cisco connection teardown lines (302014, 302016) are not read, so Cisco events carry no byte counts. Palo Alto `THREAT` logs are not read.
 - `samples/firewall_syslog.log` has pfSense and Cisco lines to try by upload. Use the listener for headerless FortiGate and Palo Alto records. FortiGate records in an RFC 5424 envelope can also be uploaded with a `FortiGate` or empty (`-`) application name.
->>>>>>> upstream/main
 
 ### Time zones
 
@@ -339,28 +293,9 @@ RFC 3164 timestamps (`Sep 28 10:00:01`) have no year and no zone. Watchpost trea
 
 ## 2. File shipper
 
-<<<<<<< HEAD
-To collect the usual Linux sources (auth.log, UFW, nginx, auditd) without listing `--file` flags by
-hand, use the agent instead — `sudo ./deploy/agent/install-agent.sh --url ...`, documented in
-[AGENT.md](AGENT.md). The rest of this section documents the shipper that the agent is built on.
-
-`scripts/shipper.py` is one file with no dependencies. It tails one or more files and posts complete new lines to `POST /api/ingest/upload` with an ingest token.
-
-- **Batching:** up to 500 lines or 1 MB per request, polled every 2 seconds — many log lines travel in one POST, not one request per line. **Watchpost runs a detection pass on every batch, and each pass rescans the longest rule lookback plus any rule history.** A large `--from-start` backfill is therefore expensive — raise `--batch-lines` to cut the number of passes, and see [AGENT.md](AGENT.md#backfilling-an-existing-log-is-expensive--read-this-first) before replaying an existing log.
-- **Burst coalescing:** more than `--burst-threshold` web lines (default 50) from the same client address within `--burst-window` seconds (default 5) is treated as a flood. The lines before that point are sent normally; everything after it is **not sent at all**, and when the flood goes quiet the agent sends one summary event through `POST /api/ingest`:
-
-  ```
-  event_type: web_scan   src_ip: <client>   severity: medium
-  message: "Rapid asset discovery: 412 requests to 188 distinct paths in 5s
-            from 203.0.113.9 (411 line(s) suppressed by the agent)"
-  ```
-
-  That is what keeps a scanner from becoming thousands of stored events, thousands of evidence rows, and a detection pass that grows every batch. It only applies to `weblog` lines (or `auto` lines that parse as a combined access log); auth, firewall and syslog lines are never touched, and a line the agent cannot parse is always passed through rather than dropped. `--burst-threshold 0` disables it. The trade is explicit: the individual requests are not in the SIEM, only the summary — if you need them, raise the threshold or turn it off for that host.
-=======
 `scripts/shipper.py` is one file with no dependencies. It tails one or more files and posts complete new lines to `POST /api/ingest/upload` with an ingest token.
 
 - **Batching:** up to 500 lines or 1 MB per request, polled every 2 seconds.
->>>>>>> upstream/main
 - **Position file:** after each accepted batch, the byte offset and inode of every file are written atomically. A restart resumes where it stopped.
 - **Rotation:** when the file is renamed and a new one created, the shipper drains the old file and then switches. It also handles truncation in place (`copytruncate`).
 - **Backoff:** network errors, 5xx responses, and 401/403 retry the same batch with exponential backoff, from 1 s up to 60 s, with jitter. Nothing is skipped.
@@ -433,12 +368,6 @@ journalctl -u watchpost-shipper -f
 | `--year` | Year for BSD syslog lines, which carry none |
 | `--once` / `--max-retries N` | Ship what is there and exit, giving up after N retries. Useful for cron and for tests |
 | `--cafile` | CA bundle, e.g. for a self-signed HTTPS certificate on the demo VM |
-<<<<<<< HEAD
-| `--interval`, `--batch-lines` | Poll interval (default 2 s) and lines per request (default 500). A bigger batch means fewer detection passes server-side, so it is cheaper overall |
-| `--max-batches-per-pass N` | Send at most N batches per pass, then wait `--interval` (0 = no limit). Use it to trickle a large `--from-start` backlog instead of flooding the server. Files are served in rotation, so one file's backlog cannot starve the rest |
-
-**nginx access logs:** `--file /var/log/nginx/access.log:weblog` ships nginx/Apache combined access lines as `web_request`, `web_scan`, and `web_error` events (`auto` detects the format too). The combined format has no host field, so give the file a `SOURCE` that names the box, e.g. `--file /var/log/nginx/access.log:weblog:web01-nginx`. **nginx error logs** need `format=nginx_error`, not `weblog`: error lines are not in the combined format, and because they contain commas `auto` used to read them as CSV and silently store nothing. With the agent, both are picked up automatically from `nginx/*.log`. **Firewall logs:** UFW and iptables write to syslog (`/var/log/ufw.log` or `kern.log`), so ship them as `authlog`; firewall CSV exports go as `csv`.
-=======
 | `--interval`, `--batch-lines` | Poll interval (default 2 s) and lines per request (default 500) |
 
 **nginx access logs:** `--file /var/log/nginx/access.log:weblog` ships nginx/Apache combined access lines as `web_request`, `web_scan`, and `web_error` events (`auto` detects the format too). The combined format has no host field, so give the file a `SOURCE` that names the box, e.g. `--file /var/log/nginx/access.log:weblog:web01-nginx`. **Firewall logs:** UFW and iptables write to syslog (`/var/log/ufw.log` or `kern.log`), so ship them as `authlog`; firewall CSV exports go as `csv`.
@@ -695,26 +624,19 @@ Use section 4 when the hosts are not in a domain, or when you have no Windows co
 | `-FromStart` | On the first run, send the events the log already holds |
 
 The records have the same shape as those of section 4 ([What arrives](#what-arrives)), with `wec_collector` (the collector server's name) in place of `wef_sender`.
->>>>>>> upstream/main
 
 ---
 
 ## Limits
 
-<<<<<<< HEAD
-- Syslog is unauthenticated and unencrypted. There is no TLS syslog (RFC 5425). Use loopback, an SSH tunnel, or an allow list and firewall.
-=======
 - Plain UDP and TCP syslog are unauthenticated and unencrypted. Use loopback, an SSH tunnel, an allow list and firewall, or TLS. The limits of the TLS listener are listed under [What TLS covers here, and what it does not](#what-tls-covers-here-and-what-it-does-not).
 - Plain TCP has no connection limit. TLS admits at most 64 active connections per listener. Keep the ports reachable only by your senders.
->>>>>>> upstream/main
 - UDP syslog loses messages silently when the network or Watchpost drops them. Prefer TCP with an rsyslog queue.
 - If storing a syslog batch fails (for example, the disk is full), its frames are lost. They are counted as `lost_on_failure`, and the health component turns `degraded`. rsyslog does not know about the loss, because the listener has already accepted the frames.
 - The shipper can lose lines in these cases:
   - A file was rotated while the shipper was stopped, and the old file had unsent lines. On restart, the new file is read from the start, but the old file's tail is not.
   - A file was rotated twice between two polls.
   - A file was truncated and grew past the old offset between two polls.
-<<<<<<< HEAD
-=======
 - The CloudTrail collector reads management events of the last 90 days, which is what `LookupEvents` returns. Data events (S3 object reads, Lambda invocations) go only to a trail's S3 bucket, and the collector does not read buckets.
 - The CloudTrail collector's request signing is checked against AWS's published Signature Version 4 examples, and the collector is tested against a local stand-in for the two AWS APIs. It has not been run against an AWS account.
 - The Windows Event Forwarding collector has not been run against Windows. It is tested against a simulated sender that follows Microsoft's protocol documents and published captures. One real message, a compressed heartbeat from a Windows 10 host published in the OpenWEC project's protocol notes, was used to check the decompression and the envelope parsing by hand; it is not in the test suite, which holds synthetic data only.
@@ -725,5 +647,4 @@ The records have the same shape as those of section 4 ([What arrives](#what-arri
   - Microsoft's guide asks that both sides can check certificate revocation. Certificates from a private `openssl` CA carry no revocation address; other projects use such certificates, but it is one more thing to look at if a host refuses to connect.
 - The Windows Event Collector forwarder has not been run on Windows. Its logic is tested with PowerShell 7 on Linux against a stand-in for `Get-WinEvent` and a real Watchpost server (`tests/wec_forwarder_check.ps1`); the scheduled-task commands above are untested. It is written for Windows PowerShell 5.1, and a test refuses newer syntax, but only a real run can confirm it.
 - The forwarder keeps one number, the last record sent. If the *ForwardedEvents* log is cleared, delete the state file so it starts again.
->>>>>>> upstream/main
 - One process and SQLite, as with the rest of Watchpost: a lab and demo setup, not a fleet collector.

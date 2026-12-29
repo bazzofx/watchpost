@@ -8,14 +8,6 @@ change request through improve.propose_change, with the same validation, backtes
 gate and two-person review as a proposal made by hand.
 """
 
-<<<<<<< HEAD
-from . import __version__
-from . import improve
-from . import rules as rules_mod
-from .db import audit, now_iso
-from .engine import load_rules
-
-=======
 import json
 
 from . import __version__
@@ -27,7 +19,6 @@ from .engine import load_rules
 # A validated param key the stored row does not have yet. Distinct from any real value, including None.
 _MISSING = object()
 
->>>>>>> upstream/main
 FORMAT, FORMAT_VERSION = "watchpost-rules", 1
 NOTE = ("Rule tuning only (params, enabled, grouping). Detection logic is Python code in watchpost/rules.py and is not "
         "exported: an import can retune rules the importing instance already has, never add or change logic.")
@@ -38,14 +29,6 @@ DOCUMENT_KEYS = {"format", "format_version", "watchpost_version", "exported_at",
 RULE_KEYS = {"id", "name", "version", "enabled", "severity", "params", "grouping", "techniques", "description"}
 
 
-<<<<<<< HEAD
-def export_rules(conn):
-    """Every rule's tuning and description, sorted by id. Callers serialize with sorted keys."""
-    rules = [{"id": r["id"], "name": r["name"], "version": r["version"], "enabled": bool(r["enabled"]),
-              "severity": r["severity"], "params": rules_mod.validate_params(r["id"], r["params"]),
-              "grouping": r["grouping"],
-              "techniques": [t["id"] for t in r["techniques"]], "description": r["description"]}
-=======
 def _technique_ids(techniques):
     """Technique ids from catalog dicts or plain strings. One bad entry must not fail the export."""
     if not isinstance(techniques, list):
@@ -137,7 +120,6 @@ def export_rules(conn):
     rules = [{"id": r["id"], "name": r["name"], "version": r["version"], "enabled": bool(r["enabled"]),
               "severity": r["severity"], "params": _export_params(r), "grouping": r["grouping"],
               "techniques": _technique_ids(r["techniques"]), "description": r["description"]}
->>>>>>> upstream/main
              for r in load_rules(conn, enabled_only=False)]
     return {"format": FORMAT, "format_version": FORMAT_VERSION, "watchpost_version": __version__,
             "exported_at": now_iso(), "note": NOTE, "rules": sorted(rules, key=lambda r: r["id"])}
@@ -172,14 +154,9 @@ def plan_import(conn, doc):
     plan, seen = [], set()
     for n, entry in enumerate(entries):
         rule_id = entry.get("id") if isinstance(entry, dict) else None
-<<<<<<< HEAD
-        if not isinstance(rule_id, str):
-            plan.append({"id": None, "outcome": "refused", "reason": f"rule entry {n} must be an object with a string id"})
-=======
         if not isinstance(rule_id, str) or not rule_id.strip():
             plan.append({"id": None, "outcome": "refused",
                          "reason": f"rule entry {n} must be an object with a non-empty string id"})
->>>>>>> upstream/main
             continue
         item = {"id": rule_id}
         unknown = set(entry) - RULE_KEYS
@@ -190,29 +167,13 @@ def plan_import(conn, doc):
         elif rule_id not in current:
             item.update(outcome="refused", reason=f"unknown rule {rule_id!r}; an import cannot add detection logic")
         else:
-<<<<<<< HEAD
-            payload = {k: entry[k] for k in ("params", "enabled", "grouping") if k in entry}
-            try:
-                merged = improve.validate_rule_update(conn, rule_id, payload)
-=======
             try:
                 payload = _tuning_payload(entry, current[rule_id])
                 merged = improve.validate_rule_update(conn, rule_id, payload) if payload else None
->>>>>>> upstream/main
             except improve.ChangeError as exc:
                 item.update(outcome="refused", reason=str(exc))
             else:
                 changes = {}
-<<<<<<< HEAD
-                today = rules_mod.validate_params(rule_id, current[rule_id]["params"])
-                params = {k: v for k, v in (merged or {}).items() if v != today[k]}
-                if params:
-                    changes["params"] = params
-                if "enabled" in payload and payload["enabled"] != bool(current[rule_id]["enabled"]):
-                    changes["enabled"] = payload["enabled"]
-                if "grouping" in payload and payload["grouping"] != current[rule_id]["grouping"]:
-                    changes["grouping"] = payload["grouping"]
-=======
                 if payload and "params" in payload:
                     params = _changed_params(rule_id, current[rule_id], merged)
                     if params:
@@ -221,7 +182,6 @@ def plan_import(conn, doc):
                     changes["enabled"] = payload["enabled"]
                 if payload and "grouping" in payload:
                     changes["grouping"] = _copy_tuning(payload["grouping"])
->>>>>>> upstream/main
                 if changes:
                     item.update(outcome="would_propose", changes=changes)
                 else:
@@ -243,25 +203,6 @@ def summary(plan):
     return {key: counts.get(key, 0) for key in (first, "unchanged", "refused")}
 
 
-<<<<<<< HEAD
-def propose_import(conn, plan, label, actor):
-    """Turn each would_propose outcome into a pending rule_update change request, and audit the import."""
-    for item in plan:
-        if item["outcome"] != "would_propose":
-            continue
-        try:
-            change = improve.propose_change(conn, "rule_update", item["id"], item["changes"],
-                                            f"imported from {label}", actor)
-        except improve.ChangeError as exc:  # e.g. the true-positive gate on an ignore-list addition
-            item.update(outcome="refused", reason=str(exc))
-        else:
-            item.update(outcome="proposed", change_id=change["id"])
-    audit(conn, actor, "rules_imported", label, {
-        "proposed": [item["change_id"] for item in plan if item["outcome"] == "proposed"],
-        "unchanged": sum(1 for item in plan if item["outcome"] == "unchanged"),
-        "refused": {str(item["id"]): item["reason"] for item in plan if item["outcome"] == "refused"},
-    })
-=======
 def _staged_plan(plan, staged):
     """The plan as it will read after commit. `staged` is not applied to `plan` yet."""
     return [{**item, **staged[index]} if index in staged else item for index, item in enumerate(plan)]
@@ -299,5 +240,4 @@ def propose_import(conn, plan, label, actor):
         return view
     for index, fields in staged.items():
         plan[index].update(fields)
->>>>>>> upstream/main
     return plan

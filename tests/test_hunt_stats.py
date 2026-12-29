@@ -1,10 +1,7 @@
 import sqlite3
 import unittest
 from datetime import datetime, timezone
-<<<<<<< HEAD
-=======
 from pathlib import Path
->>>>>>> upstream/main
 from urllib.parse import quote
 
 from tests.helpers import ServerTestCase
@@ -54,11 +51,7 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(data["kind"], "stats")
         self.assertEqual(data["columns"], ["src_ip", "count"])
         self.assertEqual(data["rows"], [["10.0.0.5", 4], ["203.0.113.45", 2], ["10.0.0.6", 1]])
-<<<<<<< HEAD
-        self.assertFalse(data["truncated"])
-=======
         self.assertEqual((data["truncated"], data["groups_omitted"]), (False, 0))
->>>>>>> upstream/main
         self.assertEqual(data["query"], "event_type:auth_failure | stats count by src_ip")
         self.assertEqual(data["filter"], "event_type:auth_failure")
         self.assertEqual([t["text"] for t in data["terms"]], ["event_type = auth_failure"])
@@ -72,10 +65,7 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(self.run_q("event_type:auth_failure | stats count by src_ip,host")["rows"], data["rows"])
         total = self.run_q("| stats count")
         self.assertEqual((total["columns"], total["rows"]), (["count"], [[len(EVENTS)]]))
-<<<<<<< HEAD
-=======
         self.assertEqual((total["truncated"], total["groups_omitted"]), (False, 0))
->>>>>>> upstream/main
 
     def test_dc_and_count_distinct(self):
         data = self.run_q("| stats count, dc(user) by src_ip")
@@ -101,11 +91,6 @@ class StatsTests(unittest.TestCase):
         conn = memory_db(rows)
         self.addCleanup(conn.close)
         data = hunt.run(conn, {"q": "| stats count by src_ip"}, now=NOW)
-<<<<<<< HEAD
-        self.assertEqual((len(data["rows"]), data["truncated"]), (1000, True))
-        data = hunt.run(conn, {"q": "src_ip:10.9.0.* | stats count by src_ip"}, now=NOW)
-        self.assertEqual((len(data["rows"]), data["truncated"]), (250, False))
-=======
         self.assertEqual((len(data["rows"]), data["truncated"], data["groups_omitted"]), (1000, True, 3))
         data = hunt.run(conn, {"q": "src_ip:10.9.0.* | stats count by src_ip"}, now=NOW)
         self.assertEqual((len(data["rows"]), data["truncated"], data["groups_omitted"]), (250, False, 0))
@@ -133,7 +118,6 @@ class StatsTests(unittest.TestCase):
         self.assertEqual((empty["rows"], empty["truncated"], empty["groups_omitted"]), ([], False, 0))
         text = (Path(__file__).resolve().parent.parent / "docs" / "REFERENCE.md").read_text()
         self.assertIn("`groups_omitted` is how many groups were past that cap", text)
->>>>>>> upstream/main
 
 
 class TopTests(unittest.TestCase):
@@ -150,24 +134,15 @@ class TopTests(unittest.TestCase):
         self.assertEqual(data["columns"], ["src_ip", "count", "percent"])
         # 7 matched events: 4, 2 and 1 of them.
         self.assertEqual(data["rows"], [["10.0.0.5", 4, 57.14], ["203.0.113.45", 2, 28.57], ["10.0.0.6", 1, 14.29]])
-<<<<<<< HEAD
-        self.assertFalse(data["truncated"])
-=======
         self.assertEqual((data["truncated"], data["groups_omitted"]), (False, 0))
->>>>>>> upstream/main
 
     def test_top_n(self):
         data = self.run_q("event_type:auth_failure | top 2 src_ip")
         self.assertEqual([r[0] for r in data["rows"]], ["10.0.0.5", "203.0.113.45"])
-<<<<<<< HEAD
-        self.assertTrue(data["truncated"])
-        self.assertEqual(self.run_q("| top 100 user")["rows"][0], ["alice", 5, 55.56])
-=======
         self.assertEqual((data["truncated"], data["groups_omitted"]), (True, 1))
         wide = self.run_q("| top 100 user")
         self.assertEqual(wide["rows"][0], ["alice", 5, 55.56])
         self.assertEqual((wide["truncated"], wide["groups_omitted"]), (False, 0))
->>>>>>> upstream/main
         for bad in ["| top 0 user", "| top 101 user", "| top", "| top 5", "| top user host", "| top -1 user"]:
             with self.subTest(bad=bad), self.assertRaises(hunt.HuntError) as ctx:
                 self.run_q(bad)
@@ -175,9 +150,6 @@ class TopTests(unittest.TestCase):
 
     def test_top_on_no_matches(self):
         data = self.run_q("user:nobody | top src_ip")
-<<<<<<< HEAD
-        self.assertEqual((data["rows"], data["truncated"]), ([], False))
-=======
         self.assertEqual((data["rows"], data["truncated"], data["groups_omitted"], data["total"], data["missing"]),
                          ([], False, 0, 0, 0))
 
@@ -234,7 +206,6 @@ class TopTests(unittest.TestCase):
         self.assertIn("`groups_omitted` is how many groups were past N", text)
         api = (Path(__file__).resolve().parent.parent / "docs" / "API.md").read_text()
         self.assertIn("`groups_omitted`, how many groups were past N", api)
->>>>>>> upstream/main
 
 
 class TimechartTests(unittest.TestCase):
@@ -313,8 +284,6 @@ class TimechartTests(unittest.TestCase):
         self.assertEqual(self.run_q("user:nobody | timechart span=1h")["rows"], [])
 
 
-<<<<<<< HEAD
-=======
 class TimechartSeriesOmittedTests(unittest.TestCase):
     """A timechart by-field keeps five series. series_omitted counts the rest. other and the buckets stay."""
 
@@ -391,7 +360,6 @@ class TimechartSeriesOmittedTests(unittest.TestCase):
         self.assertIn("series_omitted", api)
 
 
->>>>>>> upstream/main
 class RefusalTests(unittest.TestCase):
     def setUp(self):
         self.conn = memory_db()
@@ -437,12 +405,8 @@ class RefusalTests(unittest.TestCase):
 
     def test_injection_attempts_in_values_are_bound(self):
         data = hunt.run(self.conn, {"q": "user:\"x' OR 1=1 --\" | stats count by user"}, now=NOW)
-<<<<<<< HEAD
-        self.assertEqual(data["rows"], [["x' OR 1=1 --", 1]])
-=======
         # The value stays bound (one account, not every row). The group label folds ASCII case.
         self.assertEqual(data["rows"], [["x' or 1=1 --", 1]])
->>>>>>> upstream/main
         data = hunt.run(self.conn, {"q": "user:\"a' UNION SELECT 1 --\" | top user"}, now=NOW)
         self.assertEqual(data["rows"], [])
 
@@ -475,8 +439,6 @@ class PipeParsingTests(unittest.TestCase):
         self.assertEqual(data["total"], 5)
 
 
-<<<<<<< HEAD
-=======
 class UserGroupCaseTests(unittest.TestCase):
     """stats, top, and timechart fold account spellings; other fields stay exact."""
 
@@ -549,7 +511,6 @@ class UserGroupCaseTests(unittest.TestCase):
         self.assertNotIn("lists `Alice` and `alice` separately", text)
 
 
->>>>>>> upstream/main
 class IndexTests(unittest.TestCase):
     def test_stats_by_src_ip_reads_the_src_ip_index(self):
         conn = memory_db()
@@ -578,10 +539,6 @@ class HuntStatsApiTests(ServerTestCase):
         self.assertEqual((data["kind"], data["rows"][0][0]), ("top", "10.0.0.5"))
         status, data, _ = viewer.get("/api/hunt?q=" + quote("| stats count by user, host"))
         self.assertEqual((status, data["kind"]), (200, "stats"))
-<<<<<<< HEAD
-        self.assertEqual(viewer.post("/api/hunt/saved", {"name": "v", "query": "| top user"})[0], 403)
-
-=======
         self.assertEqual((data["truncated"], data["groups_omitted"]), (False, 0))
         status, plain, _ = viewer.get("/api/hunt?q=" + quote("| stats count"))
         self.assertEqual((status, plain["groups_omitted"], plain["truncated"]), (200, 0, False))
@@ -619,7 +576,6 @@ class HuntStatsApiTests(ServerTestCase):
         self.assertEqual((status, fitted["groups_omitted"], fitted["truncated"], fitted["total"], fitted["missing"]),
                          (200, 0, False, 0, 0))
 
->>>>>>> upstream/main
     def test_bad_stage_is_a_400(self):
         status, data, _ = self.client("viewer").get("/api/hunt?q=" + quote("| stats count by message"))
         self.assertEqual(status, 400)

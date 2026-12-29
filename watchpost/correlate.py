@@ -10,11 +10,6 @@ Rules of the grouping, so reruns are idempotent:
 - an alert belongs to at most one incident;
 - alerts already in an open incident stay together, and new related alerts join it;
 - two existing incidents are never merged; a new alert that relates to both joins the older one.
-<<<<<<< HEAD
-"""
-
-from collections import defaultdict
-=======
 
 Correlation rules (PATTERNS) sit on top of that. Each names a shape that matters more than its parts: a
 scan followed by an attack from the same source, a suspicious login followed by data leaving, logging
@@ -27,21 +22,12 @@ An alert counts for a rule by the tactics of the rule that raised it; alerts wit
 
 from collections import defaultdict
 from datetime import timezone
->>>>>>> upstream/main
 
 from . import attack
 from .db import parse_iso
 
 DEFAULT_WINDOW_SECONDS = 1800
 ENTITY_TYPES = ("src_ip", "user", "host")
-<<<<<<< HEAD
-SEVERITY_ORDER = ["info", "low", "medium", "high", "critical"]
-ESCALATION_TACTICS = 3
-
-
-def _epoch(ts):
-    return parse_iso(ts).timestamp()
-=======
 # Account and host keys fold these letters only, the same fold as COLLATE NOCASE and entity pages.
 # str.lower() would also fold É, so ÉRIN and érin would share the key érin.
 LOWER_ENTITY_TYPES = frozenset({"user", "host"})
@@ -123,7 +109,6 @@ def _span(alert):
     if end < start:
         return end, start, last, first
     return start, end, first, last
->>>>>>> upstream/main
 
 
 def correlate(alerts, window_seconds=DEFAULT_WINDOW_SECONDS):
@@ -169,27 +154,13 @@ def correlate(alerts, window_seconds=DEFAULT_WINDOW_SECONDS):
         for other in ids[1:]:
             union(ids[0], other)
 
-<<<<<<< HEAD
-    # Link alerts whose events carry the same entity close in time. Edges touching the oldest
-    # incident are applied first, so an alert that could join two incidents joins the older one.
-=======
     # Link alerts whose events carry the same entity close in time. Unaffiliated alerts chain
     # first, then edges that touch the oldest incident, so a new cluster that could join two
     # incidents joins the older one. Two existing incidents are still never merged.
->>>>>>> upstream/main
     by_entity = defaultdict(list)
     for a in alerts:
         if a.get("sightings"):
             for kind, value, ts in a["sightings"]:
-<<<<<<< HEAD
-                t = _epoch(ts)
-                by_entity[(kind, str(value).lower())].append((t, t, a))
-        else:
-            start, end = _epoch(a["first_seen"]), _epoch(a["last_seen"])
-            for kind in ENTITY_TYPES:
-                for value in (a.get("entities") or {}).get(kind) or []:
-                    by_entity[(kind, str(value).lower())].append((start, end, a))
-=======
                 t = epoch_seconds(ts)
                 by_entity[(kind, entity_key(kind, value))].append((t, t, a))
         else:
@@ -197,7 +168,6 @@ def correlate(alerts, window_seconds=DEFAULT_WINDOW_SECONDS):
             for kind in ENTITY_TYPES:
                 for value in (a.get("entities") or {}).get(kind) or []:
                     by_entity[(kind, entity_key(kind, value))].append((start, end, a))
->>>>>>> upstream/main
     never = float("inf")
     edges = set()
     for points in by_entity.values():
@@ -208,12 +178,6 @@ def correlate(alerts, window_seconds=DEFAULT_WINDOW_SECONDS):
                 if start - other_end > window_seconds:
                     del active[other_id]
                 elif other_id != a["id"]:
-<<<<<<< HEAD
-                    rank = min(a.get("incident_id") or never, other.get("incident_id") or never)
-                    edges.add((rank, min(a["id"], other_id), max(a["id"], other_id)))
-            previous = active.get(a["id"], (end, a))[0]
-            active[a["id"]] = (max(previous, end), a)
-=======
                     ia = a.get("incident_id")
                     ib = other.get("incident_id")
                     # (0, 0) sorts before every incident edge, so new alerts cluster before
@@ -228,7 +192,6 @@ def correlate(alerts, window_seconds=DEFAULT_WINDOW_SECONDS):
             oldest = min((incident[i] or never for i in ids), default=never)
             rank = (0, 0) if oldest == never else (1, oldest)
             edges.update((rank, a, b) for a, b in zip(ids, ids[1:]))
->>>>>>> upstream/main
     for _, a, b in sorted(edges):
         union(a, b)
 
@@ -246,8 +209,6 @@ def correlate(alerts, window_seconds=DEFAULT_WINDOW_SECONDS):
     return out
 
 
-<<<<<<< HEAD
-=======
 def _fits(alert, step, first):
     tactics = set(alert.get("tactics") or [])
     return bool(tactics - set(first)) if step == ("other",) else bool(tactics & set(step))
@@ -295,7 +256,6 @@ def match_patterns(alerts):
     return out
 
 
->>>>>>> upstream/main
 def should_open(alerts):
     """A new incident needs at least two related alerts, or one critical alert."""
     return len(alerts) >= 2 or any(a["severity"] == "critical" for a in alerts)
@@ -307,13 +267,6 @@ def _bump(severity):
 
 
 def summarize(alerts):
-<<<<<<< HEAD
-    """Incident fields from its alerts: [{"severity", "first_seen", "last_seen", "entities", "tactics",
-    "synthetic"}]. Severity is the highest alert severity, raised one level when the alerts span
-    three or more ATT&CK tactics."""
-    severity = max((a["severity"] for a in alerts), key=lambda s: SEVERITY_ORDER.index(s)
-                   if s in SEVERITY_ORDER else 0)
-=======
     """Incident fields from its alerts: [{"id", "severity", "first_seen", "last_seen", "entities", "tactics",
     "synthetic"}]. Severity is the highest alert severity, raised one level when the alerts span
     three or more ATT&CK tactics, and to at least the severity of any correlation rule they complete."""
@@ -321,17 +274,10 @@ def summarize(alerts):
         return SEVERITY_ORDER.index(s) if s in SEVERITY_ORDER else 0
 
     severity = max((a["severity"] for a in alerts), key=rank)
->>>>>>> upstream/main
     stages = attack.tactic_order(t for a in alerts for t in a.get("tactics") or [])
     escalated = len(stages) >= ESCALATION_TACTICS
     if escalated:
         severity = _bump(severity)
-<<<<<<< HEAD
-    entities = {kind: sorted({str(v) if kind != "user" else str(v).lower()
-                              for a in alerts for v in (a.get("entities") or {}).get(kind) or []})
-                for kind in ENTITY_TYPES}
-    who = (entities["src_ip"] + entities["user"] + entities["host"])[:3]
-=======
     patterns = match_patterns(alerts) if all("id" in a for a in alerts) else []
     severity = max([severity] + [PATTERN_INFO[p["id"]]["severity"] for p in patterns], key=rank)
     entities = {kind: sorted({entity_key(kind, v)
@@ -341,7 +287,6 @@ def summarize(alerts):
     spans = [_span(a) for a in alerts]
     first_seen = min(spans, key=lambda s: (s[0], s[2]))[2]
     last_seen = max(spans, key=lambda s: (s[1], s[3]))[3]
->>>>>>> upstream/main
     if not stages:
         path = "Related alerts"
     elif len(stages) <= 3:
@@ -352,18 +297,11 @@ def summarize(alerts):
         "title": f"{path}: {', '.join(who)}" if who else path,
         "severity": severity,
         "escalated": escalated,
-<<<<<<< HEAD
-        "first_seen": min(a["first_seen"] for a in alerts),
-        "last_seen": max(a["last_seen"] for a in alerts),
-        "entities": entities,
-        "stages": stages,
-=======
         "first_seen": first_seen,
         "last_seen": last_seen,
         "entities": entities,
         "stages": stages,
         "patterns": patterns,
->>>>>>> upstream/main
         "alert_count": len(alerts),
         "synthetic": int(all(a.get("synthetic") for a in alerts)),
     }

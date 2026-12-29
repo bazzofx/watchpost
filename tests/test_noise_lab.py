@@ -1,14 +1,6 @@
 """Watchpost 3.0 detection quality: benign look-alikes, baseline-aware exfil, exceptions, shadow IT."""
 
 import json
-<<<<<<< HEAD
-import sqlite3
-import unittest
-from datetime import datetime, timedelta, timezone
-
-from watchpost import engine, improve, queries, rules, simulate, storyline
-from watchpost.db import connect, init_schema, iso, utcnow
-=======
 import re
 import shutil
 import sqlite3
@@ -19,7 +11,6 @@ from pathlib import Path
 
 from watchpost import engine, improve, queries, rules, simulate, storyline
 from watchpost.db import connect, init_schema, iso, utcnow, verify_chain
->>>>>>> upstream/main
 from watchpost.normalize import classify_web_request, parse_payload
 
 from .helpers import ServerTestCase
@@ -307,12 +298,8 @@ class EngineExfilExceptionTests(unittest.TestCase):
         self.allow(30)
         self.assertEqual(self.ingest(self.night(4))["alerts_created"], 1)   # no history yet
         self.assertEqual(self.ingest(self.night(3))["alerts_created"], 0)   # baseline keeps it quiet
-<<<<<<< HEAD
-        sup = improve.list_suppressions(self.conn)[0]
-=======
         rows, _omitted = improve.list_suppressions(self.conn)
         sup = rows[0]
->>>>>>> upstream/main
         revoked = improve.revoke_suppression(self.conn, sup["id"], "admin")
         self.assertEqual((revoked["active"], revoked["revoked_by"]), (False, "admin"))
         self.assertGreater(revoked["expires_at"], iso(utcnow() + timedelta(days=29)))  # expiry is left as history
@@ -534,22 +521,15 @@ class EngineSuppressionTests(unittest.TestCase):
         init_schema(conn)
         engine.seed_rules(conn)
         self.assertEqual(engine.run_detection(conn)["alerts_suppressed"], 0)
-<<<<<<< HEAD
-        self.assertEqual(improve.list_suppressions(conn), [])
-=======
         self.assertEqual(improve.list_suppressions(conn)[0], [])
->>>>>>> upstream/main
 
     def test_3_0_suppressions_table_gains_the_revoke_columns(self):
         conn = connect(":memory:")
         self.addCleanup(conn.close)
         init_schema(conn)
-<<<<<<< HEAD
-=======
         # idx_suppressions_active is a partial index on revoked_at. SQLite will not drop that
         # column while the index exists. A 3.0 database has neither the columns nor the index.
         conn.execute("DROP INDEX IF EXISTS idx_suppressions_active")
->>>>>>> upstream/main
         for column in ("revoked_at", "revoked_by"):
             conn.execute(f"ALTER TABLE suppressions DROP COLUMN {column}")
         conn.execute(
@@ -557,10 +537,6 @@ class EngineSuppressionTests(unittest.TestCase):
             " VALUES ('brute_force_ip', '10.0.50.5', 'scanner', ?, 'analyst', 'admin', ?)",
             (iso(utcnow() + timedelta(days=1)), iso(utcnow())))
         init_schema(conn)
-<<<<<<< HEAD
-        self.assertEqual(engine.active_suppressions(conn), {("brute_force_ip", "10.0.50.5")})
-        self.assertIsNone(improve.list_suppressions(conn)[0]["revoked_at"])
-=======
         init_schema(conn)
         self.assertEqual(engine.active_suppressions(conn), {("brute_force_ip", "10.0.50.5")})
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM suppressions").fetchone()[0], 1)
@@ -576,7 +552,6 @@ class EngineSuppressionTests(unittest.TestCase):
         self.assertEqual(
             conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'audit_chain_started'").fetchone()[0], 1)
         self.assertTrue(verify_chain(conn)["ok"])
->>>>>>> upstream/main
 
 
 class NoiseLabApiTests(ServerTestCase):
@@ -603,8 +578,6 @@ class NoiseLabApiTests(ServerTestCase):
         self.assertEqual(names["nightly_backup"]["lookalike_of"], "data_exfil_volume")
         self.assertEqual(lab["summary"], {"rules": len(rows), "noisy": sum(r["verdict"] == "noisy" for r in rows.values()),
                                           "lookalikes": sum("lookalike_of" in s for s in simulate.SCENARIOS.values())})
-<<<<<<< HEAD
-=======
         strip = lab["strip"]
         self.assertEqual(strip, improve.lab_strip(lab["rules"], lab["scenarios"]))
         self.assertEqual(strip["scenarios"], len(lab["scenarios"]))
@@ -613,7 +586,6 @@ class NoiseLabApiTests(ServerTestCase):
         self.assertIn("nightly_backup", strip["false_positive_scenarios"])
         self.assertGreater(strip["false_positives"], 0)
         self.assertEqual(strip["verdict"], "fail")
->>>>>>> upstream/main
 
     def test_an_approved_exception_shows_up_in_the_lab(self):
         analyst, admin = self.client("analyst"), self.client("admin")
@@ -645,10 +617,6 @@ class NoiseLabApiTests(ServerTestCase):
         self.assertEqual(admin.post(f"/api/changes/{change['id']}/review",
                                     {"decision": "approve", "evidence_digest": change["evidence_digest"],
                                      "acknowledge_detection_loss": True})[0], 200)
-<<<<<<< HEAD
-        row = {r["rule_id"]: r for r in analyst.get("/api/noise-lab")[1]["rules"]}["web_scanner"]
-        self.assertEqual((row["enabled"], row["verdict"]), (False, "disabled"))
-=======
         lab = analyst.get("/api/noise-lab")[1]
         row = {r["rule_id"]: r for r in lab["rules"]}["web_scanner"]
         self.assertEqual((row["enabled"], row["verdict"]), (False, "disabled"))
@@ -791,7 +759,6 @@ process.stdout.write(JSON.stringify(noiseStripFacts(input)));
         self.assertIn(".lab-fail", css)
         self.assertIn("#noise-scenarios", css)
         self.assertNotIn("#view > .card:nth-child(4)", css)
->>>>>>> upstream/main
 
 
 if __name__ == "__main__":

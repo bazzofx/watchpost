@@ -4,55 +4,9 @@ import unittest
 from datetime import timedelta
 
 from tests.helpers import ADMIN_PW, ServerTestCase
-<<<<<<< HEAD
-from watchpost import attack, server
-from watchpost.db import iso, utcnow
-from watchpost.health import STATIC_DIR
-from watchpost.rules import DEFAULT_RULES
-
-# Kept as a set rather than a hard-coded number: the rule count changes when a rule is added,
-# and this test is about the API returning every rule with its techniques, not about the count.
-DEFAULT_RULE_IDS = {rule["id"] for rule in DEFAULT_RULES}
-
-
-class ConnectionHandlingTests(unittest.TestCase):
-    """A client that hangs up must not be treated as a server error.
-
-    Regression: a BrokenPipeError used to reach the generic handler, which wrote an error_log row —
-    a write to a database that is already busy, at the moment it can least afford one — and then
-    tried to answer the dead socket, raising again.
-    """
-
-    class Stub(server.Handler):
-        def __init__(self, path="/api/ingest/upload"):
-            self.command = "POST"          # deliberately not calling BaseHTTPRequestHandler.__init__
-            self.path = path
-
-    def stub_raising(self, exc):
-        handler = self.Stub()
-        def explode():
-            raise exc
-        handler._dispatch = explode
-        return handler
-
-    def test_a_broken_pipe_is_swallowed(self):
-        self.assertIsNone(self.stub_raising(BrokenPipeError(32, "Broken pipe"))._handle())
-
-    def test_a_reset_connection_is_swallowed(self):
-        self.assertIsNone(self.stub_raising(ConnectionResetError(104, "Connection reset"))._handle())
-
-    def test_an_aborted_connection_is_swallowed(self):
-        self.assertIsNone(self.stub_raising(ConnectionAbortedError(103, "Aborted"))._handle())
-
-    def test_other_exceptions_are_not_swallowed_here(self):
-        """Only connection errors belong to _handle; everything else keeps its own path."""
-        with self.assertRaises(ValueError):
-            self.stub_raising(ValueError("real bug"))._handle()
-=======
 from watchpost import attack
 from watchpost.db import iso, utcnow
 from watchpost.health import STATIC_DIR
->>>>>>> upstream/main
 
 
 def recent(minutes_ago=30):
@@ -245,8 +199,6 @@ class IngestTests(ServerTestCase):
         self.assertEqual(c.post("/api/ingest/upload?format=authlog", raw=b"\xff\xfe",
                                 headers={"Content-Type": "text/plain"})[0], 400)
 
-<<<<<<< HEAD
-=======
     def test_invalid_batch_sources_and_unencodable_record_text(self):
         client = self.client("analyst")
         for source in (["sensor"], "sensor\n"):
@@ -256,7 +208,6 @@ class IngestTests(ServerTestCase):
         status, result, _ = client.post("/api/ingest", records)
         self.assertEqual((status, result["accepted"], result["rejected"]), (207, 1, 1))
 
->>>>>>> upstream/main
     def test_body_size_limit(self):
         self.app.config.max_upload_bytes = 1000
         c = self.client("analyst")
@@ -321,12 +272,9 @@ class IncidentApiTests(ServerTestCase):
         self.assertEqual(incident["status"], "open")
         self.assertEqual(incident["stages"], ["Reconnaissance", "Initial Access", "Persistence",
                                               "Privilege Escalation"])
-<<<<<<< HEAD
-=======
         # Earliest kill-chain technique on the card: recon scanning, not the later privilege-escalation id.
         self.assertEqual(incident["top_technique"], {
             "id": "T1595.002", "name": "Active Scanning: Vulnerability Scanning", "tactic": "Reconnaissance"})
->>>>>>> upstream/main
 
         status, detail, _ = analyst.get(f"/api/incidents/{incident['id']}")
         self.assertEqual(status, 200)
@@ -374,11 +322,7 @@ class IncidentApiTests(ServerTestCase):
     def test_attack_coverage_and_rule_techniques(self):
         analyst = self.client("analyst")
         rules = analyst.get("/api/rules")[1]
-<<<<<<< HEAD
-        self.assertEqual(len(rules), len(DEFAULT_RULE_IDS))
-=======
         self.assertEqual(len(rules), 15)
->>>>>>> upstream/main
         for rule in rules:
             with self.subTest(rule=rule["id"]):
                 self.assertTrue(rule["techniques"])
@@ -446,11 +390,7 @@ class IncidentApiTests(ServerTestCase):
             self.assertTrue(t["comment"].startswith(coverage[t["techniqueID"]]["level"].capitalize()))
         self.assertIn("firewall_port_sweep", {t["techniqueID"]: t for t in layer["techniques"]}["T1046"]["comment"])
         self.assertEqual(layer["gradient"]["maxValue"], max(t["hits"] for t in coverage.values()))
-<<<<<<< HEAD
-        self.assertIn('href: "/api/attack/navigator.json"', (STATIC_DIR / "dashboard.js").read_text(encoding="utf-8"))
-=======
         self.assertIn('href: "/api/attack/navigator.json"', (STATIC_DIR / "dashboard.js").read_text())
->>>>>>> upstream/main
 
     def test_existing_database_upgrades_in_place(self):
         # A 1.0 database: no techniques column, no new event columns, no incidents tables.
@@ -643,8 +583,6 @@ class ReportApiTests(ServerTestCase):
         audit = self.client("admin").get("/api/audit")[1]
         self.assertEqual({a["target"] for a in audit if a["action"] == "report_downloaded"}, {f"incident:{iid}"})
 
-<<<<<<< HEAD
-=======
 
 class ApiErrorCacheTests(ServerTestCase):
     """A 4xx and the unhandled 500 are not cacheable: the body can repeat a request value."""
@@ -678,6 +616,5 @@ class ApiErrorCacheTests(ServerTestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
 
 
->>>>>>> upstream/main
 if __name__ == "__main__":
     unittest.main()

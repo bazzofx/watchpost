@@ -1,19 +1,11 @@
-<<<<<<< HEAD
-=======
 import hashlib
 import json
->>>>>>> upstream/main
 import unittest
 from datetime import timedelta
 
 from tests.helpers import ServerTestCase
-<<<<<<< HEAD
-from watchpost import grouping
-from watchpost.db import iso, utcnow
-=======
 from watchpost import engine, grouping
 from watchpost.db import connect, init_schema, iso, now_iso, utcnow
->>>>>>> upstream/main
 
 
 class GroupingTests(unittest.TestCase):
@@ -34,8 +26,6 @@ class GroupingTests(unittest.TestCase):
         self.assertEqual(first["group_key"], second["group_key"])
         self.assertRegex(first["group_key"], r"^sha256:[0-9a-f]{64}$")
 
-<<<<<<< HEAD
-=======
     def test_user_and_host_fold_ascii_only(self):
         events = [
             {"id": 1, "user": "ÉRIN", "host": "Érin-host", "src_ip": "2001:DB8::1",
@@ -125,7 +115,6 @@ class GroupingTests(unittest.TestCase):
         self.assertEqual(finding["group_key"], "old")
         self.assertEqual(grouping.apply([finding], events, [])[0]["group_key"], "old")
 
->>>>>>> upstream/main
 
 class GroupingApiTests(ServerTestCase):
     def test_reviewed_grouping_preview_applies_and_preserves_evidence(self):
@@ -163,8 +152,6 @@ class GroupingApiTests(ServerTestCase):
                                               {"grouping": value, "reason": "Validate grouping"})[0], 400)
 
 
-<<<<<<< HEAD
-=======
 class StoredGroupTests(unittest.TestCase):
     rule_id = "brute_force_ip"
 
@@ -288,6 +275,5 @@ class StoredGroupTests(unittest.TestCase):
         self.assertEqual(len(result["suppression_reviews"]), 1)
 
 
->>>>>>> upstream/main
 if __name__ == "__main__":
     unittest.main()

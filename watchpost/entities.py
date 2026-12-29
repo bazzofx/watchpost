@@ -15,12 +15,6 @@ Age is measured from the newest event in the database, not from the wall clock: 
 replayed with older timestamps and would otherwise decay to nothing.
 """
 
-<<<<<<< HEAD
-from .db import parse_iso
-from .queries import EVENT_FIELDS, QueryError, _int
-
-KINDS = ("user", "src_ip", "host")
-=======
 from datetime import date, timedelta
 
 from .db import parse_iso
@@ -29,14 +23,11 @@ from .queries import EVENT_FIELDS, QueryError, _int, canonical_ip, catalog_name
 KINDS = ("user", "src_ip", "host")
 # SQLite COLLATE NOCASE folds these letters only. User and host keys use the same fold.
 _ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
->>>>>>> upstream/main
 SEVERITY_WEIGHTS = {"critical": 40, "high": 20, "medium": 10, "low": 5, "info": 1}
 HALF_LIFE_HOURS = 24
 EXCLUDED_DISPOSITIONS = ("false_positive", "benign")
 _SEVERITY_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 _ALERT_FIELDS = "id, rule_id, severity, base_severity, severity_note, title, status, disposition, first_seen, last_seen, event_count, synthetic"
-<<<<<<< HEAD
-=======
 # The entity page draws one bar per UTC day. A longer stored history keeps the newest month.
 _DAY_BARS = 31
 # Entity detail returns this many events, newest by ts, then id. The rest are recent_events_omitted.
@@ -44,7 +35,6 @@ RECENT_EVENTS_LIMIT = 50
 # Alerts and incidents on that page, newest by last_seen, then id. The rest are alerts_omitted
 # and incidents_omitted. The score and contributions still use every alert.
 RELATED_LIMIT = 50
->>>>>>> upstream/main
 
 
 def _anchor(conn):
@@ -71,10 +61,6 @@ def _score(contributions):
     return round(sum(c["weight"] for c in contributions), 2)
 
 
-<<<<<<< HEAD
-def _entity_alerts(conn, where="", args=()):
-    """{(kind, value): {alert_id, ...}} from evidence events. Accounts are lowercased."""
-=======
 def _utc_day(ts):
     return date.fromisoformat(ts[:10])
 
@@ -139,29 +125,11 @@ def _entity_alerts(conn, where="", args=()):
 
     Accounts and hosts fold ASCII case, so Erin and erin share one score, and so do WEB01 and web01.
     """
->>>>>>> upstream/main
     found = {}
     for row in conn.execute("SELECT DISTINCT ae.alert_id, e.user, e.src_ip, e.host FROM alert_events ae"
                             f" JOIN events e ON e.id = ae.event_id{where}", args):
         for kind in KINDS:
             if row[kind]:
-<<<<<<< HEAD
-                value = row[kind].lower() if kind == "user" else row[kind]
-                found.setdefault((kind, value), set()).add(row["alert_id"])
-    return found
-
-
-def list_entities(conn, params):
-    """Top entities by risk score. Only alerts that count toward a score are listed here."""
-    kind = params.get("kind")
-    if kind and kind not in KINDS:
-        raise QueryError(f"kind must be one of {', '.join(KINDS)}")
-    limit = _int(params.get("limit"), "limit", 10, 1, 100)
-    anchor = _anchor(conn)
-    alerts = {r["id"]: dict(r) for r in conn.execute(f"SELECT {_ALERT_FIELDS} FROM alerts")}
-    rows = []
-    for (entity_kind, value), alert_ids in _entity_alerts(conn).items():
-=======
                 found.setdefault((kind, _entity_value(kind, row[kind])), set()).add(row["alert_id"])
     return found
 
@@ -207,7 +175,6 @@ def list_entities(conn, params):
     rows = []
     for (entity_kind, value), alert_ids in _entity_alerts(
             conn, f" JOIN alerts a ON a.id = ae.alert_id WHERE {walk}", walk_bound).items():
->>>>>>> upstream/main
         if kind and entity_kind != kind:
             continue
         parts = [c for c in (_contribution(alerts[i], anchor) for i in alert_ids if i in alerts) if c["counted"]]
@@ -221,22 +188,6 @@ def list_entities(conn, params):
             "last_seen": max(c["last_seen"] for c in parts), "contributions": parts,
         })
     rows.sort(key=lambda r: (-r["score"], r["kind"], r["value"]))
-<<<<<<< HEAD
-    return {"anchor": anchor, "half_life_hours": HALF_LIFE_HOURS, "severity_weights": SEVERITY_WEIGHTS,
-            "excluded_dispositions": list(EXCLUDED_DISPOSITIONS), "entities": rows[:limit]}
-
-
-def get_entity(conn, kind, value):
-    """Score breakdown, alerts, incidents, and recent events for one entity.
-
-    An entity nothing has been seen for is not an error: it has a score of 0 and empty lists.
-    """
-    if kind not in KINDS:
-        raise QueryError("entity kind not found", 404)
-    match = f"e.{kind} = ?" + (" COLLATE NOCASE" if kind == "user" else "")
-    if kind == "user":
-        value = value.lower()
-=======
     shown = rows[:limit]
     return {"anchor": anchor, "half_life_hours": HALF_LIFE_HOURS, "severity_weights": SEVERITY_WEIGHTS,
             "excluded_dispositions": list(EXCLUDED_DISPOSITIONS), "entities": shown,
@@ -261,49 +212,34 @@ def get_entity(conn, kind, value, *, resolved_ips=()):
         value = canonical_ip(value, "src_ip")
     match = _entity_match(kind)
     value = _entity_value(kind, value)
->>>>>>> upstream/main
     anchor = _anchor(conn)
     alert_ids = sorted(_entity_alerts(conn, f" WHERE {match}", (value,)).get((kind, value), ()))
     marks = ",".join("?" for _ in alert_ids)
     alerts = [dict(r) for r in conn.execute(
         f"SELECT {_ALERT_FIELDS} FROM alerts WHERE id IN ({marks}) ORDER BY last_seen DESC, id DESC", alert_ids)]
     contributions = sorted((_contribution(a, anchor) for a in alerts), key=lambda c: (-c["weight"], c["alert_id"]))
-<<<<<<< HEAD
-=======
     alerts_omitted = max(0, len(alerts) - RELATED_LIMIT)
     alerts = alerts[:RELATED_LIMIT]
->>>>>>> upstream/main
     incidents = [dict(r) for r in conn.execute(
         "SELECT DISTINCT i.id, i.title, i.severity, i.status, i.first_seen, i.last_seen, i.alert_count, i.synthetic"
         f" FROM incidents i JOIN incident_alerts ia ON ia.incident_id = i.id WHERE ia.alert_id IN ({marks})"
         " ORDER BY i.last_seen DESC, i.id DESC", alert_ids)]
-<<<<<<< HEAD
-=======
     incidents_omitted = max(0, len(incidents) - RELATED_LIMIT)
     incidents = incidents[:RELATED_LIMIT]
->>>>>>> upstream/main
     seen = conn.execute(f"SELECT MIN(e.ts) AS first_seen, MAX(e.ts) AS last_seen, COUNT(*) AS event_count,"
                         f" MAX(e.synthetic) AS synthetic FROM events e WHERE {match}", (value,)).fetchone()
     fields = ", ".join("e." + c.strip() for c in EVENT_FIELDS.split(","))
     recent = [dict(r) for r in conn.execute(
-<<<<<<< HEAD
-        f"SELECT {fields} FROM events e WHERE {match} ORDER BY e.ts DESC, e.id DESC LIMIT 50", (value,))]
-=======
         f"SELECT {fields} FROM events e WHERE {match}"
         f" ORDER BY e.ts DESC, e.id DESC LIMIT {RECENT_EVENTS_LIMIT}", (value,))]
->>>>>>> upstream/main
     return {
         "kind": kind, "value": value, "score": _score(contributions), "anchor": anchor,
         "half_life_hours": HALF_LIFE_HOURS, "severity_weights": SEVERITY_WEIGHTS,
         "excluded_dispositions": list(EXCLUDED_DISPOSITIONS), "contributions": contributions,
-<<<<<<< HEAD
-        "alerts": alerts, "incidents": incidents, "recent_events": recent,
-=======
         "alerts": alerts, "alerts_omitted": alerts_omitted, "incidents": incidents,
         "incidents_omitted": incidents_omitted, "recent_events": recent,
         "recent_events_omitted": seen["event_count"] - len(recent),
         "alerts_by_day": _alerts_by_day(conn, kind, value),
->>>>>>> upstream/main
         "first_seen": seen["first_seen"], "last_seen": seen["last_seen"], "event_count": seen["event_count"],
         "synthetic": bool(seen["synthetic"]),
     }

@@ -140,8 +140,6 @@ class RuleTests(unittest.TestCase):
         ended_early = {**window, "end": StatusTests.last + 600}
         self.assertEqual(len(run(events, now=now, maintenance=[ended_early])), 1)
 
-<<<<<<< HEAD
-=======
     def test_ascii_case_is_one_stream_and_the_title_stays_as_logged(self):
         times = StatusTests.times
         # The later spelling keeps the same cadence. Split keys would call the early spelling silent.
@@ -179,7 +177,6 @@ class RuleTests(unittest.TestCase):
         same = {**window, "source": "démo", "host": "Érin-host"}
         self.assertEqual(run(accent, now=now, maintenance=[same]), [])
 
->>>>>>> upstream/main
 
 class EngineTests(unittest.TestCase):
     """The rule in a real detection run: wall clock, arrivals by ingested_at, one alert per silence."""
@@ -238,9 +235,6 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.alerts(), [])
         health = {(r["source"], r["host"]): r for r in sources.inventory(self.conn)["sources"]}
         self.assertEqual(health[("fw", "fw01")]["status"], "healthy")
-<<<<<<< HEAD
-        self.assertIsNotNone(health[("fw", "fw01")]["maintenance"])
-=======
         self.assertEqual(len(health[("fw", "fw01")]["maintenance"]), 1)
         self.assertEqual(health[("fw", "fw01")]["maintenance_omitted"], 0)
 
@@ -276,7 +270,6 @@ class EngineTests(unittest.TestCase):
         rows = sources.inventory(self.conn)["sources"]
         self.assertEqual(sorted((r["source"], r["host"]) for r in rows),
                          [("dÉmo", "érin-host"), ("démo", "Érin-host")])
->>>>>>> upstream/main
 
     def test_replayed_old_data_is_one_arrival_and_learning(self):
         # Demo data is dated yesterday but arrives in one upload: no cadence, no alert.
@@ -334,12 +327,8 @@ class NoiseLabTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "quiet")
         cov = attack.evidence(attack.coverage(engine.load_rules(conn, enabled_only=False), {}), lab,
                               simulate.SCENARIOS)
-<<<<<<< HEAD
-        t = next(t for t in cov["techniques"] if t["id"] == "T1562.006")
-=======
         # T1562.006 was revoked. The catalog and this scenario now record T1685.
         t = next(t for t in cov["techniques"] if t["id"] == "T1685")
->>>>>>> upstream/main
         self.assertEqual((t["level"], t["scenarios"]), ("validated", ["log_source_stops"]))
 
 
@@ -369,11 +358,7 @@ class StorylineTests(unittest.TestCase):
     def test_a_real_storyline_run_raises_no_silence_alert(self):
         import os
         import tempfile
-<<<<<<< HEAD
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-=======
         with tempfile.TemporaryDirectory() as tmp:
->>>>>>> upstream/main
             path = os.path.join(tmp, "story.db")
             conn = connect(path)
             init_schema(conn)
@@ -396,12 +381,8 @@ class ApiTests(ServerTestCase):
         viewer = self.client("viewer")
         status, data, _ = viewer.get("/api/sources/health")
         self.assertEqual(status, 200)
-<<<<<<< HEAD
-        self.assertEqual(set(data), {"checked_at", "thresholds", "sources", "summary", "maintenance_windows"})
-=======
         self.assertEqual(set(data), {"checked_at", "thresholds", "sources", "sources_omitted", "summary",
                                      "maintenance_windows", "maintenance_windows_omitted"})
->>>>>>> upstream/main
         self.assertEqual(viewer.post("/api/sources/maintenance", self.window())[0], 403)
         self.assertEqual(viewer.post("/api/sources/maintenance/1/end")[0], 403)
         self.assertEqual(self.client("analyst").post("/api/sources/maintenance", self.window())[0], 403)
@@ -447,9 +428,5 @@ class NestedChildrenTests(unittest.TestCase):
         # el() flattens one level, so `.map(x => [el(...), " "])` renders "[object HTMLSpanElement]"; use flatMap.
         import re
         from pathlib import Path
-<<<<<<< HEAD
-        app = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
-=======
         app = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text()
->>>>>>> upstream/main
         self.assertEqual(re.findall(r"\.map\(\([^)]*\) => \[el\(", app), [])

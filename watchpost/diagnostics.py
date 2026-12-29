@@ -11,20 +11,6 @@ from .db import now_iso
 
 log = logging.getLogger("watchpost")
 
-<<<<<<< HEAD
-_REDACTIONS = [
-    # HTTP bearer / basic credentials (before key=value, which would otherwise eat the scheme word)
-    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
-    # key=value / key: value style secrets
-    (re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|authorization|cookie|session)"
-                r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&]+)"), r"\1\2[REDACTED]"),
-    # Watchpost ingest tokens
-    (re.compile(r"\bwp_[A-Za-z0-9_-]{16,}"), "wp_[REDACTED]"),
-    # JSON "password": "..."
-    (re.compile(r'(?i)("(?:password|passwd|secret|token|api_key)"\s*:\s*)"[^"]*"'), r'\1"[REDACTED]"'),
-]
-
-=======
 # JSON and key=value share this list. Longer names come before token and secret.
 # session_id is not a name here: the word session stops before the underscore.
 _SECRET_NAMES = (
@@ -141,7 +127,6 @@ def _redact_containers(text):
     parts.append(text[pos:])
     return "".join(parts)
 
->>>>>>> upstream/main
 
 def redact(text):
     if text is None:
@@ -149,9 +134,6 @@ def redact(text):
     text = str(text)
     for pattern, repl in _REDACTIONS:
         text = pattern.sub(repl, text)
-<<<<<<< HEAD
-    return text
-=======
     return _redact_containers(text)
 
 
@@ -199,15 +181,10 @@ def _rendered_message(record):
         for part in (record.msg, *extras):
             chunks.append(_as_text(part) if part is not None else "")
         return " ".join(chunks)
->>>>>>> upstream/main
 
 
 class RedactingFilter(logging.Filter):
     def filter(self, record):
-<<<<<<< HEAD
-        record.msg = redact(record.getMessage())
-        record.args = ()
-=======
         record.msg = redact(_rendered_message(record))
         record.args = ()
         # Formatter.format appends traceback text after filters run. Render it here
@@ -225,7 +202,6 @@ class RedactingFilter(logging.Filter):
         if record.stack_info:
             record.stack_info = redact(record.stack_info)
         record.exc_info = None
->>>>>>> upstream/main
         return True
 
 
@@ -240,26 +216,17 @@ def configure_logging(level=logging.INFO):
 
 def describe_exception(exc):
     """Type plus redacted, truncated message. No tracebacks with local variables."""
-<<<<<<< HEAD
-    return f"{type(exc).__name__}: {redact(str(exc))[:300]}"
-=======
     return f"{type(exc).__name__}: {redact(_as_text(exc))[:300]}"
->>>>>>> upstream/main
 
 
 def record_error(conn, component, exc_or_message, guidance=None):
     message = (
         describe_exception(exc_or_message)
         if isinstance(exc_or_message, BaseException)
-<<<<<<< HEAD
-        else redact(exc_or_message)[:500]
-    )
-=======
         else redact(_as_text(exc_or_message))[:500]
     )
     if guidance is not None:
         guidance = redact(_as_text(guidance))
->>>>>>> upstream/main
     log.error("[%s] %s", component, message)
     if conn is None:
         return message

@@ -41,11 +41,7 @@ def add_alert(conn, severity, last_seen, event_ids, status="open", disposition=N
 
 class RiskScoreTests(unittest.TestCase):
     def setUp(self):
-<<<<<<< HEAD
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-=======
         self.tmp = tempfile.TemporaryDirectory()
->>>>>>> upstream/main
         self.conn = connect(os.path.join(self.tmp.name, "t.db"))
         init_schema(self.conn)
 
@@ -112,8 +108,6 @@ class RiskScoreTests(unittest.TestCase):
         only_ips = entities.list_entities(self.conn, {"kind": "src_ip", "limit": "1"})["entities"]
         self.assertEqual([(r["kind"], r["value"]) for r in only_ips], [("src_ip", "203.0.113.9")])
 
-<<<<<<< HEAD
-=======
     def test_list_selects_only_alerts_that_can_score(self):
         loud = add_event(self.conn, ANCHOR, user="mallory", src_ip="203.0.113.9")
         cleared = add_event(self.conn, ANCHOR, user="bob", src_ip="10.0.50.5")
@@ -157,7 +151,6 @@ class RiskScoreTests(unittest.TestCase):
         self.assertEqual([(c["alert_id"], c["weight"], c["counted"]) for c in detail["contributions"]],
                          [(fp, 0.0, False)])
 
->>>>>>> upstream/main
     def test_empty_database_and_unknown_entity(self):
         self.assertEqual(entities.list_entities(self.conn, {})["entities"], [])
         detail = entities.get_entity(self.conn, "user", "nobody")
@@ -260,8 +253,6 @@ class SocMetricsTests(ServerTestCase):
         self.assertIn("time_to_detect", {o["metric"] for o in m["omitted_metrics"]})
         self.assertTrue(all(o["reason"] for o in m["omitted_metrics"]))
 
-<<<<<<< HEAD
-=======
     def test_window_scope_names_hours_and_all_stored_events(self):
         now = utcnow()
         recent, old = iso(now), iso(now - timedelta(hours=48))
@@ -300,22 +291,11 @@ class SocMetricsTests(ServerTestCase):
         self.assertIn("top_failure_ips`, `top_failure_users`, and `events_by_type` count every stored event", api)
         self.assertIn("hours` filters only `events_ingested_window`", api)
 
->>>>>>> upstream/main
 
 class EntityUiTests(unittest.TestCase):
     """No JS runtime in CI: check that the entity links are built with encoded values."""
 
     def test_entity_links_encode_the_value(self):
-<<<<<<< HEAD
-        app = (STATIC / "app.js").read_text(encoding="utf-8")
-        self.assertIn("#entity/${kind}/${encodeURIComponent(value)}", app)
-        self.assertIn("/api/entities/${kind}/${encodeURIComponent(value)}", app)
-        self.assertIn("entityLink(", (STATIC / "dashboard.js").read_text(encoding="utf-8"))
-        # The kind comes from location.hash: it is checked before it reaches the API path ("#entity/../audit").
-        self.assertIn('if (!Object.hasOwn(ENTITY_KINDS, kind)) throw new Error("Unknown entity kind");\n'
-                      "  const e = await api(`/api/entities/${kind}/", app)
-        self.assertIn("#p-entities", (STATIC / "style.css").read_text(encoding="utf-8"))
-=======
         app = (STATIC / "app.js").read_text()
         self.assertIn("#entity/${kind}/${encodeURIComponent(value)}", app)
         self.assertIn("/api/entities/${kind}/${encodeURIComponent(value)}", app)
@@ -324,7 +304,6 @@ class EntityUiTests(unittest.TestCase):
         self.assertIn('if (!Object.hasOwn(ENTITY_KINDS, kind)) throw new Error("Unknown entity kind");\n'
                       '  const e = await readView("entity", () => api(`/api/entities/${kind}/', app)
         self.assertIn("#p-entities", (STATIC / "style.css").read_text())
->>>>>>> upstream/main
 
 
 if __name__ == "__main__":

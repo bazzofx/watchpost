@@ -1,26 +1,17 @@
 """Per-IP token-bucket rate limiting (Watchpost 2.0 / F)."""
 
-<<<<<<< HEAD
-import unittest
-import urllib.error
-import urllib.request
-=======
 import socket
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
->>>>>>> upstream/main
 
 from tests.helpers import ADMIN_PW, ServerTestCase
 from watchpost.config import Config
 from watchpost.ratelimit import TokenBucketLimiter
 
-<<<<<<< HEAD
-=======
 API = Path(__file__).resolve().parent.parent / "docs" / "API.md"
 
->>>>>>> upstream/main
 
 class FakeClock:
     def __init__(self):
@@ -86,8 +77,6 @@ class TokenBucketTests(unittest.TestCase):
         self.assertEqual((config.rate_limit_enabled, config.trust_proxy), (True, False))
 
 
-<<<<<<< HEAD
-=======
 def exchange(port, payload):
     sock = socket.create_connection(("127.0.0.1", port), timeout=5)
     sock.settimeout(5)
@@ -107,7 +96,6 @@ def exchange(port, payload):
         sock.close()
 
 
->>>>>>> upstream/main
 def raw_get(base, path, headers=None):
     req = urllib.request.Request(base + path, headers=headers or {})
     try:
@@ -172,8 +160,6 @@ class TrustedProxyRateLimitTests(ServerTestCase):
         # A malformed header falls back to the peer address.
         self.assertEqual(raw_get(self.base, "/api/health", {"X-Forwarded-For": "not-an-ip"})[0], 200)
 
-<<<<<<< HEAD
-=======
     def test_two_forwarded_for_headers_use_the_peer(self):
         port = self.server.server_address[1]
 
@@ -209,7 +195,6 @@ class TrustedProxyRateLimitTests(ServerTestCase):
         self.assertIn("one `X-Forwarded-For` header", text)
         self.assertIn("Two `X-Forwarded-For` headers", text)
 
->>>>>>> upstream/main
 
 class RateLimitDisabledTests(ServerTestCase):
     def config_overrides(self):

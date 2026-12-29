@@ -6,28 +6,17 @@ import hmac
 import json
 import os
 import secrets
-<<<<<<< HEAD
-=======
 import sqlite3
 from contextlib import contextmanager
->>>>>>> upstream/main
 from datetime import timedelta
 from pathlib import Path
 
 from . import totp
-<<<<<<< HEAD
-from .db import audit, iso, now_iso, parse_iso, transaction, utcnow
-
-ROLES = {"viewer": 1, "analyst": 2, "admin": 3}
-TOKEN_CAPABILITIES = {"read", "ingest", "triage"}
-PBKDF2_ITERATIONS = int(os.environ.get("SIEM_PBKDF2_ITERATIONS", "310000"))
-=======
 from .db import audit, iso, now_iso, parse_iso, row_to_dict, transaction, utcnow
 
 ROLES = {"viewer": 1, "analyst": 2, "admin": 3}
 TOKEN_CAPABILITIES = {"read", "ingest", "triage"}
 PBKDF2_ITERATIONS = int(os.environ.get("SIEM_PBKDF2_ITERATIONS", "600000"))
->>>>>>> upstream/main
 _DUMMY_HASH = None
 MFA_TOKEN_TTL_SECONDS = 300
 SESSION_SEEN_INTERVAL_SECONDS = 60  # last_seen_at is refreshed at most this often per session
@@ -46,19 +35,6 @@ def hash_password(password, iterations=None):
     return f"pbkdf2_sha256${iterations}${base64.b64encode(salt).decode()}${base64.b64encode(digest).decode()}"
 
 
-<<<<<<< HEAD
-def verify_password(password, stored):
-    try:
-        algo, iterations, salt, digest = stored.split("$")
-        if algo != "pbkdf2_sha256":
-            return False
-        candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), base64.b64decode(salt), int(iterations))
-        return hmac.compare_digest(candidate, base64.b64decode(digest))
-    except (ValueError, TypeError):
-        return False
-
-
-=======
 def _stored_iterations(stored):
     """Round count written into a `pbkdf2_sha256` hash, or None when the hash is not that format."""
     try:
@@ -119,7 +95,6 @@ def _store_rehash(conn, row, upgraded):
     return current
 
 
->>>>>>> upstream/main
 def sha256(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -129,8 +104,6 @@ def validate_password_strength(password):
         raise AuthError("password must be at least 12 characters", 400)
     if len(password) > 256:
         raise AuthError("password is too long", 400)
-<<<<<<< HEAD
-=======
     try:
         password.encode()
     except UnicodeEncodeError:
@@ -150,7 +123,6 @@ def _stored_username(conn, username):
 
 def _username_taken(stored):
     raise AuthError(f"a user named {stored!r} already exists", 409)
->>>>>>> upstream/main
 
 
 def create_user(conn, username, password, role, actor="system"):
@@ -159,13 +131,6 @@ def create_user(conn, username, password, role, actor="system"):
     if not isinstance(username, str) or not (3 <= len(username) <= 32) or not username.replace("_", "").isalnum():
         raise AuthError("username must be 3-32 letters, digits, or underscores", 400)
     validate_password_strength(password)
-<<<<<<< HEAD
-    conn.execute(
-        "INSERT INTO users(username, pw_hash, role, created_at) VALUES (?,?,?,?)",
-        (username, hash_password(password), role, now_iso()),
-    )
-    audit(conn, actor, "user_created", username, {"role": role})
-=======
     with transaction(conn):
         stored = _stored_username(conn, username)
         if stored is not None:
@@ -181,7 +146,6 @@ def create_user(conn, username, password, role, actor="system"):
             stored = _stored_username(conn, username)
             _username_taken(stored if stored is not None else username)
         audit(conn, actor, "user_created", username, {"role": role})
->>>>>>> upstream/main
 
 
 def bootstrap_users(conn, config, data_dir):
@@ -213,11 +177,9 @@ def _bootstrap_initial(conn, config, data_dir):
         path = Path(data_dir) / "initial_credentials.txt"
         path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-<<<<<<< HEAD
-=======
         # Mode on open applies only when the file is created. A pre-existing looser file stays loose.
-        os.fchmod(fd, 0o600)
->>>>>>> upstream/main
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w") as handle:
             handle.write("# Watchpost initial credentials. Store them safely, then delete this file.\n")
             for username, password in generated.items():
@@ -242,15 +204,6 @@ def _lockout_settings(conn):
     return get_setting_int(conn, "login_lockout_threshold", 5), get_setting_int(conn, "login_lockout_minutes", 15)
 
 
-<<<<<<< HEAD
-def _check_not_locked(conn, user):
-    if user["locked_until"] and parse_iso(user["locked_until"]) > utcnow():
-        audit(conn, user["username"], "login_blocked", None, {"reason": "locked"})
-        raise AuthError("account temporarily locked after repeated failures; try again later", 429)
-
-
-=======
->>>>>>> upstream/main
 def _count_failure(conn, user_id):
     """Add one failure to the account inside the caller's transaction, locking it at the threshold.
 
@@ -267,39 +220,6 @@ def _count_failure(conn, user_id):
     return bool(locked_until)
 
 
-<<<<<<< HEAD
-def _record_failure(conn, user, detail=None):
-    """Count a failed password toward the per-account lockout. Returns True when it locks."""
-    with transaction(conn):
-        locked = _count_failure(conn, user["id"])
-        audit(conn, user["username"], "login_failed", None, {**(detail or {}), "locked": locked})
-    return locked
-
-
-def _reserve_code_attempt(conn, user_id):
-    """Spend one attempt before a TOTP code is checked: refuse when locked, else count it as a failure now.
-
-    Checking the lock and counting happen in one transaction, so parallel guesses cannot all slip in before
-    the lock lands: at most `threshold` codes are ever checked per lockout window. A correct code then
-    clears the count and the lock (_start_session), and a TOTP step can only be used once, so counting first
-    loses nothing. Returns True when this attempt set the lock.
-    """
-    with transaction(conn):
-        row = conn.execute("SELECT username, locked_until FROM users WHERE id = ?", (user_id,)).fetchone()
-        if row["locked_until"] and parse_iso(row["locked_until"]) > utcnow():
-            audit(conn, row["username"], "login_blocked", None, {"reason": "locked"})
-            locked_out = True
-        else:
-            locked_out = False
-            locked = _count_failure(conn, user_id)
-    if locked_out:
-        raise AuthError("account temporarily locked after repeated failures; try again later", 429)
-    return locked
-
-
-def _start_session(conn, user, ttl_seconds, detail=None):
-    conn.execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (user["id"],))
-=======
 _LOCKED = "account temporarily locked after repeated failures; try again later"
 _EXPIRED = "sign-in step expired; sign in again"
 
@@ -359,30 +279,20 @@ def _consume_slot(conn, user_id, attempt, challenge=None):
 def _start_session(conn, user, ttl_seconds, detail=None, *, public_demo=False):
     if not public_demo:
         conn.execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (user["id"],))
->>>>>>> upstream/main
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(24)
     created = now_iso()
     conn.execute(
-<<<<<<< HEAD
-        "INSERT INTO sessions(token_hash, user_id, csrf_token, created_at, expires_at, sid, last_seen_at)"
-        " VALUES (?,?,?,?,?,?,?)",
-        (sha256(token), user["id"], csrf, created, iso(utcnow() + timedelta(seconds=ttl_seconds)),
-         secrets.token_hex(8), created),
-=======
         "INSERT INTO sessions(token_hash, user_id, csrf_token, created_at, expires_at, sid, last_seen_at, public_demo)"
         " VALUES (?,?,?,?,?,?,?,?)",
         (sha256(token), user["id"], csrf, created, iso(utcnow() + timedelta(seconds=ttl_seconds)),
          secrets.token_hex(8), created, public_demo),
->>>>>>> upstream/main
     )
     conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now_iso(),))
     audit(conn, user["username"], "login", None, detail)
     return token, csrf, {"username": user["username"], "role": user["role"]}
 
 
-<<<<<<< HEAD
-=======
 DEMO_SESSION_MAX_SECONDS = 7200
 
 
@@ -446,71 +356,11 @@ def _reject_disabled_login(conn, user, password):
     raise AuthError("invalid username or password")
 
 
->>>>>>> upstream/main
 def login(conn, username, password, ttl_seconds):
     """Check the password. Returns (token, csrf, user), or an MfaChallenge when the account has TOTP enrolled.
 
     For an enrolled account the password step does not reset the failure count: only a correct code does,
     so knowing the password does not buy unlimited code guesses.
-<<<<<<< HEAD
-    """
-    global _DUMMY_HASH
-    user = conn.execute("SELECT * FROM users WHERE username = ?", (str(username)[:64],)).fetchone()
-    if user is None:
-        # Spend comparable time so response timing does not reveal valid usernames.
-        _DUMMY_HASH = _DUMMY_HASH or hash_password("dummy-password-for-timing")
-        verify_password(str(password), _DUMMY_HASH)
-        audit(conn, "anonymous", "login_failed", None, {"reason": "unknown user"})
-        raise AuthError("invalid username or password")
-    if user["disabled"]:
-        raise AuthError("invalid username or password")
-    _check_not_locked(conn, user)
-    if not verify_password(str(password), user["pw_hash"]):
-        _record_failure(conn, user)
-        raise AuthError("invalid username or password")
-    if user["totp_secret"]:
-        mfa_token = secrets.token_urlsafe(32)
-        conn.execute("DELETE FROM mfa_pending WHERE expires_at < ?", (now_iso(),))
-        conn.execute("INSERT INTO mfa_pending(token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)",
-                     (sha256(mfa_token), user["id"], now_iso(),
-                      iso(utcnow() + timedelta(seconds=MFA_TOKEN_TTL_SECONDS))))
-        audit(conn, user["username"], "login_mfa_challenge", None)
-        return MfaChallenge(mfa_token)
-    return _start_session(conn, user, ttl_seconds)
-
-
-def complete_mfa(conn, mfa_token, code, ttl_seconds):
-    """Second login step: a pending token from login() plus a current TOTP code. Returns (token, csrf, user).
-
-    A wrong code counts toward the same lockout as a wrong password. The pending token may be retried until
-    it expires or the account locks, and is consumed by the first success.
-    """
-    if not isinstance(mfa_token, str) or not mfa_token:
-        raise AuthError("sign-in step expired; sign in again")
-    pending = conn.execute(
-        "SELECT p.expires_at, u.* FROM mfa_pending p JOIN users u ON u.id = p.user_id WHERE p.token_hash = ?",
-        (sha256(mfa_token),),
-    ).fetchone()
-    if pending is None or parse_iso(pending["expires_at"]) < utcnow() or pending["disabled"] \
-            or not pending["totp_secret"]:
-        raise AuthError("sign-in step expired; sign in again")
-    locked = _reserve_code_attempt(conn, pending["id"])
-    step = totp.verify(pending["totp_secret"], code, pending["totp_last_step"])
-    if step is None:
-        if locked:
-            conn.execute("DELETE FROM mfa_pending WHERE user_id = ?", (pending["id"],))
-        audit(conn, pending["username"], "login_failed", None, {"reason": "mfa", "locked": locked})
-        raise AuthError("invalid authentication code")
-    # Both checks are single statements, so two requests racing with the same token or code cannot both win.
-    if not conn.execute("DELETE FROM mfa_pending WHERE token_hash = ?", (sha256(mfa_token),)).rowcount:
-        raise AuthError("sign-in step expired; sign in again")
-    if not _claim_step(conn, pending["id"], step):
-        if locked:
-            conn.execute("DELETE FROM mfa_pending WHERE user_id = ?", (pending["id"],))
-        audit(conn, pending["username"], "login_failed", None, {"reason": "mfa", "locked": locked})
-        raise AuthError("invalid authentication code")
-    return _start_session(conn, pending, ttl_seconds, {"mfa": True})
-=======
 
     Usernames are 3–32 characters. A value outside that is rejected before the lookup and is not sliced,
     so a longer string cannot match a stored prefix.
@@ -622,7 +472,6 @@ def complete_mfa(conn, mfa_token, code, ttl_seconds):
     if _locked(current):
         raise AuthError(_LOCKED, 429)
     raise AuthError("invalid authentication code")
->>>>>>> upstream/main
 
 
 def _claim_step(conn, user_id, step):
@@ -633,16 +482,6 @@ def _claim_step(conn, user_id, step):
 
 
 def logout(conn, token):
-<<<<<<< HEAD
-    conn.execute("DELETE FROM sessions WHERE token_hash = ?", (sha256(token),))
-
-
-def session_user(conn, token):
-    if not token:
-        return None
-    row = conn.execute(
-        "SELECT u.username, u.role, u.disabled, s.csrf_token, s.expires_at, s.sid, s.last_seen_at FROM sessions s"
-=======
     # A bearer request can reach logout with no session cookie. sha256(None) must not 500.
     if not isinstance(token, str) or not token:
         return
@@ -655,31 +494,22 @@ def session_user(conn, token, *, public_demo=False):
     row = conn.execute(
         "SELECT u.username, u.role, u.disabled, u.totp_secret, s.csrf_token, s.expires_at, s.sid,"
         " s.last_seen_at, s.public_demo FROM sessions s"
->>>>>>> upstream/main
         " JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
         (sha256(token),),
     ).fetchone()
     if row is None or row["disabled"] or parse_iso(row["expires_at"]) < utcnow():
         return None
-<<<<<<< HEAD
-=======
     if row["public_demo"] and not (public_demo and _demo_viewer(row)):
         return None
->>>>>>> upstream/main
     now = utcnow()
     if not row["last_seen_at"] or \
             (now - parse_iso(row["last_seen_at"])).total_seconds() >= SESSION_SEEN_INTERVAL_SECONDS:
         conn.execute("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?", (iso(now), sha256(token)))
-<<<<<<< HEAD
-    return {"username": row["username"], "role": row["role"], "csrf": row["csrf_token"], "via": "session",
-            "sid": row["sid"]}
-=======
     user = {"username": row["username"], "role": row["role"], "csrf": row["csrf_token"], "via": "session",
             "sid": row["sid"]}
     if row["public_demo"]:
         user["public_demo"] = True
     return user
->>>>>>> upstream/main
 
 
 # --- TOTP enrollment ------------------------------------------------------------------------
@@ -740,28 +570,6 @@ def mfa_disable(conn, username, code):
             return {"enabled": False}
         raise AuthError("two-factor authentication is not on", 409)
     # Same budget as signing in, so a stolen session cannot guess codes to turn the second factor off.
-<<<<<<< HEAD
-    _reserve_code_attempt(conn, user["id"])
-    step = totp.verify(user["totp_secret"], code, user["totp_last_step"])
-    if step is None or not _claim_step(conn, user["id"], step):
-        audit(conn, username, "mfa_disable_failed", username)
-        raise AuthError("invalid authentication code", 400)
-    conn.execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (user["id"],))
-    _clear_mfa(conn, user["id"])
-    audit(conn, username, "mfa_disabled", username)
-    return {"enabled": False}
-
-
-def mfa_admin_reset(conn, username, actor):
-    """The recovery path: an admin turns off another user's TOTP. There are no recovery codes."""
-    if username == actor:
-        raise AuthError("use your own disable step (with a current code) for your account", 400)
-    user = _user_row(conn, username)
-    if not user["totp_secret"] and not user["totp_pending"]:
-        raise AuthError("that user has no two-factor authentication to reset", 409)
-    _clear_mfa(conn, user["id"])
-    audit(conn, actor, "mfa_reset", username)
-=======
     with _verification_slot(conn, user["id"]) as attempt:
         step = totp.verify(user["totp_secret"], code, user["totp_last_step"])
         with transaction(conn):
@@ -809,26 +617,11 @@ def mfa_admin_reset(conn, username, actor):
             raise AuthError("that user has no two-factor authentication to reset", 409)
         _clear_mfa(conn, user["id"])
         audit(conn, actor, "mfa_reset", user["username"])
->>>>>>> upstream/main
     return {"enabled": False}
 
 
 # --- Sessions -------------------------------------------------------------------------------
 
-<<<<<<< HEAD
-def list_sessions(conn, username=None, current_sid=None):
-    """Active sessions (all users when `username` is None). Never includes the token or its hash."""
-    sql = ("SELECT s.sid, u.username, s.created_at, s.last_seen_at, s.expires_at FROM sessions s"
-           " JOIN users u ON u.id = s.user_id WHERE s.expires_at >= ?")
-    args = [now_iso()]
-    if username is not None:
-        sql += " AND u.username = ?"
-        args.append(username)
-    rows = conn.execute(sql + " ORDER BY s.created_at DESC", args).fetchall()
-    return [{"id": r["sid"], "username": r["username"], "created_at": r["created_at"],
-             "last_seen_at": r["last_seen_at"], "expires_at": r["expires_at"],
-             "current": r["sid"] == current_sid} for r in rows]
-=======
 # Active sessions returned by the list routes, newest by created_at then sid.
 SESSION_LIST_LIMIT = 100
 # API tokens, newest by id. A revoked row in that page keeps revoked_at.
@@ -865,7 +658,6 @@ def list_sessions(conn, username=None, current_sid=None, limit=SESSION_LIST_LIMI
                "last_seen_at": r["last_seen_at"], "expires_at": r["expires_at"],
                "current": r["sid"] == current_sid} for r in rows]
     return listed, total - len(listed)
->>>>>>> upstream/main
 
 
 def revoke_session(conn, sid, actor, owner=None):
@@ -883,8 +675,6 @@ def revoke_session(conn, sid, actor, owner=None):
     return {"ok": True}
 
 
-<<<<<<< HEAD
-=======
 def list_api_tokens(conn, limit=TOKEN_LIST_LIMIT):
     """API tokens, newest id first, and how many the limit left out.
 
@@ -900,7 +690,6 @@ def list_api_tokens(conn, limit=TOKEN_LIST_LIMIT):
     return rows, total - len(rows)
 
 
->>>>>>> upstream/main
 def create_api_token(conn, name, actor, role="analyst", capabilities=None, expires_in_days=None):
     if not isinstance(name, str) or not (1 <= len(name.strip()) <= 64):
         raise AuthError("token name must be 1-64 characters", 400)
@@ -930,11 +719,7 @@ def create_api_token(conn, name, actor, role="analyst", capabilities=None, expir
     return token
 
 
-<<<<<<< HEAD
-def token_user(conn, token):
-=======
 def token_user(conn, token, *, record_use=True):
->>>>>>> upstream/main
     """Return a bearer principal when the token is active and unexpired."""
     if not token or not token.startswith("wp_"):
         return None
@@ -954,12 +739,8 @@ def token_user(conn, token, *, record_use=True):
             or len(set(capabilities)) != len(capabilities) or not set(capabilities) <= TOKEN_CAPABILITIES \
             or row["role"] == "viewer" and capabilities != ["read"]:
         return None
-<<<<<<< HEAD
-    conn.execute("UPDATE api_tokens SET last_used_at = ? WHERE id = ?", (now_iso(), row["id"]))
-=======
     if record_use:
         conn.execute("UPDATE api_tokens SET last_used_at = ? WHERE id = ?", (now_iso(), row["id"]))
->>>>>>> upstream/main
     return {"username": f"token:{row['name']}", "role": row["role"],
             "capabilities": capabilities, "via": "token"}
 

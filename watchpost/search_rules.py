@@ -7,11 +7,6 @@
 
 The filter is matched in Python over the event dicts the engine already scans (engine.RULE_EVENT_FIELDS),
 with the hunt's SQL semantics: same fields and value checks, a trailing `*` on an unquoted value is a prefix
-<<<<<<< HEAD
-match, message terms are "contains", NOT keeps events missing the field, and comparisons fold case the way
-SQLite does (ASCII only): user equality, every prefix match and message contains ignore ASCII case; other
-equality is exact. tests/test_search_rules.py cross-checks this matcher against hunt.compile_query in SQL.
-=======
 match, message terms are "contains", NOT keeps events missing the field, and a bytes term uses the
 same >=, >, <=, < or = comparison as the hunt. Comparisons fold case the way SQLite does
 (ASCII only): user, host, source, outcome, and batch_id equality, every prefix match and message contains ignore ASCII case.
@@ -27,7 +22,6 @@ event_type, and severity stays the stored spelling.
 `src_ip`, `dest_ip`, and `ip` equality use the address form ingest stores;
 a prefix stays the typed text. tests/test_search_rules.py cross-checks this matcher against
 hunt.compile_query in SQL.
->>>>>>> upstream/main
 
 Hunt fields the engine does not load (outcome, severity, batch_id) are refused, and so are time terms: the
 window replaces them. The rule's params are the compiled definition; only `threshold` and `window_seconds`
@@ -45,10 +39,7 @@ from datetime import timedelta
 from . import attack
 from . import hunt
 from . import sigma
-<<<<<<< HEAD
-=======
 from .queries import QueryError, canonical_ip, catalog_name, synthetic_flag
->>>>>>> upstream/main
 from .db import iso, parse_iso
 from .normalize import EventError, parse_timestamp
 
@@ -66,11 +57,7 @@ DEFINITION_KEYS = {"name", "group_by", "threshold", "window_minutes", "severity"
 NOT_LOADED = ("outcome", "severity", "batch_id")
 TIME_FIELDS = ("last", "since", "until")
 GROUP_BY = [f for f in hunt.GROUPABLE if f not in NOT_LOADED and f != "synthetic"]
-<<<<<<< HEAD
-SAMPLE_FIELDS = sigma.SAMPLE_FIELDS | {"source"}
-=======
 SAMPLE_FIELDS = sigma.SAMPLE_FIELDS | {"source", "synthetic", "threat"}
->>>>>>> upstream/main
 SAMPLE_BASE = "2024-01-01T00:00:00.000Z"  # sample events without a ts are one second apart from here
 
 _ASCII_FOLD = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
@@ -139,31 +126,17 @@ def _predicate(term):
     if kind == "port":
         port = int(value)
         return lambda e: e.get("dest_port") == port
-<<<<<<< HEAD
-    if kind == "flag":
-        flag = hunt.FLAGS[value.lower()]
-=======
     if kind == "bytes":
         op, number = hunt.bytes_bound(value)
         return lambda e, op=op, number=number: hunt.bytes_matches(e.get("bytes"), op, number)
     if kind == "flag":
         # ASCII letters only, the same fold as the hunt and event search. Not str.lower().
         flag = synthetic_flag(value)
->>>>>>> upstream/main
         return lambda e: e.get("synthetic") == flag
     if kind == "ip":
         if prefix is not None:
             p = _fold(prefix)
             return lambda e: _starts(e.get("src_ip"), p) or _starts(e.get("dest_ip"), p)
-<<<<<<< HEAD
-        return lambda e: e.get("src_ip") == value or e.get("dest_ip") == value
-    if prefix is not None:
-        p = _fold(prefix)
-        return lambda e: _starts(e.get(column), p)
-    if field == "user":  # COLLATE NOCASE
-        folded = _fold(value)
-        return lambda e: isinstance(e.get("user"), str) and _fold(e["user"]) == folded
-=======
         address = canonical_ip(value, field)
         return lambda e: e.get("src_ip") == address or e.get("dest_ip") == address
     if prefix is not None:
@@ -180,7 +153,6 @@ def _predicate(term):
     if field in ("user", "host", "source", "outcome", "batch_id"):
         folded = _fold(value)
         return lambda e: isinstance(e.get(column), str) and _fold(e[column]) == folded
->>>>>>> upstream/main
     return lambda e: e.get(column) == value
 
 
@@ -293,15 +265,9 @@ def run(events, params):
     for e in events:
         key = e.get(column)
         if key is not None and key != "" and match(e):
-<<<<<<< HEAD
-            # Accounts group case-insensitively, as the user: filter matches them (and entities.py keys them):
-            # otherwise "alice", "Alice" and "ALICE" would each stay under the threshold.
-            groups[str(key).lower() if params["group_by"] == "user" else str(key)].append(e)
-=======
             # Accounts group with the ASCII fold the user: filter uses. Alice and alice share a key;
             # ÉRIN and érin stay two keys. Other fields stay the stored spelling.
             groups[_fold(str(key)) if params["group_by"] == "user" else str(key)].append(e)
->>>>>>> upstream/main
     findings = []
     for key, group in groups.items():
         group.sort(key=lambda e: (rules_mod._epoch(e), e["id"]))
@@ -321,15 +287,6 @@ def run(events, params):
 
 # --- Labeled sample --------------------------------------------------------------------------
 
-<<<<<<< HEAD
-def validate_sample(sample):
-    """Sigma's sample shape and checks (sigma.validate_sample), plus `source`, and every `ts` parsed. Events
-    without a ts get one: one second apart, in list order."""
-    try:
-        out = sigma.validate_sample(sample, SAMPLE_FIELDS)
-    except sigma.SigmaError as exc:
-        raise SearchRuleError(str(exc))
-=======
 def _synthetic_text(value):
     """A string Sigma's sample check accepts for a synthetic flag.
 
@@ -399,7 +356,6 @@ def validate_sample(sample):
     except sigma.SigmaError as exc:
         raise SearchRuleError(str(exc))
     event_types = hunt.ENUMS["event_type"]
->>>>>>> upstream/main
     for side in ("malicious", "benign"):
         for n, e in enumerate(out[side]):
             if e.get("ts") is not None:
@@ -407,13 +363,10 @@ def validate_sample(sample):
                     e["ts"] = parse_timestamp(e["ts"])
                 except EventError as exc:
                     raise SearchRuleError(f"sample.{side}[{n}].ts: {exc}")
-<<<<<<< HEAD
-=======
             try:
                 _stored_sample_event(e, event_types)
             except QueryError as exc:
                 raise SearchRuleError(f"sample.{side}[{n}].synthetic: {exc}") from None
->>>>>>> upstream/main
     return out
 
 

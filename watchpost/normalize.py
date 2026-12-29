@@ -1,11 +1,7 @@
 """Parse and normalize raw security events into the Watchpost schema.
 
 Normalized event fields:
-<<<<<<< HEAD
-    ts, source, host, event_type, outcome, severity, user, src_ip, dest_ip, dest_port, bytes, http_status, message, raw
-=======
     ts, source, host, event_type, outcome, severity, user, src_ip, dest_ip, dest_port, bytes, message, raw
->>>>>>> upstream/main
 
 Every input record either becomes a normalized event or a rejection with a reason.
 Nothing is dropped silently.
@@ -19,14 +15,9 @@ import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote_plus
 
-<<<<<<< HEAD
-from .db import iso, utcnow
-from .diagnostics import redact
-=======
 from . import firewall
 from .db import iso, utcnow
 from .diagnostics import redact_cut
->>>>>>> upstream/main
 
 EVENT_TYPES = {
     "auth_failure", "auth_success", "account_lockout", "user_created",
@@ -38,11 +29,7 @@ EVENT_TYPES = {
     "privilege_escalation",
 }
 SEVERITIES = ["info", "low", "medium", "high", "critical"]
-<<<<<<< HEAD
-FORMATS = {"json", "jsonl", "csv", "authlog", "weblog", "nginx_error"}
-=======
 FORMATS = {"json", "jsonl", "csv", "authlog", "weblog"}
->>>>>>> upstream/main
 
 DEFAULT_SEVERITY = {
     "auth_failure": "low",
@@ -79,9 +66,6 @@ WINDOWS_EVENT_IDS = {
     4720: "user_created", 4672: "privilege_use", 4688: "process_start",
     4648: "privilege_escalation",  # logon with explicit credentials (runas)
     4663: "file_access",
-<<<<<<< HEAD
-}
-=======
     4771: "auth_failure",  # Kerberos pre-authentication failed
     5145: "file_access",  # detailed file share
     5152: "fw_deny", 5157: "fw_deny",  # Windows Filtering Platform packet blocked
@@ -91,26 +75,10 @@ WINDOWS_EVENT_IDS = {
 WINDOWS_STATUS_IDS = {4768: ("auth_success", "auth_failure"), 4769: ("auth_success", "auth_failure"),
                       4776: ("auth_success", "auth_failure")}
 _WINDOWS_STATUS_KEYS = ("Status", "status", "ErrorCode", "ResultCode")
->>>>>>> upstream/main
 
 FIELD_ALIASES = {
     "ts": ["ts", "timestamp", "@timestamp", "time", "TimeCreated", "event_time"],
     "source": ["source", "log_source", "Channel"],
-<<<<<<< HEAD
-    "host": ["host", "hostname", "Computer", "device"],
-    "event_type": ["event_type", "type", "action", "category"],
-    "outcome": ["outcome", "result", "status"],
-    "severity": ["severity", "level"],
-    "user": ["user", "username", "user_name", "TargetUserName", "account"],
-    "src_ip": ["src_ip", "source_ip", "client_ip", "ip", "IpAddress", "remote_addr"],
-    "dest_ip": ["dest_ip", "destination_ip", "server_ip", "dst_ip"],
-    "dest_port": ["dest_port", "destination_port", "dst_port", "dport"],
-    "bytes": ["bytes", "bytes_out", "bytes_sent", "sent_bytes", "out_bytes"],
-    # Deliberately *not* aliased from "status": that name already maps onto `outcome`, and the two
-    # are different ideas (a 404 is a failure, but a 200 is not a success of anything in
-    # particular). A source that logs the code as `status` alone keeps setting `outcome`.
-    "http_status": ["http_status", "status_code", "response_code"],
-=======
     "host": ["host", "hostname", "Computer", "ComputerName", "device"],
     "event_type": ["event_type", "type", "action", "category"],
     "outcome": ["outcome", "result", "status"],
@@ -122,7 +90,6 @@ FIELD_ALIASES = {
                 "DestinationIp"],
     "dest_port": ["dest_port", "destination_port", "dst_port", "dport", "DestPort", "DestinationPort"],
     "bytes": ["bytes", "bytes_out", "bytes_sent", "sent_bytes", "out_bytes"],
->>>>>>> upstream/main
     "message": ["message", "msg", "description"],
 }
 
@@ -130,23 +97,15 @@ MAX_LEN = {"source": 64, "host": 128, "user": 128, "message": 2000, "raw": 4000}
 MAX_BYTES = 10 ** 15
 MAX_FUTURE = timedelta(days=1)
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
-<<<<<<< HEAD
-_SOURCE_RE = re.compile(r"^[A-Za-z0-9_.:\-]{1,64}$")
-=======
 _SOURCE_RE = re.compile(r"[A-Za-z0-9_.:\-]{1,64}")
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
->>>>>>> upstream/main
 
 
 class EventError(ValueError):
     pass
 
 
-<<<<<<< HEAD
-def clean_text(value, field):
-=======
 def clean_text(value, field, *, truncate=True):
->>>>>>> upstream/main
     if value is None:
         return None
     if isinstance(value, dict):
@@ -154,15 +113,6 @@ def clean_text(value, field, *, truncate=True):
         if value is None:
             return None
     text = _CONTROL.sub(" ", str(value)).strip()
-<<<<<<< HEAD
-    if not text or text == "-":
-        return None
-    return text[: MAX_LEN.get(field, 256)]
-
-
-def validate_source(source):
-    if not source or not _SOURCE_RE.match(source):
-=======
     if _SURROGATE.search(text):
         raise EventError(f"{field} must be valid UTF-8 text")
     if not text or text == "-":
@@ -182,7 +132,6 @@ def stored_text(value, field):
 
 def validate_source(source):
     if not isinstance(source, str) or not _SOURCE_RE.fullmatch(source):
->>>>>>> upstream/main
         raise EventError("source must be 1-64 chars of letters, digits, _ . : -")
     return source
 
@@ -197,11 +146,8 @@ def parse_timestamp(value, now=None):
             dt = datetime.fromtimestamp(seconds, tz=timezone.utc)
         else:
             text = str(value).strip().replace("Z", "+00:00")
-<<<<<<< HEAD
-=======
             # Windows SystemTime has 7 fractional digits; fromisoformat stops at 6.
             text = re.sub(r"(\.\d{6})\d+", r"\1", text)
->>>>>>> upstream/main
             if " " in text and "T" not in text:
                 text = text.replace(" ", "T", 1)
             dt = datetime.fromisoformat(text)
@@ -250,18 +196,6 @@ def _pick(record, field):
     return None
 
 
-<<<<<<< HEAD
-def normalize_type(record):
-    event_id = record.get("EventID", record.get("event_id"))
-    if event_id is not None:
-        try:
-            mapped = WINDOWS_EVENT_IDS.get(int(event_id))
-        except (TypeError, ValueError):
-            mapped = None
-        if mapped:
-            return mapped
-    raw_type = _pick(record, "event_type")
-=======
 def _coerce_event_id(value):
     """Windows exports EventID as an int, a string, or {"#text": 4625}."""
     if isinstance(value, dict):
@@ -416,7 +350,6 @@ def normalize_type(record):
         action = record["event"].get("action")
         if isinstance(action, str):
             raw_type = action
->>>>>>> upstream/main
     if raw_type is None:
         return "other"
     key = re.sub(r"[\s\-]+", "_", str(raw_type).strip().lower())
@@ -469,11 +402,8 @@ def normalize_record(record, default_source, now=None):
     original = record
     if is_cloudtrail(record):
         record = {k: v for k, v in from_cloudtrail(record).items() if v is not None}
-<<<<<<< HEAD
-=======
     else:
         record = _flatten_windows(record)
->>>>>>> upstream/main
     event_type = normalize_type(record)
     severity = _pick(record, "severity")
     if severity is None:
@@ -500,16 +430,8 @@ def normalize_record(record, default_source, now=None):
         "dest_ip": parse_ip(_pick(record, "dest_ip"), "dest_ip"),
         "dest_port": parse_int(_pick(record, "dest_port"), "dest_port", 65535),
         "bytes": parse_int(_pick(record, "bytes"), "bytes", MAX_BYTES),
-<<<<<<< HEAD
-        # 100-599 is the range a response code can occupy. nginx error.log lines carry no code, so
-        # this stays NULL for them, which is also how the error-log rule tells the two apart.
-        "http_status": parse_int(_pick(record, "http_status"), "http_status", 599),
-        "message": redact(clean_text(_pick(record, "message"), "message")),
-        "raw": redact(raw)[: MAX_LEN["raw"]],
-=======
         "message": stored_text(_pick(record, "message"), "message"),
         "raw": redact_cut(raw, MAX_LEN["raw"]),
->>>>>>> upstream/main
     }
 
 
@@ -517,11 +439,7 @@ def normalize_record(record, default_source, now=None):
 
 _SYSLOG_PREFIX = re.compile(
     r"^(?:(?P<iso>\d{4}-\d{2}-\d{2}T\S+)|(?P<bsd>[A-Z][a-z]{2}\s+\d{1,2}\s\d{2}:\d{2}:\d{2}))"
-<<<<<<< HEAD
-    r"\s+(?P<host>\S+)\s+(?P<prog>[\w\-/.]+)(?:\[\d+\])?:\s*(?P<msg>.*)$"
-=======
     r"\s+(?P<host>\S+)\s+(?P<prog>%?[\w\-/.]+)(?:\[\d+\])?:\s*(?P<msg>.*)$"
->>>>>>> upstream/main
 )
 _SSH_PATTERNS = [
     (re.compile(r"^Failed (?:password|publickey|keyboard-interactive/pam) for (?:invalid user )?"
@@ -544,10 +462,6 @@ _SSH_PATTERNS = [
     (re.compile(r"^(?P<ip>\d{1,3}(?:\.\d{1,3}){3}):\d+ \[(?P<user>[^\]]+)\] Peer Connection Initiated"),
      "vpn_login"),
 ]
-<<<<<<< HEAD
-_FIREWALL_ACTIONS = {"BLOCK": "fw_deny", "DENY": "fw_deny", "DROP": "fw_deny", "REJECT": "fw_deny",
-                     "ALLOW": "fw_allow", "ACCEPT": "fw_allow"}
-=======
 _FIREWALL_ACTIONS = {
     "BLOCK": "fw_deny", "DENY": "fw_deny", "DROP": "fw_deny", "REJECT": "fw_deny",
     "DROPPED": "fw_deny", "DENIED": "fw_deny", "REJECTED": "fw_deny", "BLOCKED": "fw_deny",
@@ -711,29 +625,10 @@ def _match_extra_auth(message):
     if found:
         return "auth_failure", {"user": found.group("user")}
     return _match_firewall(message)
->>>>>>> upstream/main
 
 
 def normalize_authlog_line(line, default_source, year=None, now=None):
     now = now or utcnow()
-<<<<<<< HEAD
-    match = _SYSLOG_PREFIX.match(line.strip())
-    if not match:
-        raise EventError("line is not in syslog format")
-    if match.group("iso"):
-        ts_value = match.group("iso")
-    else:
-        # BSD syslog has no year or zone: assume UTC and the given/current year,
-        # rolling back a year if that would put the event in the future.
-        parts = match.group("bsd").split()
-        stamp = f"{parts[0]} {int(parts[1]):02d} {parts[2]}"
-        dt = datetime.strptime(f"{year or now.year} {stamp}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc)
-        if year is None and dt > now + MAX_FUTURE:
-            dt = dt.replace(year=dt.year - 1)
-        ts_value = iso(dt)
-
-    message = match.group("msg")
-=======
     parts = _syslog_parts(line)
     if not parts:
         raise EventError("line is not in syslog format")
@@ -754,7 +649,6 @@ def normalize_authlog_line(line, default_source, year=None, now=None):
         ts_value = iso(dt)
 
     message = parts["msg"]
->>>>>>> upstream/main
     event_type, fields = "other", {}
     for pattern, kind in _SSH_PATTERNS:
         found = pattern.search(message)
@@ -762,17 +656,6 @@ def normalize_authlog_line(line, default_source, year=None, now=None):
             fields = found.groupdict()
             event_type = _FIREWALL_ACTIONS[fields["action"]] if kind == "firewall" else kind
             break
-<<<<<<< HEAD
-
-    record = {
-        "ts": ts_value, "host": match.group("host"), "event_type": event_type,
-        "user": fields.get("user"), "src_ip": fields.get("ip"), "dest_ip": fields.get("dst"),
-        "dest_port": fields.get("dpt"), "message": message,
-        "program": match.group("prog"),
-    }
-    event = normalize_record(record, default_source, now)
-    event["raw"] = redact(line.strip())[: MAX_LEN["raw"]]
-=======
     appliance = firewall.parse(parts["prog"], message) if event_type == "other" else None
     if event_type == "other" and not appliance:
         extra = _match_extra_auth(message)
@@ -793,21 +676,12 @@ def normalize_authlog_line(line, default_source, year=None, now=None):
         record["bytes"] = fields["bytes"]
     event = normalize_record(record, default_source, now)
     event["raw"] = redact_cut(line.strip(), MAX_LEN["raw"])
->>>>>>> upstream/main
     return event
 
 
 # --- Web server access logs (nginx / Apache combined) --------------------------------
 
 _WEBLOG = re.compile(
-<<<<<<< HEAD
-    r'^(?P<ip>\S+) \S+ (?P<user>\S+) \[(?P<time>[^\]]+)\] "(?P<method>[A-Z]{3,10}) (?P<path>\S+)(?: [^"]*)?" '
-    r'(?P<status>\d{3}) (?P<size>\d+|-)(?: "(?P<referer>[^"]*)" "(?P<agent>[^"]*)")?'
-)
-SCAN_PATHS = ("/.env", "/.git", "/.svn", "/.aws", "/.ds_store", "/.htaccess", "/wp-login.php", "/wp-admin",
-              "/xmlrpc.php", "/phpmyadmin", "/pma/", "/server-status", "/cgi-bin/", "/actuator",
-              "/vendor/phpunit", "/boot.ini", "/etc/passwd", "/config.php", "/admin.php", "/manager/html")
-=======
     r'^(?:(?P<vhost>\S+) )?(?P<ip>\S+) \S+ (?P<user>\S+) \[(?P<time>[^\]]+)\] '
     r'"(?:-|(?P<method>[A-Z]{3,10}) (?P<path>\S+)(?: [^"]*)?)" '
     r'(?P<status>\d{3}) (?P<size>\d+|-)(?: "(?P<referer>[^"]*)" "(?P<agent>[^"]*)")?'
@@ -827,7 +701,6 @@ SCAN_PATHS = ("/.env", "/.git", "/.svn", "/.aws", "/.ds_store", "/.htaccess", "/
               "/vendor/phpunit", "/boot.ini", "/etc/passwd", "/config.php", "/admin.php", "/manager/html",
               "/wp-config.php", "/.ssh/", "/id_rsa", "/hnap1", "/boaform/", "/jmx-console",
               "/invoker/jmxinvokerservlet", "/solr/admin", "/manager/text")
->>>>>>> upstream/main
 _SCAN_PATTERN = re.compile(
     r"union\s+(?:all\s+)?select|'\s*or\s+'?\d|\bor\s+1\s*=\s*1|sleep\(\s*\d|benchmark\(|information_schema"
     r"|\.\./|<script|\$\{jndi:", re.I)
@@ -836,9 +709,6 @@ _SCANNER_AGENT = re.compile(r"nikto|sqlmap|nmap|masscan|zgrab|gobuster|dirbuster
 
 def classify_web_request(path, status, agent=None):
     """web_scan for scanner paths, injection patterns, or scanner user agents; web_error for 5xx."""
-<<<<<<< HEAD
-    decoded = unquote_plus(path or "").lower()
-=======
     decoded = path or ""
     for _ in range(2):  # %252e%252e is still encoded after one pass
         nxt = unquote_plus(decoded)
@@ -846,7 +716,6 @@ def classify_web_request(path, status, agent=None):
             break
         decoded = nxt
     decoded = decoded.lower()
->>>>>>> upstream/main
     if any(p in decoded for p in SCAN_PATHS) or _SCAN_PATTERN.search(decoded) \
             or (agent and _SCANNER_AGENT.search(agent)):
         return "web_scan"
@@ -855,101 +724,6 @@ def classify_web_request(path, status, agent=None):
     return "web_request"
 
 
-<<<<<<< HEAD
-def normalize_weblog_line(line, default_source, now=None):
-    match = _WEBLOG.match(line.strip())
-    if not match:
-        raise EventError("line is not in combined access log format")
-    try:
-        dt = datetime.strptime(match.group("time"), "%d/%b/%Y:%H:%M:%S %z")
-    except ValueError:
-        raise EventError("unparseable access log timestamp")
-    status = int(match.group("status"))
-    path = match.group("path")
-    record = {
-        "ts": iso(dt), "event_type": classify_web_request(path, status, match.group("agent")),
-        "user": match.group("user"), "src_ip": match.group("ip"),
-        "outcome": "failure" if status >= 400 else "success",
-        "bytes": match.group("size"),
-        # The code as a field of its own. Rules that care about *what* was answered (403 probing,
-        # 401 brute force, 5xx breakage) read this rather than re-parsing the message.
-        "http_status": status,
-        "message": f"{match.group('method')} {path[:500]} -> {status}"
-                   + (f" ua={match.group('agent')[:120]}" if match.group("agent") not in (None, "", "-") else ""),
-    }
-    event = normalize_record(record, default_source, now)
-    event["raw"] = redact(line.strip())[: MAX_LEN["raw"]]
-    return event
-
-
-# --- nginx error logs ------------------------------------------------------------------
-
-# 2026/10/03 08:50:02 [error] 1234#1234: *5678 open() "/var/www/html/.env" failed (...)
-# Older builds omit the `*connection` field, hence the optional group.
-_NGINX_ERROR = re.compile(
-    r"^(?P<time>\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[(?P<level>[a-z]+)\] "
-    r"(?P<pid>\d+)#(?P<tid>\d+): (?:\*(?P<conn>\d+) )?(?P<body>.*)$"
-)
-_NGINX_CLIENT = re.compile(r"\bclient: (?P<ip>\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]{2,45})")
-_NGINX_REQUEST = re.compile(r'\brequest: "(?P<method>[A-Z]{3,10}) (?P<path>\S+?)[ "]')
-
-# nginx states its own level. Deliberately the same shape as the syslog listener's PRI mapping,
-# so severity means the same thing whichever path a line arrived by.
-NGINX_LEVEL_SEVERITY = {"emerg": "critical", "alert": "critical", "crit": "critical",
-                        "error": "high", "warn": "medium", "notice": "low",
-                        "info": "info", "debug": "info"}
-
-
-def normalize_nginx_error_line(line, default_source, now=None):
-    """Parse one nginx error.log line.
-
-    Error lines are not in the combined access format, so before this they were rejected by the
-    weblog parser — or, worse, mistaken for CSV because they contain commas, which silently
-    produced no records at all.
-
-    Every line here becomes `web_error`. This parser deliberately does **not** emit `web_scan`:
-    a probe is commonly recorded in both access.log and error.log, and counting it twice would
-    make the `web_scanner` threshold (5 requests in 300 s) fire at half the real number of
-    requests. Probes are counted by the access-log parser, which sees every request.
-
-    nginx writes these timestamps in the server's local time with no zone. Like every other
-    naive timestamp in Watchpost, they are read as UTC.
-    """
-    match = _NGINX_ERROR.match(line.strip())
-    if match is None:
-        raise EventError("line is not in nginx error log format")
-    try:
-        stamp = datetime.strptime(match.group("time"), "%Y/%m/%d %H:%M:%S").replace(tzinfo=timezone.utc)
-    except ValueError:
-        raise EventError("unparseable nginx error log timestamp")
-
-    body = match.group("body").strip()
-    level = match.group("level").lower()
-
-    # A malformed client value must not cost us the whole line, so validate before using it.
-    client = _NGINX_CLIENT.search(body)
-    src_ip = None
-    if client:
-        try:
-            src_ip = str(ipaddress.ip_address(client.group("ip")))
-        except ValueError:
-            src_ip = None
-
-    # Lead with "METHOD PATH" when the line carries a request, matching the access-log message
-    # shape so both kinds of web event read the same way in the UI and in reports.
-    request = _NGINX_REQUEST.search(body)
-    message = f"[{level}] {body}"
-    if request:
-        message = f"{request.group('method')} {request.group('path')} [{level}] {body}"
-
-    record = {
-        "ts": iso(stamp), "event_type": "web_error",
-        "severity": NGINX_LEVEL_SEVERITY.get(level, "info"),
-        "outcome": "failure", "src_ip": src_ip, "message": message,
-    }
-    event = normalize_record(record, default_source, now)
-    event["raw"] = redact(line.strip())[: MAX_LEN["raw"]]
-=======
 def _vhost_name(value):
     if not value or value.count(":") != 1:
         return value
@@ -1045,17 +819,11 @@ def normalize_weblog_line(line, default_source, now=None, fields=None):
             raise EventError("line is not in combined access log format")
     event = normalize_record(record, default_source, now)
     event["raw"] = redact_cut(text, MAX_LEN["raw"])
->>>>>>> upstream/main
     return event
 
 
 # --- Batch parsing --------------------------------------------------------------
 
-<<<<<<< HEAD
-def detect_format(text):
-    stripped = text.lstrip()
-    if stripped.startswith("[") or (stripped.startswith("{") and "\n{" not in stripped.strip()):
-=======
 def _looks_like_json_array(text):
     """`[{...}]` is JSON. An Apache error line starts with `[Tue` and is not."""
     if not text.startswith("["):
@@ -1069,54 +837,22 @@ def _looks_like_json_array(text):
 def detect_format(text):
     stripped = text.lstrip()
     if _looks_like_json_array(stripped) or (stripped.startswith("{") and "\n{" not in stripped.strip()):
->>>>>>> upstream/main
         return "json"
     if stripped.startswith("{"):
         return "jsonl"
     first = stripped.splitlines()[0] if stripped else ""
-<<<<<<< HEAD
-    if _SYSLOG_PREFIX.match(first):
-        return "authlog"
-    if _WEBLOG.match(first):
-        return "weblog"
-    # Must be tried before the CSV fallback: nginx error lines contain commas, and CSV would
-    # swallow the first line as a header and yield nothing usable.
-    if _NGINX_ERROR.match(first):
-        return "nginx_error"
-=======
     if _syslog_parts(first):
         return "authlog"
     if (_WEBLOG.match(first) or _IIS_DIRECTIVE.match(first) or _IIS_DATA.match(first)
             or _APACHE_ERROR.match(first)):
         return "weblog"
->>>>>>> upstream/main
     if "," in first:
         return "csv"
     raise EventError("could not detect format; pass format=json|jsonl|csv|authlog|weblog")
 
 
-<<<<<<< HEAD
-REJECTED_SNIPPET = 160
-
-
-def _rejected_snippet(item):
-    """A short, redacted excerpt of a rejected record: enough to debug, bounded and scrubbed."""
-    text = item if isinstance(item, str) else json.dumps(item, default=str)
-    return redact(text)[:REJECTED_SNIPPET]
-
-
-def parse_payload(text, fmt, default_source, year=None, now=None, max_events=20000,
-                  keep_rejected=False):
-    """Return (events, rejections). Rejections are [{"index": n, "reason": str}].
-
-    With `keep_rejected` a rejection also carries a short redacted excerpt of the record
-    (`"record"`), for the opt-in quarantine. The default is off on purpose: rejected content can
-    contain secrets, so it is only kept when an operator asks for it.
-    """
-=======
 def parse_payload(text, fmt, default_source, year=None, now=None, max_events=20000):
     """Return (events, rejections). Rejections are [{"index": n, "reason": str}]."""
->>>>>>> upstream/main
     fmt = (fmt or "auto").lower()
     if fmt == "auto":
         fmt = detect_format(text)
@@ -1128,11 +864,8 @@ def parse_payload(text, fmt, default_source, year=None, now=None, max_events=200
             data = json.loads(text)
         except json.JSONDecodeError as exc:
             raise EventError(f"invalid JSON at line {exc.lineno} column {exc.colno}")
-<<<<<<< HEAD
-=======
         except (ValueError, RecursionError):
             raise EventError("JSON exceeds parser limits") from None
->>>>>>> upstream/main
         if isinstance(data, dict):
             if "events" in data:
                 data = data["events"]
@@ -1145,14 +878,10 @@ def parse_payload(text, fmt, default_source, year=None, now=None, max_events=200
         items = list(enumerate(data, start=1))
     elif fmt == "csv":
         reader = csv.DictReader(io.StringIO(text))
-<<<<<<< HEAD
-        items = [(n, {k: v for k, v in row.items() if k}) for n, row in enumerate(reader, start=2)]
-=======
         try:
             items = [(n, {k: v for k, v in row.items() if k}) for n, row in enumerate(reader, start=2)]
         except csv.Error:
             raise EventError(f"invalid CSV near line {reader.line_num}") from None
->>>>>>> upstream/main
     else:
         items = [(n, line) for n, line in enumerate(text.splitlines(), start=1) if line.strip()]
 
@@ -1160,34 +889,12 @@ def parse_payload(text, fmt, default_source, year=None, now=None, max_events=200
         raise EventError(f"batch has {len(items)} records; the limit is {max_events}")
 
     events, rejections = [], []
-<<<<<<< HEAD
-=======
     iis_fields = None
->>>>>>> upstream/main
     for index, item in items:
         try:
             if fmt == "jsonl":
                 try:
                     item = json.loads(item)
-<<<<<<< HEAD
-                except json.JSONDecodeError:
-                    raise EventError("line is not valid JSON")
-            if fmt == "authlog":
-                events.append(normalize_authlog_line(item, default_source, year, now))
-            elif fmt == "weblog":
-                events.append(normalize_weblog_line(item, default_source, now))
-            elif fmt == "nginx_error":
-                events.append(normalize_nginx_error_line(item, default_source, now))
-            else:
-                events.append(normalize_record(item, default_source, now))
-        except EventError as exc:
-            # The reason and position are always recorded. The content itself is not, unless the
-            # caller opted into the quarantine excerpt — it may contain secrets.
-            rejection = {"index": index, "reason": str(exc)}
-            if keep_rejected:
-                rejection["record"] = _rejected_snippet(item)
-            rejections.append(rejection)
-=======
                 except (ValueError, RecursionError):
                     raise EventError("line is not valid JSON")
             if fmt == "weblog" and isinstance(item, str) and item.lstrip().lower().startswith("#fields:"):
@@ -1201,5 +908,4 @@ def parse_payload(text, fmt, default_source, year=None, now=None, max_events=200
         except EventError as exc:
             # Only the reason and position are recorded, never the rejected content.
             rejections.append({"index": index, "reason": str(exc)})
->>>>>>> upstream/main
     return events, rejections

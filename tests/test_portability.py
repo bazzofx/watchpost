@@ -212,8 +212,6 @@ class EcsTests(ServerTestCase):
         for event_type, (category, _) in ecs.EVENT_TYPE_CATEGORIES.items():
             self.assertTrue(set(category) <= ecs.ECS_CATEGORIES, event_type)
 
-<<<<<<< HEAD
-=======
     def test_outcome_folds_ascii_letters_only(self):
         # Failure is the catalog word. The stored spelling is not rewritten.
         event = {**SAMPLE, "outcome": "Failure"}
@@ -263,7 +261,6 @@ class EcsTests(ServerTestCase):
         stored = analyst.get("/api/events/%s" % by_outcome["fa\u0130lure"])[1]
         self.assertEqual(stored["outcome"], "fa\u0130lure")
 
->>>>>>> upstream/main
     def test_ecs_route(self):
         analyst, viewer = self.client("analyst"), self.client("viewer")
         status, data, _ = analyst.post("/api/ingest", {"source": "vpn01", "events": [

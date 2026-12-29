@@ -1,22 +1,5 @@
 """Read-side queries and analyst workflow operations."""
 
-<<<<<<< HEAD
-import sqlite3
-from datetime import timedelta
-
-import json
-import sqlite3
-from datetime import timedelta
-
-from . import archive, geo
-from .db import audit, iso, now_iso, parse_iso, row_to_dict, transaction, utcnow
-from .normalize import EVENT_TYPES, SEVERITIES, EventError, parse_timestamp
-
-ALERT_STATUSES = ("open", "investigating", "resolved")
-DISPOSITIONS = ("true_positive", "false_positive", "benign")
-EVENT_FIELDS = "id, ts, ingested_at, source, host, event_type, outcome, severity, user, src_ip, dest_ip, dest_port, " \
-               "bytes, http_status, tier, message, synthetic, batch_id"
-=======
 import ipaddress
 import json
 from datetime import timedelta
@@ -87,7 +70,6 @@ _ATTACKER_FROM = (
     " JOIN events e ON e.id = ae.event_id WHERE e.src_ip IS NOT NULL")
 EVENT_FIELDS = "id, ts, ingested_at, source, host, event_type, outcome, severity, user, src_ip, dest_ip, dest_port, " \
                "bytes, message, synthetic, batch_id, threat"
->>>>>>> upstream/main
 
 
 class QueryError(ValueError):
@@ -96,8 +78,6 @@ class QueryError(ValueError):
         self.status = status
 
 
-<<<<<<< HEAD
-=======
 # Same four words as hunt.FLAGS. ASCII letters only. Not str.lower().
 _SYNTHETIC_FLAGS = {"1": 1, "true": 1, "0": 0, "false": 0}
 
@@ -159,7 +139,6 @@ def canonical_ip(value, field):
     raise QueryError(f"{field} must be a valid IP address")
 
 
->>>>>>> upstream/main
 def _int(value, name, default, low, high):
     if value in (None, ""):
         return default
@@ -188,12 +167,6 @@ def search_events(conn, params):
         where.append("ts <= ?")
         args.append(_ts(params["end"], "end"))
     if params.get("severity"):
-<<<<<<< HEAD
-        levels = params["severity"].split(",")
-        if not set(levels) <= set(SEVERITIES):
-            raise QueryError(f"severity must be from {', '.join(SEVERITIES)}")
-        if params.get("severity_mode") == "min" and len(levels) == 1:
-=======
         # One level or a comma list. Spaces around a name are ignored, as on alerts and incidents.
         # ASCII case folds onto the catalog spelling (`High` binds `high`). A blank piece is invalid,
         # same as an unknown name.
@@ -205,18 +178,10 @@ def search_events(conn, params):
             levels.append(name)
         # severity_mode folds ASCII onto `min`. `Min` is `min`. `minimum` is not an alias.
         if catalog_name(params.get("severity_mode"), ("min",)) == "min" and len(levels) == 1:
->>>>>>> upstream/main
             levels = SEVERITIES[SEVERITIES.index(levels[0]):]
         where.append(f"severity IN ({','.join('?' for _ in levels)})")
         args += levels
     if params.get("event_type"):
-<<<<<<< HEAD
-        if params["event_type"] not in EVENT_TYPES:
-            raise QueryError(f"event_type must be one of {', '.join(sorted(EVENT_TYPES))}")
-        where.append("event_type = ?")
-        args.append(params["event_type"])
-    for field, column in (("source", "source"), ("host", "host"), ("user", "user"), ("batch_id", "batch_id")):
-=======
         # Same fold. The bound value is the catalog spelling, so a stored `Auth_Failure` stays out.
         name = catalog_name(params["event_type"], EVENT_TYPES)
         if name is None:
@@ -225,32 +190,11 @@ def search_events(conn, params):
         args.append(name)
     for field, column in (("source", "source"), ("host", "host"), ("user", "user"),
                           ("outcome", "outcome"), ("batch_id", "batch_id")):
->>>>>>> upstream/main
         if params.get(field):
             if params[field].endswith("*"):
                 where.append(f"{column} LIKE ? ESCAPE '\\'")
                 args.append(_escape_like(params[field][:-1]) + "%")
             else:
-<<<<<<< HEAD
-                where.append(f"{column} = ? COLLATE NOCASE" if field == "user" else f"{column} = ?")
-                args.append(params[field])
-    if params.get("ip"):
-        where.append("(src_ip = ? OR dest_ip = ?)")
-        args += [params["ip"], params["ip"]]
-    if params.get("q"):
-        term = params["q"][:200]
-        if _fts_ready(conn) and _fts_friendly(term):
-            # The trigram FTS index answers this substring query. It matches LIKE's
-            # case-insensitivity, but not its ESCAPE clause — which is why _fts_friendly gates it.
-            where.append("id IN (SELECT rowid FROM events_fts WHERE message LIKE ?)")
-            args.append("%" + term + "%")
-        else:
-            where.append("message LIKE ? ESCAPE '\\'")
-            args.append("%" + _escape_like(term) + "%")
-    if params.get("synthetic") in ("0", "1"):
-        where.append("synthetic = ?")
-        args.append(int(params["synthetic"]))
-=======
                 where.append(f"{column} = ? COLLATE NOCASE"
                              if field in ("user", "host", "source", "outcome", "batch_id")
                              else f"{column} = ?")
@@ -271,7 +215,6 @@ def search_events(conn, params):
     if "synthetic" in params:
         where.append("synthetic = ?")
         args.append(synthetic_flag(params["synthetic"]))
->>>>>>> upstream/main
     # since_id: only events stored after that id, newest stored first (the dashboard's polling fallback).
     since_id = _int(params.get("since_id"), "since_id", None, 0, 2**63 - 1)
     if since_id is not None:
@@ -280,12 +223,6 @@ def search_events(conn, params):
     return page_events(conn, where, args, params, newest_stored_first=since_id is not None)
 
 
-<<<<<<< HEAD
-def page_events(conn, where, args, params, newest_stored_first=False):
-    """One page of events matching parameterized WHERE fragments (shared by event search and hunting)."""
-    limit = _int(params.get("limit"), "limit", 100, 1, 1000)
-    offset = _int(params.get("offset"), "offset", 0, 0, 10_000_000)
-=======
 def event_offset(params):
     """Page offset for event search and hunt. Above MAX_EVENT_OFFSET is a 400 naming that maximum."""
     return _int(params.get("offset"), "offset", 0, 0, MAX_EVENT_OFFSET)
@@ -295,7 +232,6 @@ def page_events(conn, where, args, params, newest_stored_first=False):
     """One page of events matching parameterized WHERE fragments (shared by event search and hunting)."""
     limit = _int(params.get("limit"), "limit", 100, 1, 1000)
     offset = event_offset(params)
->>>>>>> upstream/main
     clause = (" WHERE " + " AND ".join(where)) if where else ""
     total = conn.execute(f"SELECT COUNT(*) FROM events{clause}", args).fetchone()[0]
     rows = conn.execute(
@@ -310,55 +246,6 @@ def _escape_like(text):
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-<<<<<<< HEAD
-# --- `q` search: the FTS fast path, and exactly when it is safe -------------------------
-
-# Characters that force the plain-LIKE path: the trigram tokenizer does not honour LIKE's ESCAPE
-# clause, so a term that needs `%`/`_`/`\` escaping must not be served by the FTS index.
-_FTS_WILDCARDS = "\\%_"
-
-
-def _fts_friendly(term):
-    """True when the trigram FTS index can answer this `q` term with results identical to LIKE.
-
-    The trigram tokenizer serves substring `LIKE` queries, but only for terms of at least three
-    characters, and it ignores the ESCAPE clause — so short terms, or terms containing the
-    wildcard/escape characters, keep the plain LIKE scan.
-    """
-    return len(term) >= 3 and not any(ch in term for ch in _FTS_WILDCARDS)
-
-
-def _fts_ready(conn):
-    """True when the events full-text index exists (created by db.init_schema when supported)."""
-    try:
-        return conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='events_fts'").fetchone() is not None
-    except sqlite3.Error:
-        return False
-
-
-def get_event(conn, event_id, archive_dir=None):
-    """One event by id, from the hot store — or, when it has been archived, from the archive.
-
-    Alert links live in the hot database and are the same either way. An archived event is marked
-    `archived` so a caller can say where the record came from. Evidence pinned to an unresolved
-    alert or incident never leaves hot, so this path is for older, closed activity.
-    """
-    row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
-    archived = False
-    if row is None and archive_dir:
-        found = archive.find_event(archive_dir, event_id)
-        if found is not None:
-            row, archived = found, True
-    if row is None:
-        raise QueryError("event not found", 404)
-    event = dict(row)
-    if archived:
-        event["archived"] = True
-    event["alerts"] = [dict(r) for r in conn.execute(
-        "SELECT a.id, a.title, a.status FROM alerts a JOIN alert_events ae ON ae.alert_id = a.id"
-        " WHERE ae.event_id = ?", (event_id,))]
-=======
 def get_event(conn, event_id):
     row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     if row is None:
@@ -377,35 +264,10 @@ def get_event(conn, event_id):
         ") ORDER BY id",
         (event_id, EVENT_ALERT_LIMIT))]
     event["alerts_omitted"] = total - len(event["alerts"])
->>>>>>> upstream/main
     return event
 
 
 def list_alerts(conn, params):
-<<<<<<< HEAD
-    where, args = [], []
-    if params.get("status"):
-        statuses = params["status"].split(",")
-        if not set(statuses) <= set(ALERT_STATUSES):
-            raise QueryError(f"status must be from {', '.join(ALERT_STATUSES)}")
-        where.append(f"status IN ({','.join('?' for _ in statuses)})")
-        args += statuses
-    if params.get("severity"):
-        if params["severity"] not in SEVERITIES:
-            raise QueryError("invalid severity")
-        where.append("severity = ?")
-        args.append(params["severity"])
-    if params.get("rule_id"):
-        where.append("rule_id = ?")
-        args.append(params["rule_id"])
-    limit = _int(params.get("limit"), "limit", 100, 1, 500)
-    clause = (" WHERE " + " AND ".join(where)) if where else ""
-    order = ("CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
-             "WHEN 'low' THEN 3 ELSE 4 END, last_seen DESC")
-    rows = conn.execute(f"SELECT * FROM alerts{clause} ORDER BY status = 'resolved', {order} LIMIT ?",
-                        args + [limit])
-    return [alert_row(r) for r in rows]
-=======
     """Matching alerts, and how many the limit left out.
 
     Rows stay not-resolved first, then severity, then last_seen, then id
@@ -458,7 +320,6 @@ def list_alerts(conn, params):
                         args + [limit])
     shown = [alert_row(r) for r in rows]
     return shown, total - len(shown)
->>>>>>> upstream/main
 
 
 def alert_row(row):
@@ -477,26 +338,6 @@ def get_alert(conn, alert_id):
                                              " WHERE id = ?", (alert["rule_id"],)).fetchone(), ["techniques"])
     alert["evidence"] = [dict(r) for r in conn.execute(
         f"SELECT {', '.join('e.' + c.strip() for c in EVENT_FIELDS.split(','))} FROM events e"
-<<<<<<< HEAD
-        " JOIN alert_events ae ON ae.event_id = e.id WHERE ae.alert_id = ? ORDER BY e.ts, e.id LIMIT 500",
-        (alert_id,))]
-    alert["notes"] = [dict(r) for r in conn.execute(
-        "SELECT * FROM alert_notes WHERE alert_id = ? ORDER BY id", (alert_id,))]
-    alert["activity"] = [dict(r) for r in conn.execute(
-        "SELECT * FROM alert_activity WHERE alert_id = ? ORDER BY id", (alert_id,))]
-    alert["timeline"] = related_timeline(conn, alert)
-    return alert
-
-
-def related_timeline(conn, alert, pad_minutes=30):
-    """All events touching the alert's IPs or users, from 30 minutes before to 30 after.
-
-    Shows context the rule did not use: e.g. what the attacking IP did after a successful login.
-    """
-    ips = {e["src_ip"] for e in alert["evidence"] if e["src_ip"]}
-    users = {e["user"] for e in alert["evidence"] if e["user"]}
-    if not ips and not users:
-=======
         " JOIN alert_events ae ON ae.event_id = e.id WHERE ae.alert_id = ?"
         " ORDER BY e.ts, e.id LIMIT ?",
         (alert_id, EVIDENCE_LIMIT))]
@@ -566,7 +407,6 @@ def related_timeline(conn, alert, pad_minutes=30):
     hosts = {e["host"] for e in alert["evidence"] if e.get("host")}
     if not ips and not users and not hosts:
         alert["timeline_omitted"] = 0
->>>>>>> upstream/main
         return []
     start = iso(parse_iso(alert["first_seen"]) - timedelta(minutes=pad_minutes))
     end = iso(parse_iso(alert["last_seen"]) + timedelta(minutes=pad_minutes))
@@ -575,17 +415,6 @@ def related_timeline(conn, alert, pad_minutes=30):
         clauses.append(f"src_ip IN ({','.join('?' for _ in ips)})")
         args += sorted(ips)
     if users:
-<<<<<<< HEAD
-        clauses.append(f"user IN ({','.join('?' for _ in users)})")
-        args += sorted(users)
-    evidence_ids = {e["id"] for e in alert["evidence"]}
-    rows = conn.execute(
-        f"SELECT id, ts, source, host, event_type, severity, user, src_ip, message FROM events"
-        f" WHERE ts BETWEEN ? AND ? AND ({' OR '.join(clauses)}) ORDER BY ts, id LIMIT 300",
-        [start, end] + args,
-    )
-    return [{**dict(r), "is_evidence": r["id"] in evidence_ids} for r in rows]
-=======
         clauses.append(f"user COLLATE NOCASE IN ({','.join('?' for _ in users)})")
         args += sorted(users)
     if hosts:
@@ -604,7 +433,6 @@ def related_timeline(conn, alert, pad_minutes=30):
     result = [{**dict(r), "is_evidence": r["id"] in evidence_ids} for r in rows]
     alert["timeline_omitted"] = total - len(result)
     return result
->>>>>>> upstream/main
 
 
 def add_note(conn, alert_id, author, body):
@@ -628,11 +456,6 @@ def add_note(conn, alert_id, author, body):
 def update_status(conn, alert_id, actor, status, disposition=None, note=None):
     if status not in ALERT_STATUSES:
         raise QueryError(f"status must be one of {', '.join(ALERT_STATUSES)}")
-<<<<<<< HEAD
-    if status == "resolved" and disposition not in DISPOSITIONS:
-        raise QueryError(f"resolving requires a disposition: {', '.join(DISPOSITIONS)}")
-    if status != "resolved" and disposition is not None:
-=======
     if status == "resolved":
         # False_Positive stores false_positive. A blank, a missing value, and a
         # non-ASCII lookalike stay the same error. Status is not folded.
@@ -641,7 +464,6 @@ def update_status(conn, alert_id, actor, status, disposition=None, note=None):
             raise QueryError(f"resolving requires a disposition: {', '.join(DISPOSITIONS)}")
         disposition = folded
     elif disposition is not None:
->>>>>>> upstream/main
         raise QueryError("disposition can only be set when resolving")
     with transaction(conn):
         alert = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
@@ -672,11 +494,6 @@ def update_status(conn, alert_id, actor, status, disposition=None, note=None):
 
 
 def assign(conn, alert_id, actor, assignee):
-<<<<<<< HEAD
-    """Hand an alert to an enabled analyst or admin account. Ownership only: the status does not change."""
-    if not isinstance(assignee, str) or not assignee.strip():
-        raise QueryError("assignee must be a username")
-=======
     """Hand an alert to an enabled analyst or admin account. Ownership only: the status does not change.
 
     The name matches ASCII case, and the alert stores that account's saved spelling.
@@ -687,17 +504,10 @@ def assign(conn, alert_id, actor, assignee):
     if not isinstance(assignee, str) or not assignee.strip():
         raise QueryError("assignee must be a username")
     name = assignee.strip()
->>>>>>> upstream/main
     with transaction(conn):
         alert = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
         if alert is None:
             raise QueryError("alert not found", 404)
-<<<<<<< HEAD
-        user = conn.execute("SELECT username FROM users WHERE username = ? AND disabled = 0"
-                            " AND role IN ('analyst', 'admin')", (assignee.strip(),)).fetchone()
-        if user is None:
-            raise QueryError("assignee must be an enabled analyst or admin account")
-=======
         # COLLATE NOCASE folds ASCII only, the same letters entity keys use.
         users = conn.execute(
             "SELECT username FROM users WHERE username = ? COLLATE NOCASE AND disabled = 0"
@@ -707,7 +517,6 @@ def assign(conn, alert_id, actor, assignee):
         if not users:
             raise QueryError("assignee must be an enabled analyst or admin account")
         user = users[0]
->>>>>>> upstream/main
         now = now_iso()
         conn.execute("UPDATE alerts SET assignee = ?, updated_at = ? WHERE id = ?", (user["username"], now, alert_id))
         conn.execute("INSERT INTO alert_activity(alert_id, actor, action, detail, created_at) VALUES (?,?,?,?,?)",
@@ -717,10 +526,6 @@ def assign(conn, alert_id, actor, assignee):
 
 
 # Open-alert age buckets in minutes since the alert was created: (label, from, up to).
-<<<<<<< HEAD
-AGING_BUCKETS = (("under 1h", 0, 60), ("1-4h", 60, 240), ("4-24h", 240, 1440), ("1-7d", 1440, 10080),
-                 ("over 7d", 10080, float("inf")))
-=======
 # The upper bound is exclusive. An age of exactly 60 minutes is "1-4h", not "under 1h".
 AGING_BUCKETS = (("under 1h", 0, 60), ("1-4h", 60, 240), ("4-24h", 240, 1440), ("1-7d", 1440, 10080),
                  ("over 7d", 10080, float("inf")))
@@ -732,7 +537,6 @@ _ALERT_AGE_MINUTES = (
     " + CAST(substr(?, 21, 3) AS INTEGER)"
     " - CAST(substr(created_at, 21, 3) AS INTEGER)) / 60000.0"
 )
->>>>>>> upstream/main
 # Left out on purpose: they compare an event's own timestamp with this instance's clock, and demo
 # and simulated events are replayed with timestamps from the previous business day.
 OMITTED_METRICS = [
@@ -741,8 +545,6 @@ OMITTED_METRICS = [
     {"metric": "dwell_time", "reason": "First malicious event to resolution. It starts from the same replayed"
                                        " event timestamps, so it would be inflated by the replay offset."},
 ]
-<<<<<<< HEAD
-=======
 # `window_hours` is not the scope of the whole payload. Only events_ingested_window
 # filters on it. The event breakdowns count every stored row, so a client cannot
 # read a 24-hour window into top_failure_ips, top_failure_users, or events_by_type.
@@ -786,7 +588,6 @@ def open_alert_aging(conn, now=None):
                     for i, (label, _low, _high) in enumerate(AGING_BUCKETS)],
         "oldest_minutes": round(oldest, 1) if oldest is not None else None,
     }
->>>>>>> upstream/main
 
 
 def metrics(conn, hours=24):
@@ -823,21 +624,6 @@ def metrics(conn, hours=24):
             f"SELECT severity, COUNT(*) AS resolved, AVG({minutes}) AS mean, MAX({minutes}) AS longest FROM alerts"
             f" WHERE resolved_at IS NOT NULL GROUP BY severity ORDER BY {SEVERITY_RANK_SQL.format(col='severity')}"
             " DESC")]
-<<<<<<< HEAD
-    fp_by_rule = [
-        {**dict(r), "false_positive_rate": round(r["false_positive"] / r["reviewed"], 3)} for r in conn.execute(
-            "SELECT rule_id, COUNT(*) AS reviewed, SUM(disposition = 'false_positive') AS false_positive,"
-            " SUM(disposition = 'benign') AS benign FROM alerts WHERE disposition IS NOT NULL GROUP BY rule_id"
-            " ORDER BY SUM(disposition = 'false_positive') * 1.0 / COUNT(*) DESC, rule_id")]
-    now = utcnow()
-    ages = [(now - parse_iso(r["created_at"])).total_seconds() / 60 for r in conn.execute(
-        "SELECT created_at FROM alerts WHERE status != 'resolved'")]
-    aging = {"buckets": [{"label": label, "count": sum(low <= a < high for a in ages)}
-                         for label, low, high in AGING_BUCKETS],
-             "oldest_minutes": round(max(ages), 1) if ages else None}
-    return {
-        "window_hours": hours,
-=======
     # Rate descending, then rule_id. A rule with no disposition is not a row.
     fp_rows = conn.execute(
         "SELECT rule_id, COUNT(*) AS reviewed, SUM(disposition = 'false_positive') AS false_positive,"
@@ -883,30 +669,12 @@ def metrics(conn, hours=24):
             "newest_event_24h": list(METRICS_NEWEST_24H),
             "note": METRICS_WINDOW_NOTE,
         },
->>>>>>> upstream/main
         "events_total": one("SELECT COUNT(*) FROM events"),
         "events_ingested_window": one("SELECT COUNT(*) FROM events WHERE ingested_at >= ?", since),
         "synthetic_events": one("SELECT COUNT(*) FROM events WHERE synthetic = 1"),
         "alerts_open": one("SELECT COUNT(*) FROM alerts WHERE status = 'open'"),
         "alerts_investigating": one("SELECT COUNT(*) FROM alerts WHERE status = 'investigating'"),
         "alerts_resolved": one("SELECT COUNT(*) FROM alerts WHERE status = 'resolved'"),
-<<<<<<< HEAD
-        "alerts_by_severity": by("SELECT severity, COUNT(*) AS count FROM alerts WHERE status != 'resolved'"
-                                 " GROUP BY severity"),
-        "alerts_by_rule": by("SELECT rule_id, COUNT(*) AS count FROM alerts GROUP BY rule_id ORDER BY count DESC"),
-        "dispositions": by("SELECT disposition, COUNT(*) AS count FROM alerts WHERE disposition IS NOT NULL"
-                           " GROUP BY disposition"),
-        "mean_time_to_resolve_minutes": round(mttr, 1) if mttr is not None else None,
-        "top_failure_ips": by("SELECT src_ip, COUNT(*) AS count FROM events WHERE event_type = 'auth_failure'"
-                              " AND src_ip IS NOT NULL GROUP BY src_ip ORDER BY count DESC LIMIT 5"),
-        "top_failure_users": by("SELECT user, COUNT(*) AS count FROM events WHERE event_type = 'auth_failure'"
-                                " AND user IS NOT NULL GROUP BY user ORDER BY count DESC LIMIT 5"),
-        "events_by_type": by("SELECT event_type, COUNT(*) AS count FROM events GROUP BY event_type"
-                             " ORDER BY count DESC"),
-        "activity_last_24h_of_data": histogram,
-        "time_to_resolve_by_severity": resolve_by_severity,
-        "false_positive_rate_by_rule": fp_by_rule,
-=======
         # Catalog rank, not scan order. A level or disposition with no rows is not invented.
         # An empty table stays an empty list. A resolved alert stays out of alerts_by_severity.
         "alerts_by_severity": by(
@@ -930,7 +698,6 @@ def metrics(conn, hours=24):
         "time_to_resolve_by_severity": resolve_by_severity,
         "false_positive_rate_by_rule": fp_by_rule,
         "false_positive_rate_by_rule_omitted": fp_by_rule_omitted,
->>>>>>> upstream/main
         "open_alert_aging": aging,
         "omitted_metrics": OMITTED_METRICS,
     }
@@ -938,12 +705,9 @@ def metrics(conn, hours=24):
 
 SEVERITY_RANK_SQL = ("CASE {col} WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2"
                      " WHEN 'low' THEN 1 ELSE 0 END")
-<<<<<<< HEAD
-=======
 # Catalog order, not scan order. A name that is not one of these sorts last.
 DISPOSITION_ORDER_SQL = ("CASE {col} WHEN 'true_positive' THEN 0 WHEN 'false_positive' THEN 1"
                          " WHEN 'benign' THEN 2 ELSE 3 END")
->>>>>>> upstream/main
 RANK_SEVERITY = {4: "critical", 3: "high", 2: "medium", 1: "low", 0: "info"}
 
 
@@ -1005,26 +769,6 @@ def dashboard(conn):
         f"SELECT e.src_ip AS ip, COUNT(DISTINCT e.id) AS events, COUNT(DISTINCT a.id) AS alerts,"
         f" MAX(MAX({sev_events}), MAX({sev_alerts})) AS sev_rank, MAX(e.ts) AS last_seen,"
         f" SUM(a.status != 'resolved') AS open_alerts"
-<<<<<<< HEAD
-        f" FROM alerts a JOIN alert_events ae ON ae.alert_id = a.id JOIN events e ON e.id = ae.event_id"
-        f" WHERE e.src_ip IS NOT NULL GROUP BY e.src_ip ORDER BY alerts DESC, events DESC LIMIT 40")]
-    for a in attackers:
-        del a["sev_rank"]
-
-    top_rules = [dict(r) for r in conn.execute(
-        "SELECT a.rule_id, r.name, r.severity, COUNT(*) AS alerts, SUM(a.status != 'resolved') AS open"
-        " FROM alerts a LEFT JOIN rules r ON r.id = a.rule_id GROUP BY a.rule_id ORDER BY alerts DESC LIMIT 10")]
-    board = [dict(r) for r in conn.execute(
-        "SELECT id, rule_id, severity, title, status, group_key, first_seen, last_seen, event_count, synthetic,"
-        " assignee FROM alerts ORDER BY status = 'resolved', "
-        + SEVERITY_RANK_SQL.format(col="severity") + " DESC, last_seen DESC LIMIT 60")]
-    recent = [dict(r) for r in conn.execute(
-        f"SELECT {EVENT_FIELDS} FROM events ORDER BY ts DESC, id DESC LIMIT 60")]
-    return {
-        "generated_at": now_iso(),
-        "hq": geo.hq(conn),
-        "events_total": one("SELECT COUNT(*) FROM events"),
-=======
         f"{_ATTACKER_FROM} GROUP BY e.src_ip"
         f" ORDER BY alerts DESC, events DESC, e.src_ip LIMIT {ATTACKER_LIMIT}")]
     for a in attackers:
@@ -1049,7 +793,6 @@ def dashboard(conn):
     return {
         "generated_at": now_iso(),
         "events_total": events_total,
->>>>>>> upstream/main
         "synthetic_events": one("SELECT COUNT(*) FROM events WHERE synthetic = 1"),
         "alerts_open": one("SELECT COUNT(*) FROM alerts WHERE status = 'open'"),
         "alerts_investigating": one("SELECT COUNT(*) FROM alerts WHERE status = 'investigating'"),
@@ -1059,11 +802,6 @@ def dashboard(conn):
         "events_per_minute": epm,
         "alert_timeline": _alert_timeline(conn),
         "attackers": attackers,
-<<<<<<< HEAD
-        "top_rules": top_rules,
-        "alerts": board,
-        "recent_events": recent,
-=======
         "attackers_omitted": attackers_omitted,
         "top_rules": top_rules,
         "rules_omitted": rules_omitted,
@@ -1071,5 +809,4 @@ def dashboard(conn):
         "board_omitted": board_omitted,
         "recent_events": recent,
         "recent_events_omitted": events_total - len(recent),
->>>>>>> upstream/main
     }

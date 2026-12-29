@@ -11,10 +11,7 @@ Exits non-zero on the first failed step. Never touches data/ or any external hos
 import json
 import os
 import socket
-<<<<<<< HEAD
-=======
 import ssl
->>>>>>> upstream/main
 import subprocess
 import sys
 import tempfile
@@ -26,12 +23,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
-<<<<<<< HEAD
-=======
 sys.path.insert(0, str(ROOT))
 from tests import certgen  # noqa: E402  (a throwaway certificate for the syslog-over-TLS step)
 
->>>>>>> upstream/main
 ADMIN_PW, ANALYST_PW, VIEWER_PW = "smoke-admin-password", "smoke-analyst-password", "smoke-viewer-password"
 AUDIT_KEY = "smoke-audit-chain-key"
 STEP = 0
@@ -92,14 +86,6 @@ def free_port():
 
 def main():
     tmp = tempfile.TemporaryDirectory()
-<<<<<<< HEAD
-    port, syslog_port = free_port(), free_port()
-    base = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "SIEM_DB": os.path.join(tmp.name, "smoke.db"), "SIEM_HOST": "127.0.0.1",
-           "SIEM_PORT": str(port), "SIEM_ADMIN_PASSWORD": ADMIN_PW, "SIEM_ANALYST_PASSWORD": ANALYST_PW,
-           "SIEM_VIEWER_PASSWORD": VIEWER_PW, "SIEM_AUDIT_KEY": AUDIT_KEY,
-           "SIEM_SYSLOG": "1", "SIEM_SYSLOG_PORT": str(syslog_port)}
-=======
     port, syslog_port, syslog_tls_port = free_port(), free_port(), free_port()
     base = f"http://127.0.0.1:{port}"
     tls_key = certgen.Key()
@@ -111,7 +97,6 @@ def main():
            # Syslog over TLS next to the plaintext listener, which TLS would otherwise replace.
            "SIEM_SYSLOG_TLS_CERT": tls_cert, "SIEM_SYSLOG_TLS_PORT": str(syslog_tls_port),
            "SIEM_SYSLOG_TLS_KEY": certgen.write(tmp.name, "syslog.key", tls_key.pem()), "SIEM_SYSLOG_PLAINTEXT": "1"}
->>>>>>> upstream/main
     log_path = os.path.join(tmp.name, "server.log")
     log_file = open(log_path, "w")
     proc = subprocess.Popen([sys.executable, "main.py"], cwd=ROOT, env=env, stdout=log_file, stderr=log_file)
@@ -208,12 +193,6 @@ def main():
         status, coverage = analyst.call("GET", "/api/attack/coverage")
         hit = [t["id"] for t in coverage["techniques"] if t["hits"]]
         levels = coverage["summary"]["levels"]
-<<<<<<< HEAD
-        check(status == 200 and sum(levels.values()) == coverage["summary"]["techniques"] and hit
-              and coverage["summary"]["covered"] == levels["validated"]
-              and all(t["covered"] == (t["level"] == "validated") and (t["level"] != "validated" or t["scenarios"])
-                      for t in coverage["techniques"]), f"coverage: {coverage.get('summary')}")
-=======
         mapped = [t for t in coverage["techniques"] if t["level"] == "mapped"]
         check(status == 200 and sum(levels.values()) == coverage["summary"]["techniques"] and hit
               and coverage["summary"]["covered"] == levels["validated"]
@@ -222,7 +201,6 @@ def main():
               and mapped and all(t.get("why") for t in mapped)
               and all(not t.get("why") for t in coverage["techniques"] if t["level"] != "mapped")
               and any("never exploits" in t["why"] for t in mapped), f"coverage: {coverage.get('summary')}")
->>>>>>> upstream/main
         status, layer = analyst.call("GET", "/api/attack/navigator.json")
         by_level = {t["id"]: t["level"] for t in coverage["techniques"]}
         check(status == 200 and all(t["comment"].lower().startswith(by_level[t["techniqueID"]])
@@ -357,11 +335,7 @@ def main():
         check(listed[asset["id"]]["criticality"] == "low", f"approved edit not applied: {listed[asset['id']]}")
         print(f"      change #{change['id']} approved by admin2; {res['alerts_rescored']} open alert(s) re-weighed")
 
-<<<<<<< HEAD
-        step("live ingestion: syslog listener and file shipper")
-=======
         step("live ingestion: syslog listener (UDP and TLS) and file shipper")
->>>>>>> upstream/main
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
             udp.sendto(b"<11>1 2026-09-28T10:00:00Z smoke-host smokeapp 1 - - live syslog frame",
                        ("127.0.0.1", syslog_port))
@@ -371,8 +345,6 @@ def main():
                 break
             time.sleep(0.2)
         check(res["total"] == 1 and res["events"][0]["event_type"] == "syslog", f"syslog event: {res}")
-<<<<<<< HEAD
-=======
         sender = ssl.create_default_context(cafile=tls_cert)  # verifies the listener's certificate and name
         sender.minimum_version = ssl.TLSVersion.TLSv1_2
         with socket.create_connection(("127.0.0.1", syslog_tls_port), timeout=10) as tcp:
@@ -385,7 +357,6 @@ def main():
                 break
             time.sleep(0.2)
         check(res["total"] == 1 and res["events"][0]["message"].endswith("over TLS"), f"TLS syslog event: {res}")
->>>>>>> upstream/main
         shipped = Path(tmp.name) / "shipped.log"
         shipped.write_text("Sep 28 12:00:00 smoke-box sshd[1]: Accepted publickey for smokeuser "
                            "from 198.51.100.99 port 22 ssh2\n")
@@ -398,23 +369,15 @@ def main():
         status, res = analyst.call("GET", "/api/events?source=smoke-shipper")
         check(res["total"] == 1 and res["events"][0]["user"] == "smokeuser", f"shipped event: {res}")
         check(tok["token"] not in out.stderr, "shipper logged its token")
-<<<<<<< HEAD
-        print("      syslog frame and shipped auth.log line both searchable")
-=======
         print("      syslog frames (UDP and TLS) and shipped auth.log line all searchable")
->>>>>>> upstream/main
 
         step("metrics, triage metrics and health are consistent")
         status, m = analyst.call("GET", "/api/metrics")
         check(m["alerts_resolved"] >= 2 and m["events_total"] > 0, f"metrics: {m}")
         status, h = admin.call("GET", "/api/health/details")
         check(h["status"] == "ok", f"health after flow: {[(c['name'], c['status'], c['message']) for c in h['checks']]}")
-<<<<<<< HEAD
-        check(any(c["name"] == "syslog" and c["status"] == "ok" for c in h["checks"]), "syslog health missing")
-=======
         check(any(c["name"] == "syslog" and c["status"] == "ok" and c["details"]["tls_port"] == syslog_tls_port
                   for c in h["checks"]), "syslog health missing or without its TLS port")
->>>>>>> upstream/main
         check(m["time_to_resolve_by_severity"] and m["false_positive_rate_by_rule"]
               and len(m["open_alert_aging"]["buckets"]) == 5 and m["omitted_metrics"], f"SOC metrics: {m}")
         status, tri = analyst.call("GET", "/api/metrics/triage?window=7d")
@@ -457,8 +420,6 @@ def main():
         check(b"text/event-stream" in buf and b"event: hello" in buf and b"event: health" in buf, "stream frames")
         print(f"      {len(dash['attackers'])} attacker IPs, stream sent hello + health")
 
-<<<<<<< HEAD
-=======
         step("response playbook: every alert has steps, an analyst works them, nothing is sent without a webhook")
         status, listed = analyst.call("GET", "/api/alerts?status=open,investigating&limit=200")
         details = [analyst.call("GET", f"/api/alerts/{a['id']}")[1] for a in listed[:25]]
@@ -484,7 +445,6 @@ def main():
         print(f"      {len(catalogue['playbooks'])} playbooks; '{manual['title']}' done; {action['key']} for "
               f"{action['targets'][0]} recorded, not sent")
 
->>>>>>> upstream/main
         step("viewer account is read-only; login is rate limited")
         viewer = Session(base)
         viewer.login("viewer", VIEWER_PW)

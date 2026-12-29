@@ -2,11 +2,11 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
-<<<<<<< HEAD
-=======
 ## Unreleased
 
 ### Added
+
+- Agent installers on the Admin page. A Linux bundle holds `shipper.py`, your CA certificate and an `install.sh` that asks for the API key and sets up the service. `-auth`, `-web`, `-firewall` and `-kernel` choose the logs. `scripts/tls_gateway.py` receives agents over TLS.
 
 - Run `./start.sh --demo` for an offline SSH investigation, or choose the Windows or firewall fixture. Source installs now provide `watchpost-demo` and `watchpost-serve`.
 
@@ -70,7 +70,6 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 
 - Sigma import: unquoted values with a leading zero, such as the keyboard layout ID `00000429`, stay text instead of becoming the number 429, so `contains` matches the full identifier. Found by comparing the parser with PyYAML on all 3,164 SigmaHQ rules; every rule now parses identically. (#67)
 
->>>>>>> upstream/main
 ## 5.0.0 (2026-10-08)
 
 PRs #21 to #35. The PR titles used 4.1 to 4.9 for these rounds; none of them was released under its own version.

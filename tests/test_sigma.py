@@ -1,29 +1,18 @@
 """Sigma subset import: the YAML-subset parser, the compiled detection, and the reviewed import workflow."""
 
-<<<<<<< HEAD
-import json
-=======
 import hashlib
 import json
 import sqlite3
->>>>>>> upstream/main
 import time
 import unittest
 from datetime import timedelta
 from pathlib import Path
-<<<<<<< HEAD
-
-from watchpost import rules as rules_mod
-from watchpost import sigma
-from watchpost.db import iso, utcnow
-=======
 from unittest.mock import patch
 
 from watchpost import backtest
 from watchpost import rules as rules_mod
 from watchpost import sigma
 from watchpost.db import connect, init_schema, iso, now_iso, utcnow
->>>>>>> upstream/main
 
 from .helpers import ServerTestCase
 
@@ -41,13 +30,10 @@ def compiled(detection):
 
 
 class YamlSubsetTests(unittest.TestCase):
-<<<<<<< HEAD
-=======
     def test_leading_zero_numbers_stay_text(self):
         doc = sigma.parse_yaml("ids:\n  - 00000429\n  - 00050429\n  - 0\n  - 7\n  - -3\n")
         self.assertEqual(doc["ids"], ["00000429", "00050429", 0, 7, -3])
 
->>>>>>> upstream/main
     def test_supported_subset(self):
         doc = sigma.parse_yaml(
             "---\n"
@@ -127,13 +113,6 @@ class YamlSubsetTests(unittest.TestCase):
         # The stored-params path (a rule_update) is held to the same budget.
         big = {"op": "match", "field": "message", "mod": "contains", "all": False,
                "values": ["x"] * (sigma.MAX_COMPILED_VALUES + 1)}
-<<<<<<< HEAD
-        with self.assertRaises(sigma.SigmaError):
-            sigma.validate_params({"title": "t", "detection": big})
-
-
-class CompileTests(unittest.TestCase):
-=======
         for header in ({}, {"format": sigma.COMPILED_FORMAT}):
             with self.assertRaisesRegex(sigma.SigmaError, "too large"):
                 sigma.validate_params({**header, "title": "t", "detection": big})
@@ -191,7 +170,6 @@ class CompileTests(unittest.TestCase):
         self.assertTrue(sigma.matches(p, {"message": "00000429"}))
         self.assertFalse(sigma.matches(p, {"message": "retry after 429 seconds"}))
 
->>>>>>> upstream/main
     def test_modifiers(self):
         p = compiled("  sel:\n    message|contains: Union Select\n  condition: sel\n")
         self.assertTrue(sigma.matches(p, {"message": "id=1 UNION SELECT pw"}))  # case-insensitive
@@ -203,11 +181,8 @@ class CompileTests(unittest.TestCase):
         self.assertTrue(sigma.matches(p, {"message": "GET /wp-login.php"}))
         self.assertFalse(sigma.matches(p, {"message": "GET /wp-login.php?x"}))
         p = compiled("  sel:\n    message|contains|all:\n      - ../\n      - etc/passwd\n  condition: sel\n")
-<<<<<<< HEAD
-=======
         self.assertEqual(p["detection"], {"op": "match", "field": "message", "mod": "contains", "all": True,
                                           "values": ["../", "etc/passwd"]})
->>>>>>> upstream/main
         self.assertTrue(sigma.matches(p, {"message": "GET /../../etc/passwd"}))
         self.assertFalse(sigma.matches(p, {"message": "GET /etc/passwd"}))
         p = compiled("  sel:\n    src_ip|cidr: 203.0.113.0/24\n  condition: sel\n")
@@ -223,8 +198,6 @@ class CompileTests(unittest.TestCase):
         self.assertTrue(sigma.matches(p, {"message": "a*b"}))
         self.assertFalse(sigma.matches(p, {"message": "axxb"}))
 
-<<<<<<< HEAD
-=======
     def test_cidr_rejects_host_bits(self):
         for det in (
             "  sel:\n    src_ip|cidr: 192.168.1.1/24\n  condition: sel\n",
@@ -318,7 +291,6 @@ class CompileTests(unittest.TestCase):
                     compiled(det)
                 self.assertIn(reason, str(ctx.exception))
 
->>>>>>> upstream/main
     def test_conditions(self):
         det = ("  sel_a:\n    user: alice\n  sel_b:\n    src_ip: 203.0.113.9\n  other:\n    host: web01\n"
                "  condition: {}\n")
@@ -360,11 +332,7 @@ class CompileTests(unittest.TestCase):
             "  sel:\n    CommandLine: x\n  condition: sel\n": "field 'CommandLine'",
             "  sel:\n    EventID: 4625\n  condition: sel\n": "field 'EventID'",
             "  sel:\n    message|re: '.*'\n  condition: sel\n": "'re' refused",
-<<<<<<< HEAD
-            "  sel:\n    message|base64: x\n  condition: sel\n": "base64",
-=======
             "  sel:\n    message|wide: x\n  condition: sel\n": "encoding",
->>>>>>> upstream/main
             "  sel:\n    message|foo: x\n  condition: sel\n": "'foo' is not supported",
             "  sel:\n    user: x\n  condition: sel | count() by src_ip > 5\n": "aggregations",
             "  sel:\n    user: x\n  condition: sel near other\n": "near",
@@ -403,11 +371,7 @@ class CompileTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 1.0)
 
     def test_example_rule_compiles(self):
-<<<<<<< HEAD
-        c = sigma.compile_rule(EXAMPLE.read_text(encoding="utf-8"))
-=======
         c = sigma.compile_rule(EXAMPLE.read_text())
->>>>>>> upstream/main
         self.assertEqual(c["rule_id"], "sigma_failed_admin_login_from_external_source")
         self.assertEqual([t["id"] for t in c["techniques"]], ["T1110.001"])
         self.assertTrue(sigma.matches(c["params"], {"event_type": "auth_failure", "user": "root", "src_ip": "203.0.113.5"}))
@@ -415,8 +379,6 @@ class CompileTests(unittest.TestCase):
         self.assertFalse(sigma.matches(c["params"], {"event_type": "auth_success", "user": "root", "src_ip": "203.0.113.5"}))
 
 
-<<<<<<< HEAD
-=======
 class SigmaGroupKeyTests(unittest.TestCase):
     def test_host_and_user_keys_fold_ascii_only(self):
         params = compiled("  sel:\n    message: hit\n  condition: sel\n")
@@ -457,7 +419,6 @@ class SigmaGroupKeyTests(unittest.TestCase):
         self.assertIn("for web01", next(f["title"] for f in findings if f["group_key"] == "web01"))
 
 
->>>>>>> upstream/main
 WEB_RULE = rule_yaml("  sel:\n    event_type: web_request\n    message|contains: /cgi-bin/.%2e/\n  condition: sel\n",
                      title="Path Traversal Probe")
 WEB_ID = "sigma_path_traversal_probe"
@@ -467,8 +428,6 @@ BAD_SAMPLE = {"malicious": [{"event_type": "web_request", "message": "GET /cgi-b
               "benign": [{"event_type": "web_request", "message": "GET /cgi-bin/status"}]}
 
 
-<<<<<<< HEAD
-=======
 class LegacyUpgradeTests(unittest.TestCase):
     def setUp(self):
         self.conn = connect(":memory:")
@@ -571,7 +530,6 @@ class LegacyUpgradeTests(unittest.TestCase):
         self.assertEqual(self.state(rule_id)[:2], (1, 2))
 
 
->>>>>>> upstream/main
 class ImportWorkflowTests(ServerTestCase):
     def import_rule(self, client, source=WEB_RULE, sample=None, dry_run=False):
         body = {"source": source, **({"sample": sample} if sample else {})}
@@ -702,8 +660,6 @@ class ImportWorkflowTests(ServerTestCase):
         self.assertEqual(len(alerts), 1, alerts)
         self.assertEqual((alerts[0]["group_key"], alerts[0]["event_count"]), ("198.51.100.7", 1))
 
-<<<<<<< HEAD
-=======
     def test_upgraded_approved_offset_runs_in_ingest_and_backtest(self):
         source = rule_yaml("  Select:\n    message|base64offset|contains: AAAA\n  condition: Select\n",
                            title="Offset approval")
@@ -739,17 +695,12 @@ class ImportWorkflowTests(ServerTestCase):
         self.assertEqual([item["group_key"] for item in replay["kept"]], ["198.51.100.7"])
         self.assertEqual(replay["events_scanned"], 2)
 
->>>>>>> upstream/main
     def test_example_rule_imports(self):
         analyst, admin = self.client("analyst"), self.client("admin")
         sample = {"malicious": [{"event_type": "auth_failure", "user": "root", "src_ip": "203.0.113.5"}],
                   "benign": [{"event_type": "auth_failure", "user": "root", "src_ip": "10.0.0.8"},
                              {"event_type": "auth_failure", "user": "alice", "src_ip": "203.0.113.5"}]}
-<<<<<<< HEAD
-        status, change, _ = self.import_rule(analyst, EXAMPLE.read_text(encoding="utf-8"), sample)
-=======
         status, change, _ = self.import_rule(analyst, EXAMPLE.read_text(), sample)
->>>>>>> upstream/main
         self.assertEqual(status, 201, change)
         self.assertTrue(change["evaluation"]["sample"]["passes"])
         self.approve(admin, change)
