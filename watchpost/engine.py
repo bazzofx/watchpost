@@ -664,5 +664,13 @@ def apply_rule_change(conn, rule_id, payload, changed_by, approved_by, change_re
         (rule_id, version, enabled, json.dumps(params), json.dumps(grouping_fields), now, changed_by, approved_by,
          change_request_id, note),
     )
-    audit(conn, approved_by, "rule_changed", rule_id, {"version": version, "change_request": change_request_id})
+    changes = {}
+    if "params" in payload:
+        changes["params"] = payload["params"]
+    if "grouping" in payload:
+        changes["grouping"] = grouping_fields
+    if "enabled" in payload:
+        changes["enabled"] = bool(enabled)
+    audit(conn, approved_by, "rule_changed", rule_id,
+          {"version": version, "change_request": change_request_id, "proposed_by": changed_by, "changes": changes})
     return version

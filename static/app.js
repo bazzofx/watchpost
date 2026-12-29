@@ -785,7 +785,10 @@ async function alertDetail(id) {
           el("div", { class: "row alert-head" }, alertHeaderSevs(a), status(a.status)),
           el("h1", { style: { marginTop: "8px" } }, a.title),
           el("div", { class: "explain" }, el("strong", {}, "Why this fired: "), a.explanation),
-          el("p", { class: "muted" }, `Rule: ${a.rule?.name ?? a.rule_id} (v${a.rule_version}). `,
+          el("p", { class: "muted" }, "Rule: ",
+            el("a", { class: "alert-rule-link", href: `#rules/${encodeURIComponent(a.rule_id)}`,
+              title: "Open this rule in Rules & review to edit" }, a.rule?.name ?? a.rule_id),
+            ` (v${a.rule_version}). `,
             a.rule?.name && a.rule.name !== a.rule_id ? el("code", { class: "alert-rule-id" }, a.rule_id) : null,
             a.rule?.description ?? ""),
           el("p", {}, el("strong", {}, "MITRE ATT&CK: "), techniques(a.rule?.techniques)),
@@ -1757,11 +1760,28 @@ async function sendReview(c, decision, note, acknowledged) {
   toast(`Change #${c.id} ${decision}d`); rules();
 }
 
-async function review(c, decision) {
+function review(c, decision) {
   if (decision === "approve" && ["rule_update", "rule_suppression_add"].includes(c.kind) && (detectionLoss(c).length || openAlertsLost(c))) return lossDialog(c);
-  const note = prompt(`${decision === "approve" ? "Approve" : "Reject"} change #${c.id}. Review note:`) ?? null;
-  if (note === null) return;
-  await guarded(() => sendReview(c, decision, note));
+  reviewNoteDialog(c, decision);
+}
+
+// The embedded console webview does not support window.prompt(), so the review note is collected in a
+// modal (like lossDialog) rather than a browser prompt. This is what applies a pending change on approval.
+function reviewNoteDialog(c, decision) {
+  const verb = decision === "approve" ? "Approve" : "Reject";
+  const form = el("form", {},
+    el("h2", {}, `${verb} change #${c.id}: ${c.target}`),
+    el("label", {}, "Review note", el("textarea", { name: "note", maxlength: 2000, placeholder: "Optional note" })),
+    el("p", { class: "error", role: "alert", id: "review-error" }),
+    el("div", { class: "row" }, el("button", { type: "submit" }, verb),
+      el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { await sendReview(c, decision, new FormData(form).get("note")); $("#modal").close(); }
+    catch (e) { if (e.status === 409) { $("#modal").close(); toast(e.message); } else $("#review-error").textContent = e.message; }
+  });
+  $("#modal-body").replaceChildren(form);
+  openModal();
 }
 
 function lossDialog(c) {
