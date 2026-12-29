@@ -1,0 +1,41 @@
+# A development server running on a production host (T1190 enabler). Dev servers compile and run
+# code on request and are a common entry point - girasolsocial's exposed Vite dev server was the way
+# in, and bugwitcher still serves with `vite preview`. Needs host process telemetry (auditd EXECVE
+# or a process snapshot), which normalizes to `other`/process_start. Web/firewall/network/VPN events
+# are excluded so a request mentioning these tokens does not match.
+title: Development Server Running In Production
+id: a0c4f7e8-9b23-4d16-8e5a-7c1b2d9f6034
+status: experimental
+description: |
+  A process command line names a development server: Vite, `next dev`, nodemon, a `--reload` watcher,
+  or `tsx server.ts`. These are meant for a developer's own machine, not a public host. Shipped from
+  auditd process_creation or a periodic process snapshot.
+author: Watchpost example
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1190/
+tags:
+  - attack.initial_access
+  - attack.t1190
+detection:
+  network_or_web:
+    event.action:
+      - web_request
+      - web_scan
+      - web_error
+      - fw_deny
+      - fw_allow
+      - network_connection
+      - vpn_login
+  selection:
+    message|contains:
+      - 'next dev'
+      - 'nodemon'
+      - '--reload'
+      - 'tsx server'
+      - 'vite preview'
+      - 'vite dev'
+  condition: selection and not network_or_web
+falsepositives:
+  - A build step that briefly runs a dev server; a staging host that is meant to run one
+level: medium

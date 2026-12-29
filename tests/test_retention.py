@@ -80,7 +80,7 @@ class PolicyTests(RetentionCase):
     def test_the_hot_period_is_never_shorter_than_what_the_rules_read(self):
         policy = self.policy(hot=1)
         in_force = retention.hot_days_in_force(self.conn, policy)
-        self.assertGreaterEqual(in_force, 8)   # two built-in rules look back a week
+        self.assertGreaterEqual(in_force, 8)   # three built-in rules look back a week
         add_events(self.conn, in_force - 1, 3)
         add_events(self.conn, in_force + 2, 2)
         summary = retention.run(self.conn, policy)

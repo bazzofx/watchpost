@@ -27,7 +27,7 @@ A finding is a dict with these keys:
 
 ## Built-in rules
 
-There are fifteen built-in rules. Fourteen functions are in `watchpost/rules.py`. `log_source_silent` is in `watchpost/sources.py`. Both are registered in `rules.RULE_FUNCTIONS`.
+There are sixteen built-in rules. Fifteen functions are in `watchpost/rules.py`. `log_source_silent` is in `watchpost/sources.py`. Both are registered in `rules.RULE_FUNCTIONS`.
 
 `engine.seed_rules` inserts any built-in id that is missing, enabled, with the default params. An id that already exists keeps its stored params. Technique tags are copied from code on startup.
 
@@ -47,6 +47,7 @@ There are fifteen built-in rules. Fourteen functions are in `watchpost/rules.py`
 | `unsanctioned_cloud_service` | An account uses a cloud service not in `sanctioned_services` | `shadow_it` | `sanctioned_saas` |
 | `cloud_logging_disabled` | A cloud message names an action in `logging_actions` | `logging_disabled` | `trail_maintenance` |
 | `admin_action_from_new_source` | A privileged action comes from an IP that account has not used | `admin_new_source` | `admin_known_source` |
+| `server_egress_new_dest` | A server makes an outbound connection to a public address it has not reached in `history_seconds` | `server_egress_c2` | `server_egress_known_dest` |
 | `log_source_silent` | A learned source stops sending | `log_source_stops` | `office_badge_reader` |
 
 The scenario names are keys of `simulate.SCENARIOS`. `expected` maps a rule id to the `group_key` the attack must produce. `lookalike_of` names the rule a benign scenario is written to test. That column is not a promise that the default params stay quiet. The shipped `brute_force_ip` params detect `brute_force` and also fire on `noisy_scanner` and `noisy_scanner_repeat`.

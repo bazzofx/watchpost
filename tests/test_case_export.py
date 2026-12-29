@@ -101,7 +101,9 @@ class CaseExportTests(ServerTestCase):
 
     def test_demo_case_copies_coverage_levels(self):
         graded = {row["id"]: row["level"] for row in self.analyst.get("/api/attack/coverage")[1]["techniques"]}
-        self.assertEqual(graded["T1048"], "mapped")
+        # T1048 is validated now (server_egress_c2); T1190 stays the mapped-only exemplar.
+        self.assertEqual(graded["T1048"], "validated")
+        self.assertEqual(graded["T1190"], "mapped")
         incident_id = None
         for summary in self.analyst.get("/api/incidents")[1]:
             detail = self.analyst.get(f"/api/incidents/{summary['id']}")[1]
@@ -113,14 +115,13 @@ class CaseExportTests(ServerTestCase):
         self.assertEqual(status, 200)
         case = json.loads(body)
         levels = {technique["id"]: technique["level"] for technique in case["techniques"]}
-        self.assertEqual(levels["T1048"], "mapped")
+        self.assertEqual(levels["T1048"], "validated")
         self.assertIn("validated", levels.values())
         for technique in case["techniques"]:
             self.assertEqual(technique["level"], graded[technique["id"]])
         text = self.raw(self.analyst, f"/api/incidents/{incident_id}/case.md")[1].decode()
-        mapped = next(line for line in text.splitlines() if line.startswith("| T1048 "))
-        self.assertIn("| mapped |", mapped)
-        self.assertNotIn("validated", mapped)
+        row = next(line for line in text.splitlines() if line.startswith("| T1048 "))
+        self.assertIn("| validated |", row)
 
     def test_access_errors_and_exports_are_audited(self):
         path = f"/api/incidents/{self.incident_id}/case.json"

@@ -1,0 +1,50 @@
+# A crypto miner by where it runs from or what it is called (T1496). The Dec 2026 XMRig miner ran
+# from an in-memory file (/memfd:kworkerd, deleted) disguised as redis-se/kworkerd, and 93% CPU for
+# 23 days was never questioned. Watchpost has no CPU field, so the miner is caught by its exe path
+# and name, shipped as host process telemetry (auditd EXECVE or a process snapshot that emits the
+# backing-file path and command). Web/firewall/network/VPN events are excluded.
+title: Fileless Or Masquerading Crypto Miner Process
+id: c5e9a1b7-3d62-4f08-9a47-6b0e8f2c7d55
+status: experimental
+description: |
+  A process runs from a suspicious location (memfd:, a deleted binary, /tmp, /var/tmp, /dev/shm) or
+  carries a miner name or string (xmrig, randomx, monero, stratum, kdevtmpfsi, kinsing, kworkerd,
+  redis-se). Legitimate services run from /usr, /opt, /snap or a container image, not memory or a
+  world-writable directory. Shipped from host process telemetry.
+author: Watchpost example
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1496/
+tags:
+  - attack.impact
+detection:
+  network_or_web:
+    event.action:
+      - web_request
+      - web_scan
+      - web_error
+      - fw_deny
+      - fw_allow
+      - network_connection
+      - vpn_login
+  bad_path:
+    message|contains:
+      - 'memfd:'
+      - '(deleted)'
+      - '/tmp/'
+      - '/var/tmp/'
+      - '/dev/shm/'
+  miner_name:
+    message|contains:
+      - 'xmrig'
+      - 'randomx'
+      - 'monero'
+      - 'stratum'
+      - 'kdevtmpfsi'
+      - 'kinsing'
+      - 'kworkerd'
+      - 'redis-se'
+  condition: (bad_path or miner_name) and not network_or_web
+falsepositives:
+  - A package updated while its process keeps running can show "(deleted)"; confirm the real path with /proc/PID/exe
+level: high

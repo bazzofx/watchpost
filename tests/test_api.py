@@ -322,7 +322,7 @@ class IncidentApiTests(ServerTestCase):
     def test_attack_coverage_and_rule_techniques(self):
         analyst = self.client("analyst")
         rules = analyst.get("/api/rules")[1]
-        self.assertEqual(len(rules), 15)
+        self.assertEqual(len(rules), 16)
         for rule in rules:
             with self.subTest(rule=rule["id"]):
                 self.assertTrue(rule["techniques"])
@@ -331,8 +331,8 @@ class IncidentApiTests(ServerTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(coverage["tactics"][0]["name"], "Reconnaissance")
         by_id = {t["id"]: t for t in coverage["techniques"]}
-        # Covered means validated on a labeled scenario; T1190 and T1048 are only mapped.
-        self.assertEqual(coverage["summary"]["covered"], len(by_id) - 3)  # T1190, T1048, T1595.001 are only mapped
+        # Covered means validated on a labeled scenario; T1190 and T1595.001 are only mapped.
+        self.assertEqual(coverage["summary"]["covered"], len(by_id) - 2)  # T1190, T1595.001 are only mapped
         self.assertEqual(by_id["T1548.003"]["hits"], 1)
         self.assertEqual(by_id["T1110.003"]["hits"], 0)
         self.assertEqual([r["id"] for r in by_id["T1046"]["rules"]], ["firewall_port_sweep"])
@@ -354,12 +354,12 @@ class IncidentApiTests(ServerTestCase):
                 for r in t["rules"]:
                     self.assertLessEqual({"id", "name", "enabled", "hits", "verdict", "lookalikes_fired", "proves"},
                                          set(r))
-        self.assertEqual({i for i, t in by_id.items() if t["level"] == "mapped"}, {"T1190", "T1048", "T1595.001"})
+        self.assertEqual({i for i, t in by_id.items() if t["level"] == "mapped"}, {"T1190", "T1595.001"})
         self.assertEqual(by_id["T1110.003"]["scenarios"], ["password_spray"])
         web = by_id["T1190"]["rules"][0]
         self.assertEqual((web["id"], web["verdict"], web["proves"]), ("web_scanner", "quiet", []))
         summary = coverage["summary"]
-        self.assertEqual(summary["levels"], {"validated": len(by_id) - 3, "mapped": 3, "disabled": 0, "gap": 0})
+        self.assertEqual(summary["levels"], {"validated": len(by_id) - 2, "mapped": 2, "disabled": 0, "gap": 0})
         self.assertEqual(summary["covered"], summary["levels"]["validated"])
 
     def test_disabling_a_rule_moves_its_techniques_off_validated(self):

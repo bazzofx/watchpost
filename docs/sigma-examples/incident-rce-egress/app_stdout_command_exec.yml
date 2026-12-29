@@ -1,0 +1,41 @@
+# A web app's own stdout contains shell commands it should never emit (T1059) - the clearest sign
+# that attacker input is being executed. Needs the container/application log shipped (docker logs or
+# the json-file driver file), which normalizes to `other`. logsource does not filter in Watchpost,
+# so web, firewall, network and VPN events are excluded (network_or_web) - a scanner sending these
+# tokens in a URL does not trip this host-side rule.
+title: Command Execution In Application Stdout
+id: 8b1d6e02-4c37-4a9e-b0d5-2f9a7c6e1183
+status: experimental
+description: |
+  The application's own log emitted a shell command (child_process, spawn, wget, curl, /dev/tcp,
+  bash -i). An app that prints the commands it is running is running input it should not. Web,
+  firewall, network and VPN events are excluded so a probe carrying the same tokens in its URL does
+  not match; auditd and container-stdout lines normalize to `other` and still match.
+author: Watchpost example
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1059/
+tags:
+  - attack.execution
+detection:
+  network_or_web:
+    event.action:
+      - web_request
+      - web_scan
+      - web_error
+      - fw_deny
+      - fw_allow
+      - network_connection
+      - vpn_login
+  selection:
+    message|contains:
+      - 'child_process'
+      - 'spawn('
+      - '/dev/tcp/'
+      - 'bash -i'
+      - 'sh -i'
+      - 'Command failed'
+  condition: selection and not network_or_web
+falsepositives:
+  - A deploy or build job that legitimately logs the shell commands it runs
+level: high

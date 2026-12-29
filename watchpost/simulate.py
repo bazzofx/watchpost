@@ -402,6 +402,37 @@ def admin_known_source(day, rng):
     return [{**e, "source": "demo:admin_known_source"} for e in events]
 
 
+def _egress(ts, scenario, dest_ip, src="10.0.1.20", host="web01", port=443):
+    return _event(ts, scenario, "network_connection", None, src, host=host, dest_ip=dest_ip, dest_port=port,
+                  message=f"[SYNTHETIC] outbound TCP to {dest_ip}:{port}")
+
+
+def server_egress_c2(day, rng):
+    """web01 fetches updates from one package mirror every morning; tonight it beacons to a new address.
+
+    The two earlier mornings are history context (dated before the scenario day): web01's only outbound
+    destination is the mirror. At 19:10 the compromised app opens a connection on 443 to an address the
+    server has never reached - a reverse shell.
+    """
+    mirror, events = "203.0.113.10", []
+    for back in (2, 1, 0):
+        morning = _at(day - timedelta(days=back), 9, 30)
+        for i in range(2):
+            events.append(_egress(morning + timedelta(minutes=i * 5), "server_egress_c2", mirror))
+    for i in range(2):
+        events.append(_egress(_at(day, 19, 10) + timedelta(seconds=i * 45), "server_egress_c2", "198.51.100.222"))
+    return events
+
+
+def server_egress_known_dest(day, rng):
+    """web01 reaches its usual package mirror every morning, tonight included. No new destination."""
+    events = server_egress_c2(day, rng)[:-2]  # the same mirror history, without the C2 beacons
+    for i in range(2):
+        events.append(_egress(_at(day, 19, 10) + timedelta(seconds=i * 45), "server_egress_known_dest",
+                              "203.0.113.10"))
+    return [{**e, "source": "demo:server_egress_known_dest"} for e in events]
+
+
 # expected: rule_id -> group_key the alert should be keyed on. Anything else firing is a false positive.
 SCENARIOS = {
     "baseline": {"build": baseline, "malicious": False, "expected": {},
@@ -455,6 +486,10 @@ SCENARIOS = {
                          "expected": {"admin_action_from_new_source": "ops-admin|198.51.100.77"},
                          "description": "ops-admin changes IAM from the office each morning; at 19:10 it creates an "
                                         "access key from an outside address it has never used."},
+    "server_egress_c2": {"build": server_egress_c2, "malicious": True,
+                         "expected": {"server_egress_new_dest": "web01|198.51.100.222"},
+                         "description": "web01 fetches from one package mirror each morning; at 19:10 the "
+                                        "compromised app beacons out on 443 to an address it has never reached."},
 }
 
 # ATT&CK techniques each labeled attack's events actually exercise, for the coverage view. A rule that
@@ -479,6 +514,8 @@ SCENARIO_TECHNIQUES = {
     # A valid cloud account used from new infrastructure. Its CreateAccessKey is also T1098.001, but the rule
     # that detects it does not map T1098.001, so the tag would prove nothing.
     "admin_new_source": ["T1078.004"],
+    # A server beaconing out to a never-seen address: the C2 / reverse-shell channel of a web-app compromise.
+    "server_egress_c2": ["T1048"],
 }
 for _name, _techniques in SCENARIO_TECHNIQUES.items():
     SCENARIOS[_name]["techniques"] = _techniques
@@ -546,6 +583,11 @@ SCENARIOS.update({
         "lookalike_of": "admin_action_from_new_source",
         "description": "ops-admin makes a routine IAM change from its usual office address, and a read-only call "
                        "from the remote site. A real IAM change from a new laptop address would alert."},
+    "server_egress_known_dest": {
+        "build": server_egress_known_dest, "malicious": False, "expected": {},
+        "lookalike_of": "server_egress_new_dest",
+        "description": "web01 reaches its usual package mirror each morning, tonight included. A beacon to a "
+                       "never-seen external address would alert."},
 })
 
 

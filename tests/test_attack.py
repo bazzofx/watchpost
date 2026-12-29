@@ -180,23 +180,23 @@ class ScenarioTechniqueTests(unittest.TestCase):
                                  improve.noise_lab(conn)["rules"], simulate.SCENARIOS)
         levels = {t["id"]: t["level"] for t in result["techniques"]}
         by_id = {t["id"]: t for t in result["techniques"]}
-        # web_scan probes and injects but never exploits; exfiltration reads storage with no protocol shown.
-        self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, {"T1190", "T1048", "T1595.001"})
+        # web_scan probes and injects but never exploits; port_sweep hits one host, not IP blocks.
+        # T1048 is validated now: server_egress_c2 shows a real exfiltration/C2 channel (a server beaconing out).
+        self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, {"T1190", "T1595.001"})
         self.assertEqual(by_id["T1190"]["why"],
                          "web_scanner detects web_scan, which probes and injects but never exploits.")
         self.assertEqual(by_id["T1595.001"]["why"],
                          "firewall_port_sweep detects port_sweep, which sweeps one host's ports "
                          "and never scans IP blocks.")
-        self.assertEqual(by_id["T1048"]["why"],
-                         "data_exfil_volume detects exfiltration, which reads cloud storage "
-                         "and never shows an exfiltration channel.")
+        self.assertEqual(by_id["T1048"]["level"], "validated")
+        self.assertIn("server_egress_c2", by_id["T1048"]["scenarios"])
         self.assertTrue(all(t["why"] is None for t in result["techniques"] if t["level"] != "mapped"))
         layer = {t["techniqueID"]: t for t in attack.navigator_layer(result)["techniques"]}
         self.assertIn(by_id["T1190"]["why"], layer["T1190"]["comment"])
         self.assertNotIn("never exploits", layer["T1110"]["comment"])
         self.assertEqual(len(attack.TECHNIQUES), 20)  # cloud-log and log-source rules, now T1685.002 and T1685
         self.assertEqual(result["summary"]["levels"],
-                         {"validated": len(attack.TECHNIQUES) - 3, "mapped": 3, "disabled": 0, "gap": 0})
+                         {"validated": len(attack.TECHNIQUES) - 2, "mapped": 2, "disabled": 0, "gap": 0})
         # Each of those rules proves its technique with its own scenario, not by borrowing another rule's.
         self.assertEqual(by_id["T1685.002"]["scenarios"], ["logging_disabled"])
         self.assertEqual({r["id"]: r["proves"] for r in by_id["T1685.002"]["rules"]},
@@ -271,9 +271,9 @@ class NavigatorLayerTests(unittest.TestCase):
         self.assertTrue(by_id["T1595.003"]["comment"].startswith("Disabled"))
         self.assertIn("web_scanner (disabled)", by_id["T1595.003"]["comment"])
         self.assertEqual(by_id["T1595.003"]["color"], attack.LEVEL_COLORS["disabled"])
-        self.assertTrue(by_id["T1048"]["comment"].startswith("Mapped"))
-        self.assertIn("not counted as covered", by_id["T1048"]["comment"].lower())
-        self.assertIn("never shows an exfiltration channel", by_id["T1048"]["comment"])
+        self.assertTrue(by_id["T1048"]["comment"].startswith("Validated"))
+        self.assertIn("server_egress_c2", by_id["T1048"]["comment"])
+        self.assertIn("server_egress_new_dest", by_id["T1048"]["comment"])
         for rule_id in ("success_after_failures", "impossible_geo_login", "privilege_escalation_after_login"):
             self.assertIn(rule_id, by_id["T1078"]["comment"])
         self.assertEqual(self.layer({})["gradient"]["maxValue"], 1)  # no alerts yet: still a valid range
@@ -422,12 +422,12 @@ class PersistedMappingTests(unittest.TestCase):
             self.assertNotIn(missing, ids)
             self.assertNotIn("sigma_sample:" + unknown, technique["scenarios"])
 
-        # The stock fixtures stay mapped-only; the cloud read and the one-host sweep stay proved.
+        # The stock fixtures stay mapped-only; the one-host sweep stays proved.
         self.assertEqual(by_id["T1190"]["level"], "mapped")
         self.assertEqual(by_id["T1190"]["scenarios"], [])
         self.assertIn("never exploits", by_id["T1190"]["why"])
-        self.assertEqual((by_id["T1048"]["level"], by_id["T1048"]["scenarios"]), ("mapped", []))
-        self.assertIn("never shows an exfiltration channel", by_id["T1048"]["why"])
+        # T1048 is validated now by the server-egress scenario, not mapped-only.
+        self.assertEqual((by_id["T1048"]["level"], by_id["T1048"]["scenarios"]), ("validated", ["server_egress_c2"]))
         self.assertEqual((by_id["T1595.001"]["level"], by_id["T1595.001"]["scenarios"]), ("mapped", []))
         self.assertIn("never scans IP blocks", by_id["T1595.001"]["why"])
         self.assertEqual((by_id["T1530"]["level"], by_id["T1530"]["scenarios"]), ("validated", ["exfiltration"]))

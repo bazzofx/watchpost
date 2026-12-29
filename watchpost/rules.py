@@ -9,6 +9,7 @@ Every rule also lists the MITRE ATT&CK techniques it maps to (see attack.py).
 Rules are deliberately simple, threshold-based, and explainable. No machine learning.
 """
 
+import ipaddress
 from collections import Counter, defaultdict, deque
 
 from . import geo
@@ -193,6 +194,26 @@ DEFAULT_RULES = [
                    "ignore_ips": [], "ignore_users": []},
     },
     {
+        "id": "server_egress_new_dest",
+        "name": "Server reached a new external destination",
+        "description": "Fires when a host makes an outbound connection (fw_allow or network_connection) to a public "
+                       "address it has reached for none of its outbound connections in the preceding "
+                       "`history_seconds`, and it made at least `min_prior_egress` outbound connections in that span. "
+                       "This catches the quiet half of a web-app compromise: a reverse shell or C2 beacon leaving the "
+                       "server, even on port 443, which inbound scanning and login checks never see. Destination is "
+                       "judged public by excluding RFC 1918, loopback, link-local and unique-local ranges; set "
+                       "`internal_cidrs` to your own networks to also require the source to be one of your servers, "
+                       "and `ignore_dest` for known-good outbound destinations (package mirrors, APIs, update hosts). "
+                       "Cold start: a host with fewer than `min_prior_egress` earlier outbound connections has no "
+                       "baseline and never alerts. Later connections to the same new destination within "
+                       "`window_seconds` join the same alert. Needs the firewall (or host) to log outbound/allowed "
+                       "traffic, not blocks alone.",
+        "techniques": techniques("T1048"),
+        "severity": "high",
+        "params": {"history_seconds": 604800, "min_prior_egress": 3, "window_seconds": 3600,
+                   "internal_cidrs": [], "ignore_dest": [], "ignore_ips": [], "ignore_users": []},
+    },
+    {
         "id": "log_source_silent",
         "name": "Log source went silent",
         "description": "Fires when a log source (one source and host) that had a learned cadence stops sending: quiet "
@@ -230,6 +251,9 @@ PARAM_SCHEMA = {
     "sanctioned_services": ("list", 1, 500),
     "logging_actions": ("list", 1, 500),
     "min_prior_actions": ("int", 1, 10000),
+    "min_prior_egress": ("int", 1, 10000),
+    "internal_cidrs": ("list", 0, 500),
+    "ignore_dest": ("list", 0, 500),
 }
 
 
@@ -334,6 +358,12 @@ def validate_params(rule_id, params):
                         except ValueError:
                             raise RuleConfigError(reason)
                         raise RuleConfigError(f"{reason} (a prefix is not one address)")
+            if key in ("internal_cidrs", "ignore_dest"):
+                for entry in value:
+                    try:
+                        ipaddress.ip_network(entry, strict=False)
+                    except ValueError:
+                        raise RuleConfigError(f"{key} entry {entry!r} is not an IP address or CIDR network")
         merged[key] = value
     if "business_start_hour" in merged and "business_end_hour" in merged:
         start, end = merged["business_start_hour"], merged["business_end_hour"]
@@ -959,6 +989,79 @@ def admin_action_from_new_source(events, params):
     return findings
 
 
+EGRESS_TYPES = ("fw_allow", "network_connection")
+
+# RFC 1918 + loopback + link-local + unique-local. The RFC 5737 documentation ranges the simulator
+# and samples use for "external" hosts are deliberately NOT here, so a beacon to one of them reads as
+# egress (this mirrors geo._INTERNAL, which also excludes the documentation ranges on purpose).
+_NONROUTABLE = [ipaddress.ip_network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+    "169.254.0.0/16", "::1/128", "fe80::/10", "fc00::/7")]
+
+
+def _in_nets(ip, nets):
+    if not ip:
+        return False
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(addr in net for net in nets)
+
+
+def _public_dest(ip):
+    return bool(ip) and not _in_nets(ip, _NONROUTABLE)
+
+
+def _group_egress(events):
+    groups = defaultdict(list)
+    for event in events:
+        key = event.get("host") or event.get("src_ip")
+        if key:
+            groups[key].append(event)
+    return groups
+
+
+def server_egress_new_dest(events, params):
+    history, needed, window = params["history_seconds"], params["min_prior_egress"], params["window_seconds"]
+    internal = [ipaddress.ip_network(c, strict=False) for c in params["internal_cidrs"]]
+    ignore_dest = [ipaddress.ip_network(c, strict=False) for c in params["ignore_dest"]]
+    egress = []
+    for event in _filtered(events, params, EGRESS_TYPES):
+        dst = event.get("dest_ip")
+        if not _public_dest(dst) or _in_nets(dst, ignore_dest):
+            continue
+        if internal and not _in_nets(event.get("src_ip"), internal):
+            continue  # the source is not one of our networks, so this is not our server reaching out
+        egress.append(event)
+    findings = []
+    for key, group in _group_egress(egress).items():
+        # Public destinations this host reached inside the history span before each connection.
+        known, start = Counter(), 0
+        for index, event in enumerate(group):
+            t = _epoch(event)
+            while _epoch(group[start]) < t - history:
+                known[group[start]["dest_ip"]] -= 1
+                start += 1
+            prior, dst = index - start, event["dest_ip"]
+            if prior >= needed and known[dst] <= 0:
+                cluster = [e for e in group[index:] if e["dest_ip"] == dst and _epoch(e) - t <= window]
+                dests = sorted(d for d, n in known.items() if n > 0)
+                port = cluster[0].get("dest_port")
+                where = f"{dst}:{port}" if port else dst
+                findings.append(_finding(
+                    f"{key}|{dst}", cluster,
+                    f"{key} reached new external host {where}",
+                    f"{key} opened {len(cluster)} outbound connection(s) to {where} starting {event['ts']}. "
+                    f"In the preceding {history}s it connected out to {', '.join(dests[:5])}"
+                    f"{'…' if len(dests) > 5 else ''}; never to {dst}. A server that suddenly beacons to an "
+                    f"address it has never used is a common sign of a reverse shell or C2 channel. Hosts with "
+                    f"fewer than {needed} earlier outbound connections have no baseline and are not judged.",
+                ))
+            known[dst] += 1
+    return findings
+
+
 RULE_FUNCTIONS = {
     "brute_force_ip": brute_force_ip,
     "password_spray": password_spray,
@@ -974,6 +1077,7 @@ RULE_FUNCTIONS = {
     "unsanctioned_cloud_service": unsanctioned_cloud_service,
     "cloud_logging_disabled": cloud_logging_disabled,
     "admin_action_from_new_source": admin_action_from_new_source,
+    "server_egress_new_dest": server_egress_new_dest,
     "log_source_silent": log_source_silent,
 }
 
@@ -1021,4 +1125,5 @@ HISTORY_EVENT_TYPES = {
     "cloud_iam_change_by_new_principal": CLOUD_TYPES,
     "data_exfil_volume": EXFIL_TYPES,
     "admin_action_from_new_source": PRIVILEGED_TYPES,
+    "server_egress_new_dest": EGRESS_TYPES,
 }

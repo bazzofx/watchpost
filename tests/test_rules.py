@@ -641,6 +641,57 @@ class AdminNewSourceTests(unittest.TestCase):
                     events, params("admin_action_from_new_source", **override)), [])
 
 
+def egress(sec, dst, host="web01", src="10.0.1.20", port=443, event_type="network_connection"):
+    return {"ts": iso(BASE + timedelta(seconds=sec)), "event_type": event_type, "host": host,
+            "src_ip": src, "dest_ip": dst, "dest_port": port}
+
+
+class ServerEgressNewDestTests(unittest.TestCase):
+    def history(self, dst="203.0.113.10", days=3):
+        # web01's only outbound destination over the baseline window: one package mirror.
+        return [egress(-DAY * back, dst) for back in range(days, 0, -1)]
+
+    def test_new_external_destination_fires(self):
+        p = params("server_egress_new_dest")
+        attack = [egress(0, "198.51.100.222"), egress(45, "198.51.100.222")]
+        found = rules.server_egress_new_dest(make(self.history() + attack), p)
+        self.assertEqual([f["group_key"] for f in found], ["web01|198.51.100.222"])
+        self.assertEqual(found[0]["event_ids"], [4, 5])  # the second beacon joins the same alert
+        self.assertIn("203.0.113.10", found[0]["explanation"])
+        self.assertIn("198.51.100.222:443", found[0]["title"])
+
+    def test_known_destination_and_private_dests_are_quiet(self):
+        p = params("server_egress_new_dest")
+        # Reaching the same mirror again is not new.
+        self.assertEqual(rules.server_egress_new_dest(make(self.history() + [egress(0, "203.0.113.10")]), p), [])
+        # A new *internal* destination (RFC 1918) is not egress at all.
+        self.assertEqual(rules.server_egress_new_dest(make(self.history() + [egress(0, "10.0.0.9")]), p), [])
+
+    def test_cold_start_needs_enough_prior_egress(self):
+        p = params("server_egress_new_dest")
+        new = egress(0, "198.51.100.222")
+        self.assertEqual(rules.server_egress_new_dest(make(self.history(days=2) + [new]), p), [])
+        p2 = params("server_egress_new_dest", min_prior_egress=2)
+        self.assertEqual(len(rules.server_egress_new_dest(make(self.history(days=2) + [new]), p2)), 1)
+
+    def test_ignore_dest_and_internal_cidrs(self):
+        base = make(self.history() + [egress(0, "198.51.100.222")])
+        self.assertEqual(rules.server_egress_new_dest(
+            base, params("server_egress_new_dest", ignore_dest=["198.51.100.0/24"])), [])
+        # With internal_cidrs set, a source outside our networks is not our server's egress.
+        off_net = make([egress(-DAY * b, "203.0.113.10", src="192.0.2.9") for b in (3, 2, 1)]
+                       + [egress(0, "198.51.100.222", src="192.0.2.9")])
+        self.assertEqual(rules.server_egress_new_dest(
+            off_net, params("server_egress_new_dest", internal_cidrs=["10.0.0.0/8"])), [])
+
+    def test_groups_by_host(self):
+        p = params("server_egress_new_dest")
+        other = [egress(-DAY * b, "203.0.113.10", host="web02") for b in (3, 2, 1)]
+        found = rules.server_egress_new_dest(
+            make(self.history() + other + [egress(0, "198.51.100.222", host="web02")]), p)
+        self.assertEqual([f["group_key"] for f in found], ["web02|198.51.100.222"])
+
+
 class AccountAsciiFoldTests(unittest.TestCase):
     """Account counts and finding keys use the ASCII fold, the same one as ignore_users.
 

@@ -154,7 +154,8 @@ class IncidentReportTests(unittest.TestCase):
                          {g["tactic"]: [t["id"] for t in g["techniques"]] for g in self.incident["techniques_by_tactic"]})
         self.assertEqual([t["id"] for t in by_tactic["Exfiltration"]], ["T1048"])
         self.assertEqual(by_tactic["Exfiltration"][0]["alert_ids"], [self.exfil])
-        self.assertEqual(by_tactic["Exfiltration"][0]["level"], "mapped")
+        # T1048 is validated now: the server_egress_c2 scenario demonstrates an alternative-protocol channel.
+        self.assertEqual(by_tactic["Exfiltration"][0]["level"], "validated")
         self.assertEqual(by_tactic["Collection"][0]["name"], "Data from Cloud Storage")
         graded = {row["id"]: row["level"] for row in incidents.coverage(self.conn)["techniques"]}
         for items in by_tactic.values():
@@ -173,9 +174,9 @@ class IncidentReportTests(unittest.TestCase):
                          "**Kill-chain stages:** Initial Access -> Persistence -> Defense Impairment -> Collection"
                          " -> Exfiltration"
                          " (escalated: 3 or more tactics)",
-                         f"- **Exfiltration:** T1048 Exfiltration Over Alternative Protocol (mapped) (alert #{self.exfil})",
+                         f"- **Exfiltration:** T1048 Exfiltration Over Alternative Protocol (validated) (alert #{self.exfil})",
                          "- **Collection:** T1530 Data from Cloud Storage", "### Alert #", "**T1048:**",
-                         "T1048 Exfiltration Over Alternative Protocol (mapped)",
+                         "T1048 Exfiltration Over Alternative Protocol (validated)",
                          "mapped means an enabled rule names it and is not proof."):
             self.assertIn(expected, text)
         # Tactic lines appear in kill-chain order.
@@ -195,7 +196,7 @@ class IncidentReportTests(unittest.TestCase):
         lines = text.splitlines()
         index = lines.index("T1048")
         self.assertEqual(lines[index + 1], "Exfiltration Over Alternative Protocol")
-        self.assertEqual(lines[index + 2], "mapped")
+        self.assertEqual(lines[index + 2], "validated")
         self.assertIn(f"Page 1 of {len(pdf.pages())}", text)
 
     def test_status_change_and_alert_notes_flow_through(self):

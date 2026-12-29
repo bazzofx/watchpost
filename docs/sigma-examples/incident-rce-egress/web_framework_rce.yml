@@ -1,0 +1,36 @@
+# Framework remote-code-execution fingerprints in a web request (T1190). Fires on one matching
+# request, unlike the volume-based web_scanner rule, so a single successful exploit is not lost in
+# scanner noise. From the Dec 2026 breach: girasolsocial was popped through an exposed Vite dev
+# server (GET with __vite-browser-external / import.meta.glob / new Function), xheaders through an
+# outdated Next.js (React2Shell, CVE-2025-55182).
+title: Web Framework Remote Code Execution Attempt
+id: 3f2a9c14-7e6b-4d58-9a21-0c5b7e1f44aa
+status: experimental
+description: |
+  A web request carrying framework RCE fingerprints: the Vite dev-server module exploit
+  (__vite-browser-external, import.meta.glob, new Function) or generic command-injection tokens
+  (child_process, spawn, /dev/tcp) smuggled through a request. The classifier also flags these as
+  web_scan now, but this rule alerts on a single request so one working exploit is not lost in a
+  flood of ordinary scanner traffic.
+author: Watchpost example
+date: 2026-12-29
+references:
+  - https://vercel.com/kb/bulletin/react2shell
+tags:
+  - attack.initial_access
+  - attack.t1190
+logsource:
+  category: webserver
+detection:
+  selection:
+    message|contains:
+      - '__vite'
+      - 'import.meta'
+      - 'child_process'
+      - 'new Function'
+      - 'process.binding'
+      - '/dev/tcp'
+  condition: selection
+falsepositives:
+  - A documentation or tutorial page whose URL legitimately contains one of these tokens
+level: high

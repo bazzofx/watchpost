@@ -703,7 +703,10 @@ SCAN_PATHS = ("/.env", "/.git", "/.svn", "/.aws", "/.ds_store", "/.htaccess", "/
               "/invoker/jmxinvokerservlet", "/solr/admin", "/manager/text")
 _SCAN_PATTERN = re.compile(
     r"union\s+(?:all\s+)?select|'\s*or\s+'?\d|\bor\s+1\s*=\s*1|sleep\(\s*\d|benchmark\(|information_schema"
-    r"|\.\./|<script|\$\{jndi:", re.I)
+    r"|\.\./|<script|\$\{jndi:"
+    # Framework RCE fingerprints: Vite dev-server module exploit and generic command-injection
+    # payloads seen in the Dec 2026 breach (girasolsocial Vite GET-RCE, xheaders React2Shell).
+    r"|__vite|import\.meta|child_process|new\s+function|process\.binding|/dev/tcp|\bspawn\s*\(", re.I)
 _SCANNER_AGENT = re.compile(r"nikto|sqlmap|nmap|masscan|zgrab|gobuster|dirbuster|wpscan|nuclei|acunetix", re.I)
 
 
