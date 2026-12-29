@@ -41,6 +41,14 @@ $env:SIEM_HOST = $WebBind
 $env:SIEM_PORT = "$WebPort"
 $env:SIEM_SYSLOG = '1'
 $env:SIEM_TRUST_PROXY = '0'
+<#
+Comment out env:SIEM_DETECTION_INTERVAL to turn OFF
+If SIEM_DETECT_INTERVAL is ON speeds up the database
+Off (now): each upload runs detection itself.
+On: agent uploads skip detection and are only stored. The worker then checks them, usually several uploads in one run.
+#>
+$env:SIEM_DETECTION_INTERVAL = '30'
+
 
 if ($useTls -or $Shipper) {
     foreach ($name in 'server.pem', 'server.key', 'ca.pem') {
