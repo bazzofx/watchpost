@@ -6,6 +6,7 @@
 import { galaxyGroups } from "./graph-galaxy.js";
 
 const SEV = { critical: "#ff6b60", high: "#ffb55a", medium: "#e4d7ac", low: "#95abb9", info: "#95abb9" };
+const LIVE = "#6fb7ff";  // Live Feed UI streams, as in orbit.js
 const GLOBE_ZOOM = { phone: .8, wide: .86 };
 // A globe load that makes no progress (script or first earth images) for this long falls back to the flat
 // map. The clock restarts at each finished step, so a slow load that keeps progressing still ends on the globe.
@@ -21,6 +22,7 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
   const flatBox = root.querySelector(".stage-flat");
 
   let pulse = null, graph = null, graphKey = "";
+  let live = [];  // source countries of recent logs, drawn beside the incident routes
   let severity = null, incident = null, city = null;
   let orbit = null, loading = false, failed = false;
   let width = 0, height = 0, near = true, flatKey = "";
@@ -39,11 +41,14 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
   }
 
   const arcColor = (arc) => {
+    if (arc.live) return LIVE;
     const h = graph?.hue.get(arc.incident);
     return h === undefined ? SEV[arc.severity] || SEV.info : `hsl(${h} 92% 66%)`;
   };
-  const visibleArcs = () => (pulse?.arcs || []).filter(a => !severity || a.severity === severity);
-  const rows = () => visibleArcs().map(a => ({ city: a.city, lat: a.lat, lon: a.lon, events: a.count, ips: 1,
+  const sources = () => [...(pulse?.arcs || []), ...live];
+  const source = (name) => sources().find(a => a.city === name);
+  const visibleArcs = () => sources().filter(a => !severity || a.severity === severity);
+  const rows = () => visibleArcs().map(a => ({ city: a.city, lat: a.lat, lon: a.lon, events: a.count, ips: a.ips || 1, live: !!a.live,
     sev: a.severity in SEV ? a.severity : "info", color: arcColor(a) }));
   const hq = () => (pulse?.hq ? { city: pulse.hq.name, lat: pulse.hq.lat, lon: pulse.hq.lon } : null);
 
@@ -102,7 +107,7 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
     reserveMarker(hx, hy);
     for (const a of visibleArcs()) {
       const [x, y] = WPMap.project(a.lon, a.lat, mw, mh), color = arcColor(a), dim = city && a.city !== city;
-      arcs.append(make("path", { d: WPMap.arcPath([a.lon, a.lat], [site.lon, site.lat], mw, mh), fill: "none",
+      arcs.append(make("path", { ...(a.live ? { class: "live-arc", pathLength: 100 } : {}), d: WPMap.arcPath([a.lon, a.lat], [site.lon, site.lat], mw, mh), fill: "none",
         stroke: color, "stroke-width": 1 + Math.log2(1 + a.count) / 4, opacity: dim ? .25 : .9 }));
       const g = make("g", { class: `mk${a.city === city ? " is-selected" : ""}`, "data-city": a.city });
       g.style.color = color;  // CSSOM, not a style attribute: the CSP has no 'unsafe-inline'
@@ -157,7 +162,7 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
       orbit.data(rows(), hq());
       root.dataset.render = "globe";
       frameGlobe();
-      if (city) { const a = pulse.arcs.find(r => r.city === city); if (a) orbit.fly(a); frameGlobe(); orbit.highlight(city); }
+      if (city) { const a = source(city); if (a) orbit.fly(a); frameGlobe(); orbit.highlight(city); }
     } catch {
       if (!signal.aborted) fallback();
     } finally {
@@ -198,7 +203,7 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
 
   // ---------- selection ----------
   function selection() {
-    const arc = city ? pulse?.arcs.find(a => a.city === city) : null;
+    const arc = city ? source(city) : null;
     return { incident, city, severity, arc, latest: pulse?.latest || null };
   }
   function focus(next = {}, fromGlobe = false) {
@@ -209,13 +214,13 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
     }
     if ("city" in next) {
       city = next.city || null;
-      const arc = city && pulse?.arcs.find(a => a.city === city);
+      const arc = city && source(city);
       incident = arc ? arc.incident ?? null : null;
     }
     if (orbit) {
       orbit.data(rows(), hq());
       orbit.highlight(city);
-      const arc = city && pulse?.arcs.find(a => a.city === city);
+      const arc = city && source(city);
       if (arc && !fromGlobe) { orbit.fly(arc); frameGlobe(); }
       else if (arc) frameGlobe();
     }
@@ -250,7 +255,7 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
       const key = JSON.stringify(next.graph);
       if (key !== graphKey) { graph = incidentHues(next.graph); graphKey = key; }
       if (city) {
-        const arc = next.arcs.find(a => a.city === city);
+        const arc = source(city);
         city = arc?.city ?? null;
         incident = arc?.incident ?? null;
       } else if (!next.graph.nodes.some(n => n.type === "incident" && n.incident === incident)) {
@@ -260,6 +265,16 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
       orbit?.highlight(city);
       sync();
     },
+    // Rows from the Live Feed UI: [{city, lat, lon, events, ips, sev}]. An empty list removes the streams.
+    live(next) {
+      live = next.map(r => ({ city: r.city, lat: r.lat, lon: r.lon, count: r.events, ips: r.ips, severity: r.sev, live: true }));
+      if (!pulse) return;
+      if (city && !source(city)) city = null;
+      orbit?.data(rows(), hq());
+      orbit?.highlight(city);
+      sync();
+    },
+    pulse(from) { if (pulse?.hq) orbit?.pulse(from, hq(), "live"); },
     focus,
     cycleIncident,
     selection,

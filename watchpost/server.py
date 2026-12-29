@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
 from . import (__version__, agent_bundle, assets, attack, auth, case_record, dashboard_views, ecs, engine, entities, geo, graph, hunt, improve, incidents,
-               masking, playbooks, portability, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
+               live_feed, masking, playbooks, portability, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
 from .ratelimit import TokenBucketLimiter
@@ -911,7 +911,14 @@ def dashboard(req):
 @route("GET", "/api/dashboard/investigation")
 def dashboard_investigation(req):
     pulse = public.pulse(req.conn, req.app.config, req.app.storyline.snapshot().get("running", False))
-    return {key: pulse[key] for key in ("arcs", "hq", "graph")}
+    hq = live_feed.hq_site(live_feed.get_settings(req.conn)["hq"])
+    return {"arcs": pulse["arcs"], "hq": {key: hq[key] for key in ("name", "lat", "lon")}, "graph": pulse["graph"]}
+
+
+@route("GET", "/api/live-feed")
+def live_feed_view(req):
+    """HQ, and while the Live Feed UI is on, recent log traffic per source country. No addresses."""
+    return live_feed.snapshot(req.conn, req.app.config)
 
 
 @route("GET", "/api/graph")
@@ -1362,6 +1369,16 @@ def token_revoke(req, token_id):
     return {"ok": True}
 
 
+@route("GET", "/api/live-feed/settings", role="admin")
+def live_feed_settings(req):
+    return live_feed.overview(req.conn)
+
+
+@route("POST", "/api/live-feed/settings", role="admin")
+def live_feed_save(req):
+    return live_feed.save_settings(req.conn, body_json(req), req.user["username"])
+
+
 @route("GET", "/api/agents", role="admin")
 def agents(req):
     return agent_bundle.overview(req.conn, req.app.config)
@@ -1691,14 +1708,16 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(result, Download):
                 headers["Content-Disposition"] = f'attachment; filename="{result.filename}"'
                 return self._send(self.status, self._download_body(result), result.content_type, headers)
-            # The investigation summary uses the public pulse schema, which contains no identity fields.
-            if self.masker is not None and fn is not dashboard_investigation:
+            # The investigation summary uses the public pulse schema, and the live feed holds countries and
+            # counts: neither contains identity fields.
+            if self.masker is not None and fn not in (dashboard_investigation, live_feed_view):
                 result = graph.mask_snapshot(result, self.masker) if fn is investigation_graph else self.masker.mask(result)
             self._send(self.status, result, extra_headers=headers)
         except ApiError as exc:
             self._send_error(exc.status, str(exc))
         except (auth.AuthError, queries.QueryError, improve.ChangeError, assets.AssetError,
-                sources.WindowError, masking.Unavailable, agent_bundle.AgentError) as exc:
+                sources.WindowError, masking.Unavailable, agent_bundle.AgentError,
+                live_feed.LiveFeedError) as exc:
             self._send_error(getattr(exc, "status", 400), str(exc))
         except OverflowError:
             # A path id or JSON integer past SQLite's signed 64-bit range. Not a Health incident.

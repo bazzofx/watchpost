@@ -76,6 +76,9 @@
 #map .worldmap .s-high { stroke: #ffb55a; }
 #map .worldmap .s-medium { stroke: #e4d7ac; }
 #map .worldmap :is(.s-info, .s-low) { stroke: #95abb9; }
+#map .worldmap .live-arc, .stage-flat .live-arc { stroke: #6fb7ff; stroke-dasharray: 2 2.2; animation: flow 1.4s linear infinite; }
+#map .worldmap .live-mk { color: #6fb7ff; }
+.orbit-swatches .orbit-live { background: #6fb7ff; }
 #map .mk { cursor: pointer; }
 #map .mk.is-selected .core { stroke: #fff; stroke-width: 2; }
 #map .worldmap .hq .ring { color: #9be6e5; stroke: #9be6e5; }

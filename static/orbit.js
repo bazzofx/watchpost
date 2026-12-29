@@ -17,7 +17,7 @@ class Vector3 {
   crossVectors(a, b) { return this.set(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x); }
 }
 const RAD = Math.PI / 180;
-const colors = { critical: "#ff6b60", high: "#ffb55a", medium: "#e4d7ac", low: "#95abb9", info: "#95abb9" };
+const colors = { critical: "#ff6b60", high: "#ffb55a", medium: "#e4d7ac", low: "#95abb9", info: "#95abb9", live: "#6fb7ff" };
 
 export function position({ lon, lat }) {
   const c = Math.cos(lat * RAD);
@@ -288,9 +288,10 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
         ctx.beginPath(); ctx.arc(cx, cy, 22, 0, 2*Math.PI); ctx.stroke();
       }
     }
+    const routeColor = r => r.color || (r.live ? colors.live : colors[r.sev]);
     function beam(route, index, progress) {
       const points = route.path.map(project);
-      const color = route.color || colors[route.sev];
+      const color = routeColor(route);
       const dim = selected && route.city !== selected;
       ctx.beginPath();
       let pen = false;
@@ -302,10 +303,15 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       }
       ctx.lineCap = "round";
       ctx.strokeStyle = color;
-      ctx.globalAlpha = dim ? .25 : .84;
+      ctx.globalAlpha = dim ? .25 : route.live ? .42 : .84;
       ctx.lineWidth = route.weight; ctx.stroke();
-      // A comet runs from the source toward the target.
-      const t = progress ?? ((phase * .36 + index * .21) % 1);
+      // A comet runs from the source toward the target. A live country is a stream of them, denser with volume.
+      const comets = route.live ? Math.min(6, 2 + Math.floor(Math.log10(1 + route.events))) : 1;
+      for (let n = 0; n < comets; n++)
+        comet(points, route, color, dim, progress ?? ((phase * .36 + index * .21 + n / comets) % 1));
+      ctx.globalAlpha = 1;
+    }
+    function comet(points, route, color, dim, t) {
       const head = Math.min(64, Math.floor(t * 64));
       for (let k = Math.max(1, head - 9); k <= head; k++) {
         const a = points[k - 1], b = points[k];
@@ -322,7 +328,6 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
         ctx.globalAlpha = dim ? .35 : 1;
         dot(pulse.x, pulse.y, 1.7, "#fff4e6");
       }
-      ctx.globalAlpha = 1;
     }
 
     function draw() {
@@ -391,7 +396,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       sorted.forEach((r, i) => {
         const p = project(r.source);
         if (!p.visible) return;
-        const color = r.color || colors[r.sev];
+        const color = routeColor(r);
         const size = 1 + .25 * Math.log2(1 + r.events);
         // Expanding ripple from each origin, staggered so they do not beat together.
         const f = (phase * .55 + i * .37) % 1;

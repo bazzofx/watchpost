@@ -334,6 +334,40 @@ const Geo = {
   },
 };
 
+// ---------- Live Feed UI ----------
+// HQ's place and, while an admin has the feed on, recent log traffic per source country (/api/live-feed).
+const LiveFeed = {
+  data: null, missing: false, request: null, timer: null,
+  hq() {
+    const hq = this.data?.hq;
+    return hq?.code ? { city: hq.name, lat: hq.lat, lon: hq.lon } : null;  // null: the demo site
+  },
+  rows() {
+    return (this.data?.enabled ? this.data.countries : []).map(c => ({
+      city: c.name, lat: c.lat, lon: c.lon, events: c.events, ips: c.ips, sev: sevOf(c.severity), lastId: c.last_id, live: true }));
+  },
+  // Many batches a second still make one request: the first starts the wait, the rest join it.
+  schedule() {
+    if (this.data?.enabled && !this.timer) this.timer = setTimeout(() => { this.timer = null; this.refresh(); }, 1500);
+  },
+  async refresh() {
+    if (this.missing || this.request || !state.user) return;
+    const user = state.user;
+    try {
+      this.request = api("/api/live-feed");
+      const next = await this.request;
+      if (user !== state.user) return;
+      const seen = this.data?.enabled ? new Map(this.rows().map(r => [r.city, r.lastId])) : null;
+      this.data = next;
+      if (Dash.mounted) Dash.showLive(seen ? this.rows().filter(r => r.lastId > (seen.get(r.city) || 0)) : []);
+    } catch (e) {
+      if (e.status === 404) this.missing = true;  // the server was not restarted after an update
+    } finally {
+      this.request = null;
+    }
+  },
+};
+
 // ---------- live stream + status strip ----------
 const Live = {
   es: null, mode: "off", timers: {}, errors: 0, opened: false, subscribers: 0,
@@ -430,6 +464,7 @@ const Live = {
       // The first stored event replaces the empty-store card with the panels.
       if ($("#soc")?.hidden && this.summary && this.summary.events_total > 0) Dash.update(this.summary);
       Dash.enqueue(events);
+      LiveFeed.schedule();
     }
   },
   onAlert(a) {
@@ -610,6 +645,7 @@ const Dash = {
     this.data = d;
     if (this.renderEmpty()) { this.lastMapEvent = null; return; }
     this.mapView?.loadInvestigation();
+    LiveFeed.refresh();
     if (!this.feedCount) this.fillFeed(d.recent_events);
     const recent = d.recent_events || [];
     this.noteMapTime(recent);
@@ -776,6 +812,15 @@ const Dash = {
     this.applyLayout();
     this.applySeverity();
     this.mapView?.setSeverities(this.severities);
+    this.showLive();
+  },
+  liveRows() {
+    return LiveFeed.rows().filter(r => mapSeverityVisible(r.sev, this.severities));
+  },
+  showLive(fresh = []) {
+    if (!LiveFeed.data) return;
+    this.mapView?.setLive(LiveFeed.data.enabled, this.liveRows(), fresh.filter(r => mapSeverityVisible(r.sev, this.severities)));
+    this.renderMarks();
   },
   // A hidden panel reports 0. Keep the fallback until it is on screen, and do not
   // inflate a narrow box to 120px (that clips the SVG inside overflow:hidden).
@@ -796,7 +841,7 @@ const Dash = {
 
   // --- map ---
   hq() {
-    return Geo.get("10.0.0.10");
+    return LiveFeed.hq() || Geo.get("10.0.0.10");
   },
   renderMap() {
     const box = $("#map");
@@ -829,7 +874,8 @@ const Dash = {
       this.mapView.update([], null, summary.unknown);
       return;
     }
-    const ranked = summary.arcs.filter(c => mapSeverityVisible(c.sev, this.severities));
+    const ranked = [...summary.arcs.filter(c => mapSeverityVisible(c.sev, this.severities)), ...this.liveRows()]
+      .sort((a, b) => b.events - a.events);
     const esc = WPCharts.esc;
     const [hx, hy] = WPMap.project(hq.lon, hq.lat, w, h);
     const placed = [{ x: hx, y: hy }];
@@ -839,8 +885,8 @@ const Dash = {
       const radius = 2.5 + Math.min(3, Math.log2(1 + c.events) * 0.4);
       const label = placed.every(p => Math.hypot(p.x - x, p.y - y) > 42);
       if (label) placed.push({ x, y });
-      arcs += `<path class="arc s-${c.sev}" stroke-width="${1 + Math.log2(1 + c.events) / 4}" pathLength="100" d="${WPMap.arcPath([c.lon, c.lat], [hq.lon, hq.lat], w, h)}"/>`;
-      marks += `<g class="mk sev-${c.sev}" data-city="${esc(c.city)}"><title>${esc(c.city)} · ${c.events} events</title>` +
+      arcs += `<path class="arc ${c.live ? "live-arc" : `s-${c.sev}`}" stroke-width="${1 + Math.log2(1 + c.events) / 4}" pathLength="100" d="${WPMap.arcPath([c.lon, c.lat], [hq.lon, hq.lat], w, h)}"/>`;
+      marks += `<g class="mk ${c.live ? "live-mk" : `sev-${c.sev}`}" data-city="${esc(c.city)}"><title>${esc(c.city)} · ${c.events} events</title>` +
         `<circle class="halo" cx="${x}" cy="${y}" r="${radius * 2.4}"/><circle class="core" cx="${x}" cy="${y}" r="${radius}"/>` +
         (label ? `<text class="ml" x="${x + (x > w - 76 ? -7 : 7)}" y="${Math.max(13, y - 6)}" text-anchor="${x > w - 76 ? "end" : "start"}">${esc(c.city)}</text>` : "") + "</g>";
     }
@@ -848,6 +894,8 @@ const Dash = {
       `<circle class="core" cx="${hx}" cy="${hy}" r="2.5"/><text class="ml" x="${hx + 10}" y="${hy - 6}">HQ</text></g>`;
     setSvgChildren(svg.querySelector("g.arcs"), arcs);
     setSvgChildren(svg.querySelector("g.marks"), marks);
+    // With the feed on, a real address counts as unknown only when no country is known for it.
+    if (LiveFeed.data?.enabled) summary.unknown = LiveFeed.data.events_unknown;
     this.mapView.update(ranked, hq, summary.unknown);
     this.mapView.tick(new Date(), Live.rollingEpm(), this.lastMapEvent);
   },
@@ -863,7 +911,7 @@ const Dash = {
     const loc = Geo.get(e.src_ip);
     if (!loc || loc.internal) return;
     const dest = Geo.get(e.dest_ip);
-    const target = dest?.internal ? dest : this.hq();
+    const target = LiveFeed.hq() || (dest?.internal ? dest : this.hq());
     if (!target) return;
     if (view.active) { view.orbit.pulse(loc, target, s); return; }
     const fx = $("#map g.fx");

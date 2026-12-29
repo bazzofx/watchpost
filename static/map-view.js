@@ -67,7 +67,8 @@ class AttackMapView {
     this.legend = el("details", { class: "orbit-key" },
       el("summary", {}, "Map key"), el("div", { class: "orbit-swatches" },
         ...["critical", "high", "medium", "low", "HQ target"].map(s =>
-          el("span", {}, el("i", { class: s === "HQ target" ? "orbit-hq" : `dot sev-${s}` }), s))));
+          el("span", {}, el("i", { class: s === "HQ target" ? "orbit-hq" : `dot sev-${s}` }), s)),
+        this.liveKey = el("span", { hidden: true }, el("i", { class: "dot orbit-live" }), "live feed")));
     const narrow = matchMedia("(max-width: 760px)");
     this.legend.open = !narrow.matches;
     on(narrow, "change", () => { this.legend.open = !narrow.matches; });
@@ -180,14 +181,29 @@ class AttackMapView {
     if (!this.composite || !this.pulse) return;
     const pulse = investigationForView(this.pulse, this.severities);
     this.composite.data(pulse);
+    this.composite.live(this.liveRows || []);
     const incidents = pulse.graph.nodes.filter(n => n.type === "incident").length;
-    this.overviewText = `${pulse.arcs.length} routes · ${incidents} incident${incidents === 1 ? "" : "s"}`;
+    this.overviewText = `${pulse.arcs.length} routes · ${incidents} incident${incidents === 1 ? "" : "s"}` +
+      (this.liveOn ? ` · ${this.liveRows.length} live ${this.liveRows.length === 1 ? "country" : "countries"}` : "");
     this.nextCase.disabled = !incidents;
     this.showCase(this.composite.selection());
   }
 
-  showCase({ incident, city }) {
-    this.stageStatus.textContent = city || this.overviewText;
+  // The Live Feed UI: countries that logs arrived from in the last hour, and those with new events to flash.
+  setLive(on, rows, fresh) {
+    this.liveOn = on;
+    this.liveRows = rows;
+    this.liveKey.hidden = !on;
+    this.renderInvestigation();
+    if (this.motion.matches || !this.near) return;
+    for (const row of fresh) {
+      if (this.combined) this.composite?.pulse(row);
+      else if (this.active && this.hq) this.orbit.pulse(row, this.hq, "live");
+    }
+  }
+
+  showCase({ incident, city, arc }) {
+    this.stageStatus.textContent = arc?.live ? `${city} · ${fmtN(arc.count)} events in the last hour` : city || this.overviewText;
     this.caseLink.hidden = incident == null;
     this.graphLink.href = incident != null ? `#graph/incident/${incident}` : "#graph";
     if (incident != null) {

@@ -2464,9 +2464,10 @@ async function admin() {
   if (viewerRedirect()) return;
   if (!can("admin")) return render(el("p", {}, "Admins only."), el("p", {}, el("a", { href: "#dashboard" }, "← Dashboard")));
   const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"),
-    api("/api/agents").catch((e) => { if (e.status === 404) return null; throw e; })]));  // 404: the server was not restarted after an update
+    ...["/api/agents", "/api/live-feed/settings"].map((path) =>
+      api(path).catch((e) => { if (e.status === 404) return null; throw e; }))]));  // 404: the server was not restarted after an update
   if (!result) return;
-  const [tokens, audit, inventory, chain, sessions, kept, intel, agents] = result;
+  const [tokens, audit, inventory, chain, sessions, kept, intel, agents, feed] = result;
   const tokenOut = el("div");
   const tokenForm = el("form", { class: "row" },
     el("label", {}, "Token name", el("input", { name: "name", required: true, maxlength: 64, placeholder: "e.g. web01-forwarder" })),
@@ -2508,6 +2509,7 @@ async function admin() {
   let inventoryCard = assetsCard(inventory);
   render(
     el("h1", {}, "Administration"),
+    feed ? liveFeedCard(feed) : null,
     el("div", { class: "card" }, el("h2", {}, "Demo data"),
       el("p", {}, "Loads office activity and attack scenarios dated on the latest weekday. Filter by source ", el("code", {}, "demo:*"), "."),
       el("button", { onclick: () => guarded(async () => {
@@ -2540,6 +2542,34 @@ async function admin() {
     el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
       table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] })))),
   );
+}
+
+// HQ's place on the dashboard globe, and the streams of log traffic that flow to it.
+function liveFeedCard(feed) {
+  const card = el("div", { class: "card", id: "live-feed-card" });
+  const hq = el("select", { name: "hq" }, el("option", { value: "" }, `Demo site (${feed.default_hq})`),
+    ...feed.countries.map((c) => el("option", { value: c.code }, c.name)));
+  hq.value = feed.hq;
+  const shown = el("select", { name: "enabled" }, el("option", { value: "on" }, "On"), el("option", { value: "off" }, "Off"));
+  shown.value = feed.enabled ? "on" : "off";
+  const form = el("form", { class: "row" },
+    el("label", {}, "HQ location", hq),
+    el("label", {}, "Live Feed UI", shown),
+    el("button", { type: "submit" }, "Save"));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    guarded(async () => {
+      const next = await api("/api/live-feed/settings", { method: "POST", body: { enabled: shown.value === "on", hq: hq.value } });
+      card.replaceWith(liveFeedCard(next));
+      toast("Live feed settings saved");
+    });
+  });
+  card.append(el("h2", {}, "Live Feed UI"),
+    el("p", { class: "muted" }, "Shows logs received in the last hour as streams from each source country to HQ on the dashboard globe. Countries come from public source IPs."),
+    form,
+    el("p", {}, pill(feed.enabled ? "on" : "off", feed.enabled ? "st-ok" : "st-degraded"),
+      ` Country lookup uses a list stored on this server, dated ${feed.data_date}. No address is sent anywhere.`));
+  return card;
 }
 
 // The saved values go into install.sh. The API key never does: the installer asks for it.
