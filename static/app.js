@@ -2255,6 +2255,93 @@ function noiseStrip(strip) {
       facts.fired.length ? facts.fired.join(", ") : "No benign scenario fired"));
 }
 
+// Malicious scenario names each rule is expected to prove. Built once per view from the
+// labelled scenarios (their `expected_rules` map a rule id to the scenario that must fire it).
+function noiseProves(lab) {
+  const proves = new Map();
+  for (const s of lab.scenarios) {
+    if (!s.malicious) continue;
+    for (const rid of s.expected_rules || []) {
+      if (!proves.has(rid)) proves.set(rid, []);
+      proves.get(rid).push(s.name);
+    }
+  }
+  return proves;
+}
+
+// The scenario names to replay to smoke-test one rule: the attacks it should catch, then the
+// benign look-alikes that should stay quiet (or that fired, matching the verdict shown).
+function noiseSmokePackage(rule, lab) {
+  const attacks = (noiseProves(lab).get(rule.rule_id) || []).filter((n) => !n.startsWith("labeled sample:"));
+  const lookalikes = (rule.lookalikes_tested || []).filter((n) => !n.startsWith("labeled sample:"));
+  return { attacks, lookalikes };
+}
+
+// Full-width "How to reproduce" disclosure under a rule: CLI commands that replay its labelled
+// attack and benign look-alike scenarios, plus the detection-verdict file references.
+function noiseRepro(rule, lab) {
+  const { attacks, lookalikes } = noiseSmokePackage(rule, lab);
+  const host = location.origin || `http://${location.host}`;
+  const cmds = [];
+  for (const name of attacks) {
+    cmds.push(el("li", {}, el("code", {}, name), ": replay the labelled attack that should fire this rule.",
+      el("pre", {}, `python3 -m watchpost.simulate --scenario ${name} --token "$SIEM_INGEST_TOKEN" --url ${host}`)));
+  }
+  for (const name of lookalikes) {
+    cmds.push(el("li", {}, el("code", {}, name), ": replay the benign look-alike, expected to stay quiet (someone who can is shown a fired verdict).",
+      el("pre", {}, `python3 -m watchpost.simulate --scenario ${name} --token "$SIEM_INGEST_TOKEN" --url ${host}`)));
+  }
+  return el("details", { class: "nr-repro" },
+    el("summary", {}, "How to reproduce"),
+    el("p", {}, "Replay the labelled scenarios below into this instance; then read ",
+      el("code", {}, "GET /api/noise-lab"), " (or the Alert queue) to re-check this rule's verdict against fresh events."),
+    cmds.length ? el("ul", {}, cmds) : el("p", { class: "muted" }, "No labelled scenario proves this rule (it may be an imported Sigma rule or a promoted saved search)."),
+    el("p", { class: "muted" }, "Detection function: ", el("code", {}, `watchpost/rules.py`),
+      el("span", { class: "nr-exception" }, rule.rule_id === "log_source_silent" ? " (watchpost/sources.py)" : ""),
+      " · verdict logic: ", el("code", {}, "watchpost/improve.py::evaluate & _verdict"),
+      " · scenario builders: ", el("code", {}, "watchpost/simulate.py::SCENARIOS")));
+}
+
+// One rule's live "Smoke test" button (analyst+): replays its labelled attack and benign
+// look-alikes through /api/demo/simulate using the current session, then refreshes the view so
+// the verdicts reflect the fresh events. Lower roles get the read-only reproduction above.
+function noiseSmokeButton(rule, lab) {
+  const { attacks, lookalikes } = noiseSmokePackage(rule, lab);
+  const names = attacks.concat(lookalikes);
+  const out = el("div", { class: "nr-smoke-out" });
+  if (!names.length) {
+    return el("span", { class: "muted" }, "No labelled scenario to smoke-test.");
+  }
+  const button = el("button", { class: "ghost", type: "button", disabled: !can("analyst"),
+    title: can("analyst") ? "Replay this rule's labelled scenarios and re-evaluate" : "Analyst role required" },
+    can("analyst") ? `Smoke test (${names.length})` : "Smoke test (analyst only)");
+  button.addEventListener("click", () => guarded(async () => {
+    button.disabled = true;
+    out.replaceChildren(el("p", { class: "muted" }, "Replaying…"));
+    try {
+      for (const name of names) {
+        const r = await api("/api/demo/simulate", { method: "POST", body: { scenario: name } });
+        out.append(noiseSmokeRow(name, r));
+      }
+      toast("Smoke test replayed its scenarios");
+      refreshBanner();
+      noiseLab();
+    } catch (e) {
+      out.append(el("p", { class: "error", role: "alert" }, e.message));
+      button.disabled = !can("analyst");
+    }
+  }));
+  return el("div", { class: "nr-smoke" }, button, out);
+}
+
+function noiseSmokeRow(name, r) {
+  const d = r.detection || {};
+  const alerts = (d.alerts_created ?? 0) + (d.alerts_updated ?? 0);
+  return el("div", { class: `nr-smoke-row ${alerts ? "nr-smoke-hit" : "nr-smoke-quiet"}` },
+    el("code", {}, name),
+    el("span", {}, `accepted ${r.accepted}, rejected ${r.rejected} · alerts ${alerts} · detection ${d.status}${d.error ? ` (${d.error})` : ""}`));
+}
+
 async function noiseLab() {
   const lab = await readView("noise", () => api("/api/noise-lab"));
   if (!lab) return;
@@ -2267,7 +2354,8 @@ async function noiseLab() {
     noiseStat("nr-precision", "Precision", pct(r.precision)),
     noiseStat("nr-excepted", "Excepted", String(r.suppressed)),
     pill(r.verdict, VERDICT_CLASS[r.verdict] || "st-rejected"),
-    el("p", { class: "nr-read" }, r.summary)));
+    el("p", { class: "nr-read" }, r.summary),
+    el("div", { class: "nr-test" }, noiseSmokeButton(r, lab), noiseRepro(r, lab))));
   const lookalikes = lab.scenarios.filter((s) => s.lookalike_of);
   render(
     el("h1", {}, "Noise lab"),
