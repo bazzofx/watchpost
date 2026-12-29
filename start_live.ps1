@@ -1,5 +1,5 @@
-# Starts Watchpost on this Windows machine with the live syslog listener on.
-# The web UI is always http://127.0.0.1:8080, reachable from this computer only.
+# Starts Watchpost on a Windows machine with live log ingestion on. Linux: use start.sh or deploy/.
+# The web UI is on port 8080, open to the network over plain HTTP. -WebBind 127.0.0.1 keeps it on this computer.
 #
 #   .\start_live.ps1                               syslog from this computer only, 127.0.0.1:5514
 #   .\start_live.ps1 -Tls                          syslog over TLS, port 6514, from any address
@@ -9,7 +9,8 @@
 #                                                  through scripts/tls_gateway.py. Turns syslog off.
 #
 # TLS needs server.pem, server.key and ca.pem in -TlsDir. With -Tls every sender needs a certificate
-# signed by that CA, and TLS replaces the plaintext listener. With -Shipper every agent needs an API token. See docs/LIVE_INGEST.md.
+# signed by that CA, and TLS replaces the plaintext listener. With -Shipper every agent
+# needs an API token. See docs/LIVE_INGEST.md.
 param(
     [int]$WebPort = 8080,
     [int]$SyslogPort = 5514,
@@ -17,6 +18,7 @@ param(
     [int]$ShipperPort = 8443,
     [switch]$Tls,
     [switch]$Shipper,
+    [string]$WebBind = '0.0.0.0',
     [string]$TlsAllow = '',
     [string]$TlsDir = (Join-Path $HOME 'watchpost-tls')
 )
@@ -35,7 +37,7 @@ if ($busy.Count -gt 0) {
     exit 1
 }
 
-$env:SIEM_HOST = '0.0.0.0'
+$env:SIEM_HOST = $WebBind
 $env:SIEM_PORT = "$WebPort"
 $env:SIEM_SYSLOG = '1'
 $env:SIEM_TRUST_PROXY = '0'
