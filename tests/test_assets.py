@@ -322,7 +322,7 @@ class AssetReviewApiTests(ServerTestCase):
                 self.assertTrue(data["review_required"])
                 self.assertEqual(data["proposal_route"], f"/api/assets/{self.db01['id']}/proposals")
                 self.assertTrue(data["reasons"])
-                self.assertIn("second admin", data["error"])
+                self.assertIn("approved under review", data["error"])
         status, data, _ = self.admin.post(f"/api/assets/{self.db01['id']}/delete")
         self.assertEqual((status, data["reasons"]), (409, ["deletes the asset"]))
         self.assertEqual(self.current()["criticality"], "critical")
@@ -346,14 +346,13 @@ class AssetReviewApiTests(ServerTestCase):
         self.assertEqual(self.actions().count("change_proposed"), len(proposals))
         self.assertNotIn("asset_deleted", self.actions())
 
-    def test_proposer_cannot_approve_own_change(self):
+    def test_proposer_can_approve_own_change(self):
+        # Separation of duties removed: the proposer may approve their own change, which then applies.
         _, change, _ = self.propose({**self.db01, "criticality": "low"})
         status, data, _ = self.review(self.admin, change)
-        self.assertEqual(status, 403, data)
-        self.assertIn("second person", data["error"])
-        self.assertEqual(self.review(self.admin, change, "reject")[0], 403)
-        self.assertEqual(self.current()["criticality"], "critical")
-        self.assertEqual(self.admin.get("/api/changes")[1][0]["status"], "pending")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self.current()["criticality"], "low")
+        self.assertEqual(self.admin.get("/api/changes")[1][0]["status"], "approved")
 
     def test_approval_applies_the_change_and_reweighs_open_alerts(self):
         self.analyst.post("/api/ingest", {"source": "t", "events": failures("db01")})

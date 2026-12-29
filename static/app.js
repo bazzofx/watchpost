@@ -1629,16 +1629,16 @@ async function rules(focus) {
       backtestBlock(c.evaluation.backtest)) : "—",
     c.proposed_by, c.reviewed_by ? `${c.reviewed_by}${c.review_note ? `: ${c.review_note}` : ""}` : "—",
     c.status === "pending" && can("admin") ? el("span", { class: "row" },
-      el("button", { disabled: c.proposed_by === state.user.username, title: c.proposed_by === state.user.username ? "A different admin must review your own proposal" : "", onclick: () => review(c, "approve") }, "Approve"),
-      el("button", { class: "ghost", disabled: c.proposed_by === state.user.username, onclick: () => review(c, "reject") }, "Reject")) : "",
+      el("button", { onclick: () => review(c, "approve") }, "Approve"),
+      el("button", { class: "ghost", onclick: () => review(c, "reject") }, "Reject")) : "",
   ] }));
 
   render(
     el("h1", {}, "Detection rules"),
     el("div", { class: "card" },
       el("h2", {}, "How rules change"),
-      el("p", {}, "Rule and security changes, plus asset edits that could lower severity, require approval from a ",
-        el("strong", {}, "different"), " admin. Proposals are tested against labeled scenarios. Two false positives with a shared cause can trigger a suggested exclusion or threshold change."),
+      el("p", {}, "Rule and security changes, plus asset edits that could lower severity, require ",
+        el("strong", {}, "admin approval"), ". Proposals are tested against labeled scenarios. Two false positives with a shared cause can trigger a suggested exclusion or threshold change."),
       el("div", { class: "row" },
         can("analyst") ? el("button", { onclick: () => guarded(async () => { const r = await api("/api/rules/suggestions", { method: "POST" }); toast(r.message); rules(); }) }, "Suggest improvements from feedback") : null,
         can("analyst") ? el("button", { class: "ghost", onclick: () => guarded(async () => { await api("/api/evaluations", { method: "POST" }); toast("Evaluation recorded"); rules(); }) }, "Run evaluation") : null,
@@ -1653,7 +1653,7 @@ async function rules(focus) {
     el("div", { class: "card" }, el("h2", {}, `Change requests (${pending.length} pending)`),
       table(["ID", "Status", "Target", "Change", "Reason", "Scenario impact (before→after)", "Proposed by", "Reviewed", ""], changeRows)),
     el("div", { class: "card" }, el("h2", {}, `Tuning exceptions (${exceptions.filter((x) => x.active).length} active)`),
-      el("p", { class: "muted" }, "An exception skips findings of one rule for one group key until it expires or an admin revokes it. The rule itself is not edited. An analyst proposes it, a different admin approves it, and each detection run counts what it skipped. One rule differs: for data_exfil_volume nothing is skipped. The exception turns on a baseline for that principal, which then alerts only when a burst is baseline_multiplier times its own recent normal or more."),
+      el("p", { class: "muted" }, "An exception skips findings of one rule for one group key until it expires or an admin revokes it. The rule itself is not edited. An analyst proposes it, an admin approves it, and each detection run counts what it skipped. One rule differs: for data_exfil_volume nothing is skipped. The exception turns on a baseline for that principal, which then alerts only when a burst is baseline_multiplier times its own recent normal or more."),
       table(["Rule", "Group key", "Reason", "Expires", "Proposed by", "Approved by", "Change", "State", ""], exceptions.map((x) => ({ cells: [
         el("code", {}, x.rule_id), el("code", {}, x.group_key), x.reason, fmtTime(x.expires_at), x.proposed_by, x.approved_by,
         x.change_request_id ? `#${x.change_request_id}` : "—",
@@ -1874,7 +1874,7 @@ function importDialog() {
   const confirmBtn = el("button", { type: "button", id: "import-confirm", disabled: true }, "Create proposals");
   const form = el("form", {},
     el("h2", {}, "Import rules"),
-    el("p", { class: "muted" }, "Choose a file from Export rules (JSON). The preview changes nothing. Creating proposals spends one backtest per changed rule from your quota, and a different admin still has to approve each one."),
+    el("p", { class: "muted" }, "Choose a file from Export rules (JSON). The preview changes nothing. Creating proposals spends one backtest per changed rule from your quota, and an admin still has to approve each one."),
     el("label", {}, "Rules file (JSON)", el("input", { type: "file", name: "file", required: true, accept: ".json,application/json", onchange: () => { text = null; confirmBtn.disabled = true; $("#import-preview").replaceChildren(); } })),
     el("p", { class: "error", role: "alert", id: "import-error" }),
     el("p", { class: "muted", role: "status", id: "import-status" }),
@@ -1945,7 +1945,7 @@ function sigmaDialog() {
   const reset = () => { checked = null; confirmBtn.disabled = true; $("#sigma-preview")?.replaceChildren(); };
   const form = el("form", {},
     el("h2", {}, "Import Sigma rule"),
-    el("p", { class: "muted" }, "Only a documented subset of Sigma is supported; anything else is refused with a reason. The dry run compiles the rule and previews it on stored events (one backtest from your quota). Submitting creates a change request: a different admin approves it, and the rule is added disabled. It can be enabled only once its labeled sample passes."),
+    el("p", { class: "muted" }, "Only a documented subset of Sigma is supported; anything else is refused with a reason. The dry run compiles the rule and previews it on stored events (one backtest from your quota). Submitting creates a change request: an admin approves it, and the rule is added disabled. It can be enabled only once its labeled sample passes."),
     el("label", {}, "Sigma file (.yml)", el("input", { type: "file", name: "file", accept: ".yml,.yaml", onchange: async (ev) => { const file = ev.target.files[0]; if (file) form.elements.source.value = await file.text(); reset(); } })),
     el("label", {}, "Sigma rule (YAML)", el("textarea", { name: "source", class: "mono", required: true, rows: 12, oninput: reset })),
     el("label", {}, "Labeled sample (JSON, optional): {\"malicious\": [events], \"benign\": [events]} with Watchpost field names", el("textarea", { name: "sample", class: "mono", rows: 5, oninput: reset })),
@@ -2004,8 +2004,8 @@ function sigmaSampleDialog(rule) {
   const form = el("form", {},
     el("h2", {}, `Labeled sample: ${rule.id}`),
     el("p", { class: "muted" }, rule.search
-      ? "The malicious events must raise a finding (reach the threshold within the window) and the benign look-alikes must raise none. Events without a ts are one second apart. Until the sample passes, the rule cannot be enabled and its ATT&CK techniques count as mapped, not validated. A different admin approves the change."
-      : "Every malicious event must match and no benign look-alike may. Until the sample passes, the rule cannot be enabled and its ATT&CK techniques count as mapped, not validated. A different admin approves the change."),
+      ? "The malicious events must raise a finding (reach the threshold within the window) and the benign look-alikes must raise none. Events without a ts are one second apart. Until the sample passes, the rule cannot be enabled and its ATT&CK techniques count as mapped, not validated. An admin approves the change."
+      : "Every malicious event must match and no benign look-alike may. Until the sample passes, the rule cannot be enabled and its ATT&CK techniques count as mapped, not validated. An admin approves the change."),
     el("label", {}, "Sample (JSON)", el("textarea", { name: "sample", class: "mono", rows: 10 }, JSON.stringify(current, null, 2))),
     el("label", {}, "Reason (required)", el("textarea", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
     el("p", { class: "error", role: "alert", id: "sample-error" }),
@@ -2047,7 +2047,7 @@ function promoteDialog(saved) {
   const reset = () => { checked = null; confirmBtn.disabled = true; $("#promote-preview")?.replaceChildren(); };
   const form = el("form", { oninput: reset },
     el("h2", {}, "Promote to detection"),
-    el("p", { class: "muted" }, "The saved search's filter becomes a threshold rule: it fires when at least N matching events share one group-by value within a sliding window of W minutes. Time terms and | stages are refused; the window replaces them. The query is copied now and cannot be tuned later. The dry run previews findings on stored events; submitting creates a change request that a different admin approves. The rule is added disabled and can be enabled only once its labeled sample passes."),
+    el("p", { class: "muted" }, "The saved search's filter becomes a threshold rule: it fires when at least N matching events share one group-by value within a sliding window of W minutes. Time terms and | stages are refused; the window replaces them. The query is copied now and cannot be tuned later. The dry run previews findings on stored events; submitting creates a change request that an admin approves. The rule is added disabled and can be enabled only once its labeled sample passes."),
     el("p", {}, el("strong", {}, "Query: "), el("code", {}, saved.query)),
     el("label", {}, "Rule name", el("input", { name: "name", required: true, maxlength: 80, value: saved.name })),
     el("div", { class: "row" },
@@ -2153,7 +2153,7 @@ function suppressionWindowDialog(rule) {
         expires_at: new Date(f.get("expires_at")).toISOString(),
         reason: f.get("reason"),
       } });
-      $("#modal").close(); toast("Suppression window submitted; a different admin must approve it"); rules();
+      $("#modal").close(); toast("Suppression window submitted; an admin must approve it"); rules();
     } catch (e) { $("#suppression-window-error").textContent = e.message; }
   });
   $("#modal-body").replaceChildren(form);
@@ -2172,7 +2172,7 @@ function settingDialog(s) {
     const f = new FormData(form);
     try {
       await api(`/api/settings/${s.key}/proposals`, { method: "POST", body: { value: Number(f.get("value")), reason: f.get("reason") } });
-      $("#modal").close(); toast("Proposal submitted; a different admin must approve it"); rules();
+      $("#modal").close(); toast("Proposal submitted; an admin must approve it"); rules();
     } catch (e) { $("#setting-error").textContent = e.message; }
   });
   $("#modal-body").replaceChildren(form);
@@ -2674,15 +2674,15 @@ function assetsCard(inv) {
     if (reason === null) return;
     guarded(async () => {
       const r = await api(`/api/assets/${a.id}/proposals`, { method: "POST", body: { delete: true, reason } });
-      toast(`Delete proposed as change #${r.id}; a different admin must approve it`);
+      toast(`Delete proposed as change #${r.id}; an admin must approve it`);
       admin();
     });
   };
   return el("div", { class: "card" }, el("h2", {}, "Asset inventory"),
     el("p", { class: "muted" }, "Give systems a weight of importance and tag the ones that process sensitive data. Alerts whose evidence touches a ",
       el("strong", {}, "high"), " asset gain one severity level, a ", el("strong", {}, "critical"), " asset two, and any sensitive-data tag one more (capped at two, never past critical). The rule's own severity stays visible on the alert. Changing the inventory re-weighs open alerts at once."),
-    el("p", { class: "muted" }, "Edits that could lower alert severity (lower criticality, remove a tag or address, rename, delete, or claim another asset's address) are proposals until a ",
-      el("strong", {}, "different"), " admin approves them under Rules & review. Everything else applies at once. Both are audited."),
+    el("p", { class: "muted" }, "Edits that could lower alert severity (lower criticality, remove a tag or address, rename, delete, or claim another asset's address) are proposals until an ",
+      el("strong", {}, "admin"), " approves them under Rules & review. Everything else applies at once. Both are audited."),
     el("div", { class: "row" }, el("button", { onclick: () => assetDialog(inv) }, "Add asset")),
     pending.filter((c) => c.kind === "asset_add").map(proposed),
     table(["Asset", "Kind", "Criticality", "Sensitive data", "Addresses", "Owner", "Updated", ""], inv.assets.map((a) => ({ cells: [
@@ -2712,12 +2712,12 @@ function assetDialog(inv, asset = null) {
     el("div", { id: "asset-review" }),
     el("div", { class: "row" }, el("button", { type: "submit" }, asset ? "Save" : "Add"), el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
   // The server refuses an edit that could lower alert severity (409, review_required) and names the
-  // proposal route; the same body plus a reason becomes a change request for a different admin.
+  // proposal route; the same body plus a reason becomes a change request for an admin.
   const offerReview = (data, body) => {
     const reason = el("textarea", { name: "reason", maxlength: 2000 });
     $("#asset-error").textContent = "";
     $("#asset-review").replaceChildren(el("div", { class: "explain" },
-      el("p", {}, el("strong", {}, "A different admin must approve this edit: "), `it ${data.reasons.join("; ")}.`),
+      el("p", {}, el("strong", {}, "An admin must approve this edit: "), `it ${data.reasons.join("; ")}.`),
       el("label", {}, "Reason for the change request", reason),
       el("button", { type: "button", onclick: async () => {
         try {

@@ -69,11 +69,11 @@ class AssetError(ValueError):
 
 
 class ReviewRequired(AssetError):
-    """A direct edit that could lower alert severity: it has to be proposed and approved by a second admin."""
+    """A direct edit that could lower alert severity: it has to be proposed and approved under review."""
 
     def __init__(self, reasons):
-        super().__init__(f"this edit could lower alert severity ({'; '.join(reasons)}), so a second admin must "
-                         "approve it", 409)
+        super().__init__(f"this edit could lower alert severity ({'; '.join(reasons)}), so it must be proposed "
+                         "and approved under review", 409)
         self.reasons = reasons
 
 

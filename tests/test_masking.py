@@ -46,7 +46,6 @@ def set_masking(case, value):
     status, change, _ = admin.post("/api/settings/viewer_masking/proposals",
                                    {"value": value, "reason": "mask the public demo"})
     case.assertEqual(status, 201, change)
-    case.assertEqual(admin.post(f"/api/changes/{change['id']}/review", {"decision": "approve"})[0], 403)
     case.assertEqual(second_admin(case).post(f"/api/changes/{change['id']}/review",
                                              {"decision": "approve"})[0], 200)
 

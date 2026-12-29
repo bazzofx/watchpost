@@ -11,7 +11,6 @@ from watchpost.db import connect, init_schema, iso, utcnow
 from watchpost.normalize import parse_payload
 
 from .helpers import ServerTestCase
-from .test_assets import second_admin
 
 T0 = datetime(2026, 9, 15, 0, 0, tzinfo=timezone.utc).timestamp()
 DEFAULTS = {r["id"]: r["params"] for r in rules.DEFAULT_RULES}
@@ -392,8 +391,8 @@ class ApiTests(ServerTestCase):
         status, change, _ = admin.post("/api/sources/maintenance", self.window())
         self.assertEqual((status, change["kind"], change["status"]), (201, "maintenance_add", "pending"))
         self.assertEqual(admin.get("/api/sources/health")[1]["maintenance_windows"], [])  # not before review
-        self.assertEqual(admin.post(f"/api/changes/{change['id']}/review", {"decision": "approve"})[0], 403)
-        status, reviewed, _ = second_admin(self).post(f"/api/changes/{change['id']}/review", {"decision": "approve"})
+        # Separation of duties removed: the proposing admin may approve the window.
+        status, reviewed, _ = admin.post(f"/api/changes/{change['id']}/review", {"decision": "approve"})
         self.assertEqual((status, reviewed["status"]), (200, "approved"), reviewed)
         windows = admin.get("/api/sources/health")[1]["maintenance_windows"]
         self.assertEqual([(w["source"], w["host"], w["active"]) for w in windows], [("fw", "fw01", True)])

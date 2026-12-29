@@ -506,9 +506,11 @@ class SuppressionApiTests(ServerTestCase):
         self.assertEqual(admin.post(f"/api/changes/{change['id']}/review", {"decision": "reject"})[1]["status"],
                          "rejected")
         self.assertEqual(analyst.get("/api/suppressions")[1], [])
-        # An admin cannot approve their own exception.
+        # Separation of duties removed: an admin may approve their own exception.
         own = self.propose(admin)[1]
-        self.assertEqual(admin.post(f"/api/changes/{own['id']}/review", {"decision": "approve"})[0], 403)
+        status, reviewed, _ = admin.post(f"/api/changes/{own['id']}/review",
+                                         {"decision": "approve", "evidence_digest": own["evidence_digest"]})
+        self.assertEqual((status, reviewed["status"]), (200, "approved"), reviewed)
 
 
 class EngineSuppressionTests(unittest.TestCase):

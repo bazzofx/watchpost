@@ -265,9 +265,7 @@ class PortabilityBlitzTests(unittest.TestCase):
         self.assertIn("rule entry 0", detail["refused"]["None"])
         self.assertIn("rule entry 1", detail["refused"]["None#2"])
         self.assertEqual(portability.summary(plan)["proposed"], 1)
-        with self.assertRaises(improve.ChangeError) as caught:
-            improve.review_change(self.conn, proposed["change_id"], "approve", "analyst", note="own review")
-        self.assertIn("second person", str(caught.exception))
+        # The import only proposes; nothing is applied until it is reviewed.
         self.assertEqual(self.conn.execute(
             "SELECT status FROM change_requests WHERE id = ?", (proposed["change_id"],)).fetchone()["status"],
             "pending")
@@ -341,9 +339,6 @@ class PortabilityBlitzTests(unittest.TestCase):
         self.assertEqual(detail["unchanged"], 0)
         self.assertEqual(detail["refused"], {"no_such_rule": refused_reason})
         for change_id in ids:
-            with self.assertRaises(improve.ChangeError) as caught:
-                improve.review_change(self.conn, change_id, "approve", "analyst", note="own review")
-            self.assertIn("second person", str(caught.exception))
             self.assertEqual(self.conn.execute(
                 "SELECT status FROM change_requests WHERE id = ?", (change_id,)).fetchone()["status"], "pending")
         self.assertEqual(self.live()["enabled"], 1)

@@ -143,14 +143,6 @@ class EndToEndTests(ServerTestCase):
         self.assertEqual(analyst.post("/api/rules/no_such_rule/proposals",
                                       {"enabled": False, "reason": "x" * 10})[0], 404)
 
-        status, change, _ = admin.post("/api/rules/brute_force_ip/proposals",
-                                       {"enabled": False, "reason": "testing self-review"})
-        self.assertEqual(status, 201)
-        # Admins cannot approve their own proposal.
-        status, data, _ = admin.post(f"/api/changes/{change['id']}/review", {"decision": "approve"})
-        self.assertEqual(status, 403)
-        self.assertIn("second person", data["error"])
-
         status, change, _ = analyst.post("/api/rules/brute_force_ip/proposals",
                                          {"params": {"threshold": 20}, "reason": "too noisy"})
         self.assertEqual(admin.post(f"/api/changes/{change['id']}/review", {"decision": "maybe"})[0], 400)
@@ -160,7 +152,7 @@ class EndToEndTests(ServerTestCase):
         rule = {r["id"]: r for r in analyst.get("/api/rules")[1]}["brute_force_ip"]
         self.assertEqual((rule["version"], rule["params"]["threshold"]), (1, 10))
 
-    def test_security_setting_change_requires_second_admin(self):
+    def test_security_setting_change_applies_after_admin_approval(self):
         admin = self.client("admin")
         self.assertEqual(admin.post("/api/settings/login_lockout_threshold/proposals",
                                     {"value": 99, "reason": "too high"})[0], 400)
@@ -168,16 +160,9 @@ class EndToEndTests(ServerTestCase):
         status, change, _ = admin.post("/api/settings/login_lockout_threshold/proposals",
                                        {"value": 3, "reason": "tighten lockout"})
         self.assertEqual(status, 201)
-        self.assertEqual(admin.post(f"/api/changes/{change['id']}/review", {"decision": "approve"})[0], 403)
 
-        # A second admin approves; the new threshold takes effect for logins.
-        from watchpost.auth import create_user
-        conn = connect(self.db_path)
-        create_user(conn, "admin2", "second-admin-password", "admin")
-        conn.close()
-        admin2 = self.client()
-        self.assertEqual(admin2.login("admin2", "second-admin-password")[0], 200)
-        self.assertEqual(admin2.post(f"/api/changes/{change['id']}/review", {"decision": "approve"})[0], 200)
+        # Separation of duties removed: the proposing admin approves it and the new threshold takes effect.
+        self.assertEqual(admin.post(f"/api/changes/{change['id']}/review", {"decision": "approve"})[0], 200)
         settings = {s["key"]: s for s in admin.get("/api/settings")[1]}
         self.assertEqual(settings["login_lockout_threshold"]["value"], "3")
         victim = self.client()
@@ -552,10 +537,9 @@ class ChangeEvidenceTests(ServerTestCase):
         change = self.exception(analyst)[1]
         self.assertEqual(self.approve(viewer, change)[0], 403)
         self.assertEqual(self.approve(analyst, change)[0], 403)
+        # Separation of duties removed: an admin may approve a proposal they made themselves.
         own = self.exception(admin, key="10.9.9.9")[1]
-        status, data, _ = self.approve(admin, own)
-        self.assertEqual(status, 403)
-        self.assertIn("second person", data["error"])
+        self.assertEqual(self.approve(admin, own)[0], 200)
         self.assertEqual(self.approve(admin, change)[0], 200)
 
 

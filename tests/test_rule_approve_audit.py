@@ -15,6 +15,16 @@ class RuleApproveAuditTests(ServerTestCase):
         body = {"decision": "approve", "evidence_digest": change["evidence_digest"], **extra}
         return admin.post(f"/api/changes/{change['id']}/review", body)
 
+    def test_one_admin_can_propose_and_approve_their_own_change(self):
+        # Separation of duties removed: a single admin both proposes and approves, and the rule applies.
+        admin = self.client("admin")
+        change = admin.post("/api/rules/password_spray/proposals",
+                            {"params": {"window_seconds": 301}, "reason": "single-operator tuning"})[1]
+        status, reviewed, _ = self._approve(admin, change)
+        self.assertEqual((status, reviewed["status"], reviewed["reviewed_by"]), (200, "approved", "admin"))
+        after = {r["id"]: r for r in admin.get("/api/rules")[1]}["password_spray"]
+        self.assertEqual(after["params"]["window_seconds"], 301)
+
     def test_approving_a_rule_update_applies_it_and_audits_the_actor_and_change(self):
         analyst, admin = self.client("analyst"), self.client("admin")
         # A tuning change that loses no labeled detection, so no acknowledgement is needed.

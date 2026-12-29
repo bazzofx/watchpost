@@ -581,12 +581,6 @@ class ImportWorkflowTests(ServerTestCase):
         self.assertEqual((change["kind"], change["target"], change["status"]), ("sigma_add", WEB_ID, "pending"))
         self.assertIsNone(change["evaluation"]["sample"])
         self.assertIsNone(self.rule(admin))  # nothing until approved
-        # The proposer cannot approve their own import.
-        status, own, _ = self.import_rule(admin, rule_yaml("  s:\n    user: x\n  condition: s\n", title="Other"))
-        self.assertEqual(status, 201, own)
-        status, data, _ = admin.post(f"/api/changes/{own['id']}/review",
-                                     {"decision": "approve", "evidence_digest": own["evidence_digest"]})
-        self.assertEqual(status, 403, data)
         self.approve(admin, change)
         rule = self.rule(admin)
         self.assertFalse(rule["enabled"])

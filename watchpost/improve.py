@@ -807,8 +807,6 @@ def review_change(conn, change_id, decision, reviewer, note="", digest=None, ack
             raise ChangeError("change request not found", 404)
         if change["status"] != "pending":
             raise ChangeError(f"change request is already {change['status']}", 409)
-        if change["proposed_by"] == reviewer:
-            raise ChangeError("you cannot review your own change request; a second person must approve it", 403)
         if note is not None and not isinstance(note, str):
             raise ChangeError("note must be a string")
         note = (note or "").strip()[:2000]

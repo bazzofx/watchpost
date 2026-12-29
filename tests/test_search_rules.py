@@ -319,12 +319,6 @@ class PromoteWorkflowTests(ServerTestCase):
         self.assertEqual(change["payload"]["query"], WEB_QUERY)
         self.assertEqual(change["evaluation"]["backtest"]["findings"], 1)
         self.assertIsNone(self.rule(admin))
-        # The proposer cannot approve their own promotion.
-        status, own, _ = self.promote(admin, name="Admin own")
-        self.assertEqual(status, 201, own)
-        status, data, _ = admin.post(f"/api/changes/{own['id']}/review",
-                                     {"decision": "approve", "evidence_digest": own["evidence_digest"]})
-        self.assertEqual(status, 403, data)
         # Deleting the saved search after proposing does not change what gets added.
         self.assertEqual(analyst.post(f"/api/hunt/saved/{self.saved['id']}/delete")[0], 200)
         self.approve(admin, change)

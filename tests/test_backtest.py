@@ -251,12 +251,6 @@ class BacktestTests(unittest.TestCase):
             self.assertIn("brute_force", str(caught.exception))
             self.assertIn("acknowledge_detection_loss", str(caught.exception))
             self.assertNotIn("dns_exfil", str(caught.exception))
-        with self.assertRaises(improve.ChangeError) as caught:
-            improve.review_change(conn, 1, "approve", "analyst", digest=change["evidence_digest"],
-                                  acknowledge_detection_loss=True)
-        self.assertEqual(caught.exception.status, 403)
-        self.assertIn("second person", str(caught.exception))
-        self.assertEqual(improve.get_change(conn, 1)["status"], "pending")
         done = improve.review_change(conn, 1, "approve", "admin", digest=change["evidence_digest"],
                                      acknowledge_detection_loss=True)
         self.assertEqual((done["status"], done["reviewed_by"]), ("approved", "admin"))
