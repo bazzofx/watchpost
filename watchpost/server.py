@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_bundle, assets, attack, auth, case_record, dashboard_views, ecs, engine, entities, geo, graph, hunt, improve, incidents,
+from . import (__version__, agent_bundle, assets, attack, auth, case_record, dashboard_views, ecs, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
                live_feed, masking, playbooks, portability, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -362,6 +362,60 @@ def maintenance_propose(req):
 def maintenance_end(req, window_id):
     """End a window early: silence counts again from now. Stricter detection, so no review is needed."""
     return sources.end_window(req.conn, int(window_id), req.user["username"])
+
+
+# Endpoints: the machines that send logs, their learning stage and learned exceptions (endpoints.py) ----
+
+@route("GET", "/api/endpoints")
+def endpoint_list(req):
+    """Every endpoint, or with ?host= one endpoint with its latest logs, learning pool and suggestions."""
+    host = req.query.get("host")
+    return endpoints.overview(req.conn) if host is None else endpoints.detail(req.conn, host)
+
+
+@route("POST", "/api/endpoints/learning", role="admin")
+def endpoint_learning_start(req):
+    data = body_json(req)
+    result = endpoints.start_learning(req.conn, data.get("host"), data.get("days"), req.user["username"])
+    req.status = 201
+    return result
+
+
+@route("POST", r"/api/endpoints/learning/(\d+)/finish", role="admin")
+def endpoint_learning_finish(req, learning_id):
+    return endpoints.finish_learning(req.conn, int(learning_id), req.user["username"])
+
+
+@route("POST", r"/api/endpoints/learning/(\d+)/ready", role="admin")
+def endpoint_ready(req, learning_id):
+    return endpoints.mark_ready(req.conn, int(learning_id), req.user["username"])
+
+
+@route("POST", r"/api/endpoints/pool/(\d+)/alert", role="analyst")
+def endpoint_pool_alert(req, finding_id):
+    """Raise one learning pool entry as a real alert."""
+    return engine.raise_learned(req.conn, int(finding_id), req.user["username"])
+
+
+@route("POST", "/api/endpoints/pool/remove", role="admin")
+def endpoint_pool_remove(req):
+    data = body_json(req)
+    return endpoints.remove_findings(req.conn, data.get("host"), data.get("finding_ids"), req.user["username"])
+
+
+@route("POST", "/api/endpoints/exceptions", role="admin")
+def endpoint_exceptions_add(req):
+    data = body_json(req)
+    result = endpoints.add_exceptions(req.conn, data.get("host"), data.get("exceptions"), data.get("reason"),
+                                      data.get("days"), data.get("origin", "manual"), req.user["username"],
+                                      data.get("acknowledge_true_positive") is True)
+    req.status = 201
+    return result
+
+
+@route("POST", r"/api/endpoints/exceptions/(\d+)/revoke", role="admin")
+def endpoint_exception_revoke(req, exception_id):
+    return endpoints.revoke_exception(req.conn, int(exception_id), req.user["username"])
 
 
 @route("POST", "/api/detection/run", role="analyst")
@@ -1717,7 +1771,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_error(exc.status, str(exc))
         except (auth.AuthError, queries.QueryError, improve.ChangeError, assets.AssetError,
                 sources.WindowError, masking.Unavailable, agent_bundle.AgentError,
-                live_feed.LiveFeedError) as exc:
+                live_feed.LiveFeedError, endpoints.EndpointError) as exc:
             self._send_error(getattr(exc, "status", 400), str(exc))
         except OverflowError:
             # A path id or JSON integer past SQLite's signed 64-bit range. Not a Health incident.

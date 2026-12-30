@@ -316,10 +316,12 @@ RFC 3164 timestamps (`Sep 28 10:00:01`) have no year and no zone. Watchpost trea
 4. Download the bundle, create an API token, and on each log source run:
    ```bash
    tar -xzf watchpost-agent-linux.tar.gz && cd watchpost-agent
-   sudo ./install.sh -auth -web -firewall -kernel
+   sudo ./install.sh -auth -web -firewall -kernel -egress
    ```
 
-The installer checks the CA, the connection and the token before it installs anything, then creates and starts the `watchpost-shipper` service described below. The token is asked for and never part of the bundle. Run it again to change the logs.
+The installer checks the CA, the connection and the token before it installs anything, then creates and starts the `watchpost-shipper` service described below. The token is asked for and never part of the bundle. Run it again to change the logs: the flags of the last run are the ones in force.
+
+**rsyslog.** `auth.log` and `kern.log` exist only while rsyslog runs. Kali, Debian 12 and minimal images log to the journal only. For `-auth`, `-firewall`, `-kernel` and `-egress` the installer installs rsyslog when it is missing, starts it and enables it at boot. With `-auth` it also writes a test line and waits for it in `auth.log`. If the line does not arrive, it sets `ForwardToSyslog=yes` for the journal in `/etc/systemd/journald.conf.d/watchpost.conf` and tries again. It stops with an error when that fails too. At the end it sends one line to Watchpost, so the machine is on the Endpoints page at once.
 
 | Flag | Logs |
 |---|---|
@@ -327,8 +329,26 @@ The installer checks the CA, the connection and the token before it installs any
 | `-web` | nginx, Apache, Traefik and lighttpd access logs in the common or combined format, including those named in the nginx and Apache configuration |
 | `-firewall` | UFW and iptables lines |
 | `-kernel` | `/var/log/kern.log`. rsyslog also writes UFW lines there, so with `-firewall` they are sent once |
+| `-egress` | New outbound connections to public IPv4 addresses. Adds the logging rule described below, and sends `/var/log/kern.log` |
 | `-file PATH:FORMAT[:SOURCE]` | Any other log; repeatable |
 | `-from-start` | Also send what the logs already hold |
+
+#### Outbound connections (`-egress`)
+
+UFW does not log allowed outbound traffic by default, so `server_egress_new_dest` has nothing to read. `-egress` adds one `iptables` rule that logs each new outbound connection, with the prefix `ALLOW WATCHPOST_EGRESS: `. Watchpost stores those lines as `fw_allow` events. The rule blocks nothing.
+
+- **Not logged:** private, carrier-grade NAT, loopback, link-local and multicast networks (the ipset `watchpost_internal`), and the agent's own uploads. Without that last exception, each upload to a server on a public address would be a new line to upload.
+- **After a restart:** `watchpost-egress.service` puts the rule back at boot, because `iptables` and `ipset` forget theirs. The commands are in `/usr/local/sbin/watchpost-egress`.
+- **Set up by hand before:** the same rule without the agent exception is replaced, so nothing is logged twice.
+- **Packages:** `iptables`, `ipset` and `auditd` are installed when missing. The rule does not need auditd. If auditd cannot run, for example in a container, the installer warns and goes on.
+- **IPv4 only.** Outbound IPv6 connections are not logged.
+- **Volume:** a busy server can log many connections. Check the size of `/var/log/kern.log` after a day.
+
+```bash
+sudo iptables -L OUTPUT -n -v --line-numbers | grep WATCHPOST     # the rule and its counters
+sudo journalctl -k -f | grep WATCHPOST_EGRESS                     # follow the lines
+sudo systemctl disable --now watchpost-egress                     # stop logging; or run install.sh again without -egress
+```
 
 The rest of this section sets the shipper up by hand.
 

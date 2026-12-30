@@ -189,9 +189,10 @@ def _archive_day(conn, policy, day, summary):
         manifest = conn.execute("SELECT * FROM archives WHERE day = ?", (day,)).fetchone()
         summary["archived_days"] += 1
         summary["archived_events"] += facts["events"]
-    # Only rows the file holds, and never the evidence of an alert.
+    # Only rows the file holds, and never the evidence of an alert or of a learning pool entry.
     removable = ("FROM events WHERE ingested_at >= ? AND ingested_at < ? AND id BETWEEN ? AND ?"
-                 " AND id NOT IN (SELECT event_id FROM alert_events)")
+                 " AND id NOT IN (SELECT event_id FROM alert_events)"
+                 " AND id NOT IN (SELECT event_id FROM learning_finding_events)")
     bounds = (start, end, manifest["first_id"] or 0, manifest["last_id"] or 0)
     if not conn.execute(f"SELECT 1 {removable} LIMIT 1", bounds).fetchone():
         return   # an earlier run finished this day; what is left is evidence
@@ -205,7 +206,8 @@ def _archive_day(conn, policy, day, summary):
         if removed < DELETE_CHUNK:
             break
     summary["kept_as_evidence"] += conn.execute(
-        "SELECT COUNT(*) FROM events WHERE ingested_at >= ? AND ingested_at < ? AND id IN (SELECT event_id FROM alert_events)",
+        "SELECT COUNT(*) FROM events WHERE ingested_at >= ? AND ingested_at < ? AND (id IN (SELECT event_id FROM alert_events)"
+        " OR id IN (SELECT event_id FROM learning_finding_events))",
         (start, end)).fetchone()[0]
 
 

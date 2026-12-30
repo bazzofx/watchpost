@@ -404,7 +404,7 @@ const phone = matchMedia("(max-width: 760px)");
 const CORE_VIEWS = ["dashboard", "graph", "incidents", "alerts"];
 // Menu labels are short; the page titles they open are longer. Hovering or a screen reader gets the full title.
 const PAGE_TITLES = { graph: "Investigation graph", events: "Event search", overview: "Metrics overview",
-  rules: "Detection rules", coverage: "ATT&CK coverage", health: "System health", account: "Account security", admin: "Administration" };
+  rules: "Detection rules", coverage: "ATT&CK coverage", endpoints: "Endpoints and learning", health: "System health", account: "Account security", admin: "Administration" };
 let moreLabel = "More";
 // The More tab takes the open tool's name; a few are too long for a fifth of a phone.
 const TAB_SHORT = { rules: "Rules", noise: "Noise" };
@@ -515,7 +515,7 @@ function route() {
     if (detailTrail.length) window.scrollTo(0, 0);
     const ancestor = detailTrail.indexOf(here);
     if (ancestor >= 0) detailTrail.length = ancestor + 1;
-    else if (id && ["incidents", "alerts", "entity"].includes(view)) detailTrail.push(here);
+    else if (id && ["incidents", "alerts", "entity", "endpoints"].includes(view)) detailTrail.push(here);
     else detailTrail.splice(0, detailTrail.length, here);
   }
   state.view = view;
@@ -534,7 +534,8 @@ function route() {
   render(loading);
   const views = { dashboard: socDashboard, graph: () => id === "incident" ? openGraph(null, Number(rest[0])) : openGraph(id), incidents: () => id ? incidentDetail(Number(id)) : incidentList(),
     alerts: () => (id ? alertDetail(Number(id)) : alerts()), events, overview, ingest, rules: () => rules(id),
-    noise: noiseLab, coverage: coverageView, health, admin, account, hunt: () => huntView(huntQueryFromHash([id, ...rest].join("/"))),
+    noise: noiseLab, coverage: coverageView, health,
+    endpoints: () => (id ? endpointDetail(decodeURIComponent([id, ...rest].join("/"))) : endpointList()), admin, account, hunt: () => huntView(huntQueryFromHash([id, ...rest].join("/"))),
     entity: () => entityDetail(id, decodeURIComponent(rest.join("/"))) };
   const load = views[view] || socDashboard;
   guarded(async () => {
@@ -2547,6 +2548,291 @@ async function health() {
   );
 }
 
+// ---------- endpoints ----------
+// GET /api/endpoints: the machines that send logs, their learning stage, learning pool and learned exceptions.
+const ENDPOINT_ICONS = {
+  server: "M3 4h18v6H3zM3 14h18v6H3zM7 7h.01M7 17h.01M11 7h6M11 17h6",
+  web: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+  firewall: "M3 5h18v14H3zM3 10h18M3 14.500h18M9 5v5M15 5v5M12 10v4.500M8 14.500V19M16 14.500V19",
+  windows: "M3 5h18v11H3zM8 20h8M12 16v4",
+};
+const STAGE_ICONS = {
+  learning: "M12 7c-2-2-5-2.500-9-2v13c4-.5 7 0 9 2c2-2 5-2.500 9-2V5c-4-.5-7 0-9 2zM12 7v13",
+  review: "M10 4a6 6 0 1 0 0 12a6 6 0 0 0 0-12M14.500 14.500L20 20",
+  learned: "M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6zM8.500 12l2.500 2.500l4.500-5",
+};
+const STAGE_TEXT = { monitoring: "Not learned", learning: "Learning", review: "Ready to review", ready: "Ready" };
+const STAGE_PILL = { monitoring: "tag", learning: "st-pending", review: "st-pending", ready: "st-ok" };
+const ENDPOINT_STATE = { reporting: "st-ok", new: "st-ok", late: "st-degraded", silent: "st-failing" };
+const CONDITION_LABELS = { src_ip: "Source IP", user: "Account", dest_ip: "Destination", dest_port: "Port" };
+const lineIcon = (path, label) => svgEl("svg", { viewBox: "0 0 24 24", class: "line-icon", ...(label ? { role: "img", "aria-label": label } : { "aria-hidden": "true" }) },
+  label ? svgEl("title", {}, label) : null, svgEl("path", { d: path }));
+const endpointHash = (host) => `#endpoints/${encodeURIComponent(host)}`;
+const learnedBadge = () => el("span", { class: "learned-badge", title: "This endpoint has been through learning" }, lineIcon(STAGE_ICONS.learned, "Learned"));
+const conditionText = (c) => Object.entries(c).map(([k, v]) => `${CONDITION_LABELS[k] || k} ${v}`).join(", ");
+const countText = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+function endpointStage(e) {
+  const icon = e.stage === "ready" ? STAGE_ICONS.learned : STAGE_ICONS[e.stage];
+  return el("span", { class: `pill endpoint-stage ${STAGE_PILL[e.stage]}` }, icon ? lineIcon(icon) : null,
+    e.stage === "learning" ? `Learning until ${fmtTime(e.learning.end).slice(0, 16)}` : STAGE_TEXT[e.stage]);
+}
+
+function endpointCard(e) {
+  return el("a", { class: `card endpoint is-${e.state} stage-${e.stage}`, href: endpointHash(e.host) },
+    el("span", { class: "endpoint-head" },
+      el("span", { class: "endpoint-icon" }, lineIcon(ENDPOINT_ICONS[e.kind] || ENDPOINT_ICONS.server)),
+      el("span", { class: "endpoint-name" }, el("strong", {}, e.host), e.learned ? learnedBadge() : null,
+        el("small", {}, pill(e.state, ENDPOINT_STATE[e.state]), e.synthetic ? pill("demo", "tag") : null, ` last log ${agoText(e.last_seen)}`))),
+    el("span", { class: "endpoint-logs" }, e.sources.map((s) => el("span", { class: "endpoint-log", title: s.why },
+      el("i", { class: `dot is-${s.state}`, "aria-hidden": "true" }), el("span", {}, s.source), el("b", {}, s.events_24h.toLocaleString())))),
+    el("span", { class: "endpoint-foot" }, endpointStage(e),
+      e.pool_pending ? el("span", {}, `${countText(e.pool_pending, "finding")} in pool`) : null,
+      e.exceptions ? el("span", {}, countText(e.exceptions, "exception")) : null));
+}
+
+async function endpointList() {
+  const data = await readView("endpoints", () => api("/api/endpoints").catch((e) => {
+    if (e.status === 404) throw new Error("Restart Watchpost to use the Endpoints page: the running server is older than this page.");
+    throw e;
+  }));
+  if (!data) return;
+  const reporting = data.endpoints.filter((e) => e.state !== "silent").length;
+  render(
+    el("div", { class: "page-head row" }, el("h1", {}, "Endpoints"),
+      el("button", { type: "button", class: "ghost", onclick: () => guarded(endpointList) }, "Refresh")),
+    el("p", { class: "muted" }, `${reporting} of ${countText(data.endpoints.length, "endpoint")} sending logs. The number beside each log is events in the last 24 hours.`),
+    data.endpoints.length ? el("div", { class: "endpoint-grid" }, data.endpoints.map(endpointCard))
+      : el("div", { class: "card" }, el("p", { class: "muted" }, "No endpoint has sent logs yet. Install an agent from the Admin page to add one.")),
+    data.unassigned.length ? el("div", { class: "card" }, el("h2", {}, "Logs without an endpoint"),
+      el("p", { class: "muted" }, "These logs name no host. Start the source name with the endpoint's name, sent with the same API key, to place them."),
+      table(["Log", "Status", "Last log", "Events 24h"], data.unassigned.map((s) => ({ cells: [
+        el("code", {}, s.source), pill(s.state, ENDPOINT_STATE[s.state]), agoText(s.last_seen), { num: s.events_24h }] })))) : null);
+}
+
+// Posts an endpoint change, then redraws the page from the server's answer.
+const endpointAction = (host, path, body, done) => guarded(async () => {
+  const result = await api(path, { method: "POST", body });
+  toast(typeof done === "function" ? done(result) : done);
+  await endpointDetail(host);
+});
+
+// Taking entries out of the pool adds no exception: the rule alerts if it fires again.
+const removeFindings = (e, ids) => guarded(async () => {
+  let result;
+  try { result = await api("/api/endpoints/pool/remove", { method: "POST", body: { host: e.host, finding_ids: ids } }); } catch (err) {
+    if (err.status === 404) throw new Error("Restart Watchpost first: the running server is older than this page.");
+    throw err;
+  }
+  toast(`${countText(result.removed, "finding")} removed from the pool`);
+  await endpointDetail(e.host);
+});
+const readyButton = (e, cls) => el("button", { type: "button", class: cls,
+  onclick: () => endpointAction(e.host, `/api/endpoints/learning/${e.learning.id}/ready`, {},
+    (r) => (r.undecided ? `${e.host} is ready. ${countText(r.undecided, "finding")} without a decision cleared from the pool` : `${e.host} is ready`)) }, "Mark as ready");
+
+function startLearningDialog(e) {
+  const form = el("form", {},
+    el("h2", {}, `Start learning: ${e.host}`),
+    el("p", {}, "Logs are still collected. Anything a rule finds goes to the learning pool instead of creating an alert."),
+    el("p", { class: "guidance" }, "A real attack in this period will not alert either, so check the pool while it runs. A log source that goes silent still alerts."),
+    el("label", {}, `Stop by itself after (days, 1–${e.limits.learning_days})`,
+      el("input", { name: "days", type: "number", min: 1, max: e.limits.learning_days, value: e.limits.learning_default, required: true })),
+    el("div", { class: "row" }, el("button", { type: "submit" }, "Start learning"),
+      el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const days = Number(new FormData(form).get("days"));
+    $("#modal").close();
+    endpointAction(e.host, "/api/endpoints/learning", { host: e.host, days }, `${e.host} is learning`);
+  });
+  $("#modal-body").replaceChildren(form);
+  openModal();
+}
+
+function learningCard(e) {
+  const admin = can("admin");
+  const steps = [["learning", "Learning"], ["review", "Review"], ["ready", "Ready"]];
+  const at = steps.findIndex(([k]) => k === e.stage);
+  const about = {
+    monitoring: "Every finding creates an alert. Start learning to collect this endpoint's normal activity first.",
+    learning: `Findings go to the learning pool, not to Alerts, until ${fmtTime(e.learning?.end)}. Logs are still collected.`,
+    review: "Learning has ended and new findings create alerts again. Accept what is normal and remove what is not. You can mark the endpoint ready at any time: findings without a decision are cleared, and alert if seen again.",
+    ready: `Learning is complete. Marked ready ${fmtTime(e.learning?.ready_at)} by ${e.learning?.ready_by}.`,
+  }[e.stage];
+  const start = (label, cls) => el("button", { type: "button", class: cls, onclick: () => startLearningDialog(e) }, label);
+  const buttons = {
+    monitoring: () => [start("Start learning")],
+    learning: () => [el("button", { type: "button", onclick: () => endpointAction(e.host, `/api/endpoints/learning/${e.learning.id}/finish`, {}, "Learning finished") }, "Finish learning")],
+    review: () => [readyButton(e), start("Learn again", "ghost")],
+    ready: () => [start("Learn again", "ghost")],
+  }[e.stage];
+  return el("div", { class: "card", id: "endpoint-learning" },
+    el("h2", {}, "Learning"),
+    el("ol", { class: "stage-steps", "aria-label": "Learning stage" }, steps.map(([k, label], i) =>
+      el("li", { class: i < at || e.stage === "ready" ? "done" : i === at ? "now" : "", "aria-current": i === at ? "step" : null },
+        lineIcon(k === "ready" ? STAGE_ICONS.learned : STAGE_ICONS[k]), label))),
+    el("p", {}, about),
+    admin ? el("div", { class: "row" }, buttons()) : el("p", { class: "muted" }, "An admin starts and finishes learning."));
+}
+
+const EXCEPTION_NOTE = "Hides matching findings of this rule for this endpoint only. Addresses on a threat list still alert.";
+const exceptionTail = (e) => [
+  el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
+  el("label", {}, `Expires after (days, 1–${e.limits.exception_days})`,
+    el("input", { name: "days", type: "number", min: 1, max: e.limits.exception_days, value: e.limits.exception_days, required: true }))];
+const confirmTruePositive = () => el("label", { class: "check-line", hidden: true },
+  el("input", { type: "checkbox", name: "acknowledge" }), "This hides activity I closed as a true positive. I am sure it is normal.");
+
+function suggestionsCard(e) {
+  if (e.stage !== "review") return null;
+  const admin = can("admin");
+  const confirmBox = confirmTruePositive();
+  const submit = el("button", { type: "submit" });
+  const remove = el("button", { type: "button", class: "ghost", onclick: () => removeFindings(e, chosen().flatMap((s) => s.finding_ids)) });
+  const boxes = e.suggestions.map((s) => el("input", { type: "checkbox", "aria-label": `Select ${conditionText(s.conditions)}`,
+    disabled: !admin, checked: admin && s.available && s.verdict === "suggested" }));
+  const chosen = () => e.suggestions.filter((_, i) => boxes[i].checked);
+  const sync = () => {
+    const picked = chosen();
+    submit.disabled = !picked.length || picked.some((s) => !s.available);
+    submit.textContent = picked.length > 1 ? `Add ${picked.length} exceptions` : "Add exception";
+    remove.disabled = !picked.length;
+    remove.textContent = picked.length > 1 ? `Remove ${picked.length} from pool` : "Remove from pool";
+    const risky = picked.some((s) => s.true_positives);
+    confirmBox.hidden = !risky;
+    confirmBox.firstChild.required = risky;
+    if (!risky) confirmBox.firstChild.checked = false;
+  };
+  boxes.forEach((b) => b.addEventListener("change", sync));
+  sync();
+  const form = el("form", { id: "suggestion-form" },
+    el("ul", { class: "suggestions" }, e.suggestions.map((s, i) => el("li", { class: `suggestion is-${s.verdict}` },
+      boxes[i],
+      el("div", {},
+        el("p", { class: "suggestion-title" }, el("strong", {}, conditionText(s.conditions)), " ",
+          pill(s.verdict === "suggested" ? "looks normal" : "check first", s.verdict === "suggested" ? "st-ok" : "st-pending")),
+        el("p", { class: "muted" }, `${s.rule_name}. ${countText(s.findings, "finding")}, ${countText(s.events, "matching log event")} on ${countText(s.days, "day")}.`),
+        s.addresses.length > 1 ? el("p", { class: "muted" }, `Seen: ${s.addresses.join(", ")}${s.addresses_omitted ? ` and ${s.addresses_omitted} more` : ""}`) : null,
+        s.concerns.length ? el("ul", { class: "concerns" }, s.concerns.map((c) => el("li", {}, c))) : null),
+      admin ? el("button", { type: "button", class: "ghost", "aria-label": `Remove ${conditionText(s.conditions)} from the pool`,
+        onclick: () => removeFindings(e, s.finding_ids) }, "Remove") : null))),
+    admin ? el("div", { class: "row" }, exceptionTail(e)) : null, admin ? confirmBox : null,
+    admin ? el("div", { class: "row suggestion-actions" }, submit, remove) : null);
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    endpointAction(e.host, "/api/endpoints/exceptions", { host: e.host, origin: "suggested", reason: f.get("reason"), days: Number(f.get("days")),
+      acknowledge_true_positive: confirmBox.firstChild.checked,
+      exceptions: chosen().map((s) => ({ rule_id: s.rule_id, conditions: s.conditions })) }, (r) => `${countText(r.created.length, "exception")} added`);
+  });
+  return el("div", { class: "card", id: "endpoint-suggestions" },
+    el("h2", {}, "Suggested exceptions"),
+    e.suggestions.length ? [el("p", { class: "muted" }, "Based on the pool and this endpoint's logs during learning. Tick what is normal and add it as an exception, or remove it from the pool."), form]
+      : el("p", { class: "muted" }, e.pool_counts.pending ? "No narrow exception fits the findings left in the pool. You can add one by hand below." : "Nothing left to decide in the pool."),
+    e.suggestions_omitted ? el("p", { class: "muted" }, `${countText(e.suggestions_omitted, "other pattern")} not shown.`) : null,
+    admin ? el("div", { class: "row review-done" }, readyButton(e, e.suggestions.length ? "ghost" : ""),
+      el("span", { class: "muted" }, e.pool_counts.pending ? `Clears the ${countText(e.pool_counts.pending, "finding")} without a decision. Your exceptions stay.` : "Every finding has a decision.")) : null);
+}
+
+// `from` is a pool finding: the dialog opens with its rule chosen.
+function endpointExceptionDialog(e, from = null) {
+  const confirmBox = confirmTruePositive();
+  const rule = el("select", { name: "rule_id", required: true }, e.rules.map((r) => el("option", { value: r.id }, r.name)));
+  if (from) rule.value = from.rule_id;
+  const error = el("p", { class: "error", role: "alert" });
+  const form = el("form", {},
+    el("h2", {}, `Add exception: ${e.host}`),
+    from ? el("p", {}, from.title) : null,
+    el("p", { class: "muted" }, `${EXCEPTION_NOTE} Fill in at least one condition; all of them must match.`),
+    el("label", {}, "Rule", rule),
+    el("label", {}, "Destination address or network", el("input", { name: "dest_ip", class: "mono", placeholder: "e.g. 91.189.91.0/24", maxlength: 64 })),
+    el("label", {}, "Destination port", el("input", { name: "dest_port", type: "number", min: 1, max: 65535 })),
+    el("label", {}, "Source address or network", el("input", { name: "src_ip", class: "mono", maxlength: 64 })),
+    el("label", {}, "Account", el("input", { name: "user", maxlength: 256 })),
+    exceptionTail(e), confirmBox, error,
+    el("div", { class: "row" }, el("button", { type: "submit" }, "Add exception"),
+      el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    const conditions = {};
+    for (const k of ["dest_ip", "src_ip", "user"]) if (f.get(k).trim()) conditions[k] = f.get(k).trim();
+    if (f.get("dest_port")) conditions.dest_port = Number(f.get("dest_port"));
+    try {
+      await api("/api/endpoints/exceptions", { method: "POST", body: { host: e.host, origin: "manual", reason: f.get("reason"), days: Number(f.get("days")),
+        acknowledge_true_positive: confirmBox.firstChild.checked, exceptions: [{ rule_id: f.get("rule_id"), conditions }] } });
+      $("#modal").close(); toast("Exception added"); guarded(() => endpointDetail(e.host));
+    } catch (err) {
+      error.textContent = err.message;
+      if (err.status === 409 && /true positive/.test(err.message)) confirmBox.hidden = false;
+    }
+  });
+  $("#modal-body").replaceChildren(form);
+  openModal();
+}
+
+function poolCard(e) {
+  if (!e.learning || e.stage === "ready") return null;
+  const { pending, excepted, alerted } = e.pool_counts;
+  const decided = { excepted: "excepted", alerted: "raised as alert", pending: "no decision" };
+  return el("div", { class: "card", id: "endpoint-pool" },
+    el("h2", {}, `Learning pool (${(pending + excepted + alerted).toLocaleString()})`),
+    el("p", { class: "muted" }, `What would have been alerts during learning. ${pending} with no decision, ${excepted} covered by an exception, ${alerted} raised as alerts.`),
+    table(["Severity", "Finding", "Rule", "Events", "Last seen", "Decision", ...(can("analyst") ? [el("span", { class: "sr-only" }, "Actions")] : [])],
+      e.pool.map((p) => ({ cells: [sev(p.severity),
+        el("span", { title: p.explanation }, p.title, " ", p.threat.length ? pill("threat list", "sev-critical") : null),
+        p.rule_name || p.rule_id, { num: p.event_count }, stamp(p.last_seen),
+        p.alert_id ? el("a", { href: `#alerts/${p.alert_id}` }, `alert #${p.alert_id}`) : decided[p.status],
+        ...(can("analyst") ? [p.status === "pending" ? el("span", { class: "row" },
+          can("admin") && e.rules.some((r) => r.id === p.rule_id) ? el("button", { type: "button", class: "ghost", "aria-label": `Add exception for ${p.title}`, onclick: () => endpointExceptionDialog(e, p) }, "Add exception") : null,
+          can("admin") ? el("button", { type: "button", class: "ghost", "aria-label": `Remove ${p.title} from the pool`, onclick: () => removeFindings(e, [p.id]) }, "Remove") : null,
+          el("button", { type: "button", class: "ghost", "aria-label": `Raise as alert: ${p.title}`,
+            onclick: () => endpointAction(e.host, `/api/endpoints/pool/${p.id}/alert`, {}, (r) => `Alert #${r.alert_id} raised`) }, "Raise as alert")) : ""] : [])] })),
+      null, "endpoint-pool", "Nothing has been found on this endpoint since learning started."),
+    e.pool_omitted ? el("p", { class: "muted" }, `${e.pool_omitted.toLocaleString()} more not shown.`) : null);
+}
+
+function endpointExceptionsCard(e) {
+  const active = e.exceptions.filter((x) => x.active), past = e.exceptions.length - active.length;
+  return el("div", { class: "card", id: "endpoint-exceptions" },
+    el("div", { class: "row card-head" }, el("h2", {}, `Exceptions (${active.length})`),
+      can("admin") ? el("button", { type: "button", class: "ghost", onclick: () => endpointExceptionDialog(e) }, "Add exception") : null),
+    el("p", { class: "muted" }, EXCEPTION_NOTE),
+    table(["Matches", "Rule", "Reason", "Added by", "Expires", ...(can("admin") ? [el("span", { class: "sr-only" }, "Actions")] : [])],
+      active.map((x) => ({ cells: [conditionText(x.conditions), x.rule_name || x.rule_id, x.reason,
+        el("span", {}, x.created_by, x.origin === "suggested" ? el("span", { class: "muted" }, " (suggested)") : null), stamp(x.expires_at),
+        ...(can("admin") ? [el("button", { type: "button", class: "ghost", "aria-label": `Remove exception ${conditionText(x.conditions)}`,
+          onclick: () => endpointAction(e.host, `/api/endpoints/exceptions/${x.id}/revoke`, {}, "Exception removed") }, "Remove")] : [])] })),
+      null, null, "No exceptions for this endpoint."),
+    past ? el("p", { class: "muted" }, `${countText(past, "earlier exception")} expired or removed; the audit log keeps them.`) : null);
+}
+
+async function endpointDetail(host) {
+  const e = await readView("endpoints", () => api(`/api/endpoints?host=${encodeURIComponent(host)}`));
+  if (!e) return;
+  render(
+    el("p", {}, el("a", { href: "#endpoints" }, "← Endpoints")),
+    el("div", { class: "card endpoint-title" },
+      el("span", { class: "endpoint-icon" }, lineIcon(ENDPOINT_ICONS[e.kind] || ENDPOINT_ICONS.server)),
+      el("div", {}, el("h1", {}, e.host, e.learned ? [" ", learnedBadge()] : null),
+        el("div", { class: "row" }, pill(e.state, ENDPOINT_STATE[e.state]), endpointStage(e), e.synthetic ? pill("demo", "tag") : null,
+          el("span", { class: "muted" }, `Last log ${agoText(e.last_seen)}, ${e.events_24h.toLocaleString()} events in 24 hours`)),
+        el("p", {}, el("a", { href: `#entity/host/${encodeURIComponent(e.host)}` }, "Risk and history")))),
+    learningCard(e),
+    suggestionsCard(e),
+    poolCard(e),
+    endpointExceptionsCard(e),
+    el("div", { class: "card" }, el("h2", {}, `Logs it sends (${e.sources.length})`),
+      table(["Log", "Status", "Last log", "Events 24h", "All events"], e.sources.map((s) => ({ cells: [
+        el("a", { href: huntHref(`source:${huntValue(s.source)} last:7d`) }, s.source), el("span", { title: s.why }, pill(s.state, ENDPOINT_STATE[s.state])),
+        el("time", { datetime: s.last_seen, title: fmtTime(s.last_seen) }, agoText(s.last_seen)), { num: s.events_24h.toLocaleString() }, { num: s.events.toLocaleString() }] })))),
+    el("div", { class: "card" }, el("h2", {}, "Latest events"),
+      table(["Time", "Severity", "Type", "User", "Source IP", "Destination", "Log", "Message"],
+        e.recent_events.map((x) => ({ cells: [stamp(x.ts), sev(x.severity), x.event_type, entityLink("user", x.user), entityLink("src_ip", x.src_ip),
+          x.dest_ip ? `${x.dest_ip}${x.dest_port ? `:${x.dest_port}` : ""}` : "—", x.source, eventMessage(x)] })), null, "endpoint-events")));
+}
+
 // ---------- admin ----------
 async function admin() {
   if (viewerRedirect()) return;
@@ -2697,8 +2983,8 @@ function agentsCard(a) {
       el("button", { disabled: true }, "Windows (not available yet)")),
     ready ? el("div", {},
       el("p", { class: "muted" }, `The bundle for ${a.fqdn} holds shipper.py, the CA certificate and install.sh. Create an API key above with the ingest capability, copy the bundle to the Linux server, then run:`),
-      el("pre", {}, "tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nsudo ./install.sh -auth -web -firewall -kernel"),
-      el("p", { class: "muted" }, "Keep only the log types you want: -auth (logins, SSH, sudo), -web (nginx, Apache, Traefik, lighttpd), -firewall (UFW, iptables), -kernel.")) : "");
+      el("pre", {}, "tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nsudo ./install.sh -auth -web -firewall -kernel -egress"),
+      el("p", { class: "muted" }, "Keep only the log types you want: -auth (logins, SSH, sudo), -web (nginx, Apache, Traefik, lighttpd), -firewall (UFW, iptables), -kernel, -egress (new outbound connections to public addresses). The installer sets up rsyslog when it is missing or stopped.")) : "");
   return card;
 }
 

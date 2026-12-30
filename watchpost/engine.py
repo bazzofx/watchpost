@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from . import assets as assets_mod
 from . import correlate as correlate_mod
+from . import endpoints as endpoints_mod
 from . import grouping
 from . import playbooks
 from . import threat_intel
@@ -130,6 +131,10 @@ def _weigh(conn, rule, alert_id, assets_idx):
     events = [dict(r) for r in conn.execute(
         "SELECT e.host, e.src_ip, e.dest_ip, e.threat FROM events e JOIN alert_events ae ON ae.event_id = e.id"
         " WHERE ae.alert_id = ?", (alert_id,))]
+    return _weigh_events(rule, events, assets_idx)
+
+
+def _weigh_events(rule, events, assets_idx):
     weighed = assets_mod.weigh(rule["severity"], assets_mod.match(assets_idx, events))
     listed = sorted({e["threat"] for e in events if e["threat"]})
     if listed:
@@ -435,6 +440,11 @@ def run_detection(conn, trigger="manual", start=None, end=None):
                 suppressed, reviews = _suppression_keys(conn, {r["id"]: r for r in active},
                                                         bool(grouped or cached), record=bool(grouped or cached))
                 summary["suppression_reviews"] = reviews
+                # Endpoints that are learning, and what was learned for them. Off (the usual case) changes nothing.
+                gate = endpoints_mod.Gate(conn)
+                evidence = {e["id"]: e for e in events + history_events} if gate.active else None
+                if gate.active:
+                    summary["findings_learned"] = 0
                 for rule in active:
                     if rule["id"] == sources_mod.RULE_ID:
                         # Silence is an absence: the rule reads each source's recent arrivals and the wall
@@ -447,6 +457,18 @@ def run_detection(conn, trigger="manual", start=None, end=None):
                     else:
                         findings, skipped = rule_findings(rule, events, history_events, scan_start, suppressed,
                                                           rule["id"] in suppressed_rules)
+                    if gate.active and findings and rule["id"] not in endpoints_mod.NEVER_LEARNED:
+                        findings, pooled, hidden = gate.sort(rule["id"], findings, evidence)
+                        skipped += hidden
+                        for period, finding in pooled:
+                            synthetic = all(i in synthetic_ids for i in finding["event_ids"])
+                            outcome = endpoints_mod.pool_finding(
+                                conn, rule, period, finding, synthetic,
+                                lambda rule, events: _weigh_events(rule, events, assets_idx))
+                            if outcome == "alerted":
+                                findings.append(finding)
+                            elif outcome != "unchanged":
+                                summary["findings_learned"] += 1
                     summary["alerts_suppressed"] += skipped  # a reviewed exception or rule window covers them
                     for finding in findings:
                         synthetic = all(i in synthetic_ids for i in finding["event_ids"])
@@ -487,6 +509,44 @@ def run_detection(conn, trigger="manual", start=None, end=None):
                          (now_iso(), message, run_id))
         _publish_detection(conn, started, summary)
         return summary
+
+
+def raise_learned(conn, finding_id, actor):
+    """Turn one learning pool entry into a real alert: the activity was not normal after all."""
+    with _detection_lock:
+        with transaction(conn):
+            row = conn.execute("SELECT * FROM learning_findings WHERE id = ?", (finding_id,)).fetchone()
+            if row is None:
+                raise endpoints_mod.EndpointError("learning pool entry not found", 404)
+            if row["status"] != "pending":
+                raise endpoints_mod.EndpointError(
+                    {"alerted": "this entry is already an alert", "removed": "this entry was removed from the pool"}
+                    .get(row["status"], "an exception covers this entry; remove the exception first"), 409)
+            rule = row_to_dict(conn.execute("SELECT * FROM rules WHERE id = ?", (row["rule_id"],)).fetchone(),
+                               ["params", "grouping"])
+            if rule is None:
+                raise endpoints_mod.EndpointError("the rule of this entry no longer exists", 409)
+            ids = [r[0] for r in conn.execute(
+                "SELECT event_id FROM learning_finding_events WHERE finding_id = ? ORDER BY event_id", (finding_id,))]
+            finding = {k: row[k] for k in ("group_key", "title", "explanation", "first_seen", "last_seen")}
+            _apply_finding(conn, rule, {**finding, "event_ids": ids}, bool(row["synthetic"]),
+                           assets_mod.load_index(conn))
+            # The newest alert of this rule and group that holds the evidence, new or already there.
+            alert_id = conn.execute(
+                "SELECT MAX(a.id) FROM alerts a JOIN alert_events ae ON ae.alert_id = a.id"
+                " JOIN learning_finding_events le ON le.event_id = ae.event_id"
+                " WHERE le.finding_id = ? AND a.rule_id = ?", (finding_id, row["rule_id"])).fetchone()[0]
+            conn.execute("UPDATE learning_findings SET status = 'alerted', alert_id = ? WHERE id = ?",
+                         (alert_id, finding_id))
+            conn.execute("INSERT INTO alert_activity(alert_id, actor, action, detail, created_at) VALUES (?,?,?,?,?)",
+                         (alert_id, actor, "raised_from_learning", f"learning pool entry {finding_id}", now_iso()))
+            audit(conn, actor, "learning_finding_raised", row["host"],
+                  {"id": finding_id, "rule": row["rule_id"], "alert": alert_id})
+        try:
+            correlate_alerts(conn)
+        except Exception as exc:  # the alert is stored; the next run correlates again
+            record_error(conn, "correlation", exc, guidance="The alert was raised. Use 'Run detection' to correlate it.")
+    return {"id": finding_id, "alert_id": alert_id}
 
 
 # --- Correlation into incidents -----------------------------------------------------

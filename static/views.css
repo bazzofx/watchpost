@@ -1258,3 +1258,57 @@ body[data-view="admin"] .sessions button.danger:focus-visible {
   @keyframes route-wait { to { transform: rotate(1turn); } }
 }
 #view > .error { border-inline-start: 3px solid var(--crit); color: var(--ink); }
+
+/* ---------- endpoints ---------- */
+.line-icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+body[data-view="endpoints"] .page-head { justify-content: space-between; }
+.endpoint-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-bottom: 12px; }
+.endpoint-grid .endpoint { display: flex; flex-direction: column; gap: 12px; margin: 0; color: var(--ink); text-decoration: none; }
+.endpoint-grid .endpoint:hover { border-color: var(--line-3); }
+.endpoint-head, .endpoint-title { display: flex; align-items: center; gap: 12px; }
+.endpoint-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 10px; font-size: 24px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.endpoint.is-silent .endpoint-icon { color: var(--muted); background: rgb(255 255 255 / .05); }
+.endpoint-name { min-width: 0; }
+.endpoint-name strong { font-size: 15px; overflow-wrap: anywhere; }
+.endpoint-name small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.endpoint-name small .pill { margin-right: 4px; }
+.learned-badge { display: inline-flex; vertical-align: -.2em; margin-left: 6px; font-size: 18px; color: var(--accent); }
+.endpoint-logs { display: grid; gap: 4px; }
+.endpoint-log { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--ink-2); }
+.endpoint-log span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.endpoint-log b { margin-left: auto; font-weight: 500; color: var(--ink); }
+.endpoint-log .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--accent); }
+.endpoint-log .dot.is-late { background: var(--warn); border-radius: 1px; }
+.endpoint-log .dot.is-silent { background: var(--bad); border-radius: 0; }
+.endpoint-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: auto; padding-top: 10px;
+  border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+body.authed .pill.endpoint-stage { display: inline-flex; align-items: center; gap: 5px; text-transform: none; }
+.pill.endpoint-stage .line-icon { font-size: 13px; }
+.endpoint-title h1 { margin: 0 0 6px !important; }
+.endpoint-title .row { align-items: center; }
+.endpoint-title p { margin: 8px 0 0; }
+.stage-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.stage-steps li { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
+  font-size: 12.5px; color: var(--muted); }
+.stage-steps li.now { color: var(--accent); border-color: var(--accent); }
+.stage-steps li.done { color: var(--ink); }
+.stage-steps .line-icon { font-size: 15px; }
+.card-head { justify-content: space-between; align-items: center; }
+.suggestions { display: grid; margin: 0 0 14px; padding: 0; list-style: none; }
+.suggestion { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.suggestion > input { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.suggestion > div { min-width: 0; }
+.suggestion p { margin: 0 0 2px; overflow-wrap: anywhere; }
+.concerns { margin: 4px 0 0; padding-left: 18px; color: var(--warn); font-size: 13px; }
+label.check-line { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+label.check-line input { width: 18px; height: 18px; flex: none; }
+.suggestion > button { margin-left: auto; align-self: center; flex: none; }
+.suggestion-actions { margin-top: 10px; }
+.review-done { align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.endpoint-pool td .row { flex-wrap: nowrap; }
+.endpoint-pool td button { white-space: nowrap; }
+@media (max-width: 760px) {
+  .endpoint-pool td .row { flex-wrap: wrap; }
+  .suggestion > input { width: 22px; height: 22px; }
+}

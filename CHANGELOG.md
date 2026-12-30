@@ -6,7 +6,9 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 
 ### Added
 
-- Agent installers on the Admin page. A Linux bundle holds `shipper.py`, your CA certificate and an `install.sh` that asks for the API key and sets up the service. `-auth`, `-web`, `-firewall` and `-kernel` choose the logs. `scripts/tls_gateway.py` receives agents over TLS.
+- Endpoints page with a learning mode. It lists every host that sends logs and what it sends. While an endpoint learns, its findings go to a learning pool instead of creating alerts. Afterwards Watchpost suggests exceptions from the pool and the logs, an admin accepts or adds them, removes what needs none, and marks the endpoint ready. That empties the pool, also of findings without a decision, and keeps the exceptions. Exceptions apply to one endpoint and one rule. See the reference, [Endpoints and learning mode](docs/REFERENCE.md#endpoints-and-learning-mode).
+
+- Agent installers on the Admin page. A Linux bundle holds `shipper.py`, your CA certificate and an `install.sh` that asks for the API key and sets up the service. `-auth`, `-web`, `-firewall`, `-kernel` and `-egress` choose the logs. It installs and starts rsyslog when needed and checks that `auth.log` is written. `-egress` logs new outbound connections to public IPv4 addresses, and keeps doing so after a restart. `scripts/tls_gateway.py` receives agents over TLS.
 
 - Run `./start.sh --demo` for an offline SSH investigation, or choose the Windows or firewall fixture. Source installs now provide `watchpost-demo` and `watchpost-serve`.
 

@@ -373,6 +373,8 @@ Details are in [REFERENCE.md](REFERENCE.md) under "Saved searches as detections"
 
 An active tuning exception drops findings for that rule and group key. `data_exfil_volume` keeps the finding and applies the baseline instead. A rule-wide suppression window drops every finding for that rule until the window ends.
 
+Then endpoints apply (`endpoints.Gate`). A finding whose evidence is covered by exceptions of its own endpoint is dropped and counted as suppressed. A finding whose newest evidence arrived while its endpoint was learning goes to the learning pool and not to an alert. With no endpoint learning and no such exception, this step does nothing.
+
 An unresolved alert with the same rule id and group key is extended when its `last_seen` is within `window_seconds` before the finding's `first_seen`. A rule with no `window_seconds`, including every Sigma rule, uses 3600 seconds there. Otherwise a new open alert is created. Evidence that is already attached to an alert for that rule and key is left as it is.
 
 The run is stored in `detection_runs`. A failed run leaves the events stored. `POST /api/detection/run` processes the backlog.

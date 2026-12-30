@@ -1,0 +1,173 @@
+{
+  "date": "2026-12-29",
+  "command": "python3 scripts/loadtest.py --events 100000 --batch 1000 --repeat 30 --db bench-scratch/base100k.db --keep --json",
+  "machine": {
+    "python": "3.12.6",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "cpus": 12
+  },
+  "seed": 7,
+  "events": 100000,
+  "events_stored": 100000,
+  "batch": 1000,
+  "mode": "in-process",
+  "generate_s": 2.04,
+  "ingest_s": 287.84,
+  "ingest_events_per_s": 347,
+  "ingest_detection_s": 207.67,
+  "full_detection_s": 5.8,
+  "full_detection_status": "ok",
+  "full_detection_events_scanned": 100000,
+  "alerts": 27,
+  "incidents": 7,
+  "alerts_created_on_ingest": 27,
+  "db_bytes": 124477440,
+  "reads": [
+    {
+      "path": "events: no filter",
+      "request": "/api/events",
+      "p50_ms": 7.4,
+      "p95_ms": 9.4
+    },
+    {
+      "path": "events: user",
+      "request": "/api/events?user=USER0000",
+      "p50_ms": 9.4,
+      "p95_ms": 11.1
+    },
+    {
+      "path": "events: user prefix",
+      "request": "/api/events?user=user01*",
+      "p50_ms": 12.5,
+      "p95_ms": 15.5
+    },
+    {
+      "path": "events: ip (src or dest)",
+      "request": "/api/events?ip=10.0.0.5",
+      "p50_ms": 6.3,
+      "p95_ms": 7.2
+    },
+    {
+      "path": "events: host",
+      "request": "/api/events?host=web027",
+      "p50_ms": 6.4,
+      "p95_ms": 7.7
+    },
+    {
+      "path": "events: type + last day",
+      "request": "/api/events?event_type=auth_failure&start=2026-12-27T23%3A58%3A50.450Z",
+      "p50_ms": 5.4,
+      "p95_ms": 6.0
+    },
+    {
+      "path": "events: severity >= high",
+      "request": "/api/events?severity=high&severity_mode=min",
+      "p50_ms": 3.4,
+      "p95_ms": 4.6
+    },
+    {
+      "path": "events: message text",
+      "request": "/api/events?q=dashboard",
+      "p50_ms": 104.0,
+      "p95_ms": 168.4
+    },
+    {
+      "path": "events: page 50",
+      "request": "/api/events?offset=5000&limit=100",
+      "p50_ms": 8.3,
+      "p95_ms": 9.2
+    },
+    {
+      "path": "hunt: user + type",
+      "request": "/api/hunt?q=user%3Auser0000%20event_type%3Aauth_failure",
+      "p50_ms": 161.5,
+      "p95_ms": 203.9
+    },
+    {
+      "path": "hunt: ip",
+      "request": "/api/hunt?q=ip%3A10.0.0.5",
+      "p50_ms": 8.9,
+      "p95_ms": 10.8
+    },
+    {
+      "path": "hunt: host prefix + NOT",
+      "request": "/api/hunt?q=host%3Adb%2A%20NOT%20event_type%3Afw_allow",
+      "p50_ms": 512.1,
+      "p95_ms": 580.0
+    },
+    {
+      "path": "hunt: message",
+      "request": "/api/hunt?q=%22GET%20/reports%22",
+      "p50_ms": 103.9,
+      "p95_ms": 127.4
+    },
+    {
+      "path": "alerts: list",
+      "request": "/api/alerts",
+      "p50_ms": 5.2,
+      "p95_ms": 7.2
+    },
+    {
+      "path": "alerts: open",
+      "request": "/api/alerts?status=open",
+      "p50_ms": 5.4,
+      "p95_ms": 6.3
+    },
+    {
+      "path": "alert detail",
+      "request": "/api/alerts/1",
+      "p50_ms": 7.0,
+      "p95_ms": 8.1
+    },
+    {
+      "path": "dashboard",
+      "request": "/api/dashboard",
+      "p50_ms": 108.4,
+      "p95_ms": 120.0
+    },
+    {
+      "path": "metrics",
+      "request": "/api/metrics",
+      "p50_ms": 266.9,
+      "p95_ms": 301.6
+    },
+    {
+      "path": "entities: list",
+      "request": "/api/entities",
+      "p50_ms": 7.1,
+      "p95_ms": 9.5
+    },
+    {
+      "path": "entity: user",
+      "request": "/api/entities/user/user0000",
+      "p50_ms": 113.8,
+      "p95_ms": 136.3
+    },
+    {
+      "path": "entity: src_ip",
+      "request": "/api/entities/src_ip/10.0.0.5",
+      "p50_ms": 6.8,
+      "p95_ms": 7.7
+    },
+    {
+      "path": "entity: host",
+      "request": "/api/entities/host/web027",
+      "p50_ms": 11.7,
+      "p95_ms": 13.4
+    },
+    {
+      "path": "attack coverage",
+      "request": "/api/attack/coverage",
+      "p50_ms": 5.6,
+      "p95_ms": 6.9
+    },
+    {
+      "path": "noise lab",
+      "request": "/api/noise-lab",
+      "p50_ms": 161.6,
+      "p95_ms": 206.3
+    }
+  ],
+  "repeat": 30
+}

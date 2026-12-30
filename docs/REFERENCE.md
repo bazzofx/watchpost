@@ -493,6 +493,31 @@ The longest-gap terms are what keep bursty sources quiet: a nightly backup or an
 
 **Limits.** Computed per query: nothing runs on a timer, so the rule is evaluated only when some batch arrives or someone runs detection; if every source stops at once, nothing raises the alert until the next run (the inventory still shows it). This is not a replacement for agent heartbeats: it cannot tell a crashed forwarder from a stopped one or from a host that is simply idle, a source that was never seen is not missing, and a source that sends less than ten times in its first day stays learning. Each detection run reads every pair's arrivals, one indexed query per pair, which is cheap for tens of sources and grows with thousands of hosts. A backtest of this rule replays only silences that ended, since it has no clock.
 
+### Endpoints and learning mode
+
+The **Endpoints** page lists every host that sends logs, with its log sources and events in the last 24 hours. Nothing has to change on the host. A source that names no host, such as an nginx access log, joins the endpoint whose name starts the source name (`web01-nginx-shop` joins `web01`) when the same API key has sent both. Others are listed as logs without an endpoint. The code is `watchpost/endpoints.py`.
+
+A new server produces findings that are only its normal behaviour. Learning mode collects them for review instead of alerting:
+
+1. **Start learning** (admin, 1 to 30 days, default 7). Logs are stored as before and every rule still runs, but a finding built on this endpoint's logs goes to its **learning pool**. It creates no alert, incident or playbook.
+2. **Finish learning**, or let the time run out. New findings alert again. Pool entries are not released as alerts.
+3. **Review.** Watchpost compares the pool with the endpoint's logs and earlier alerts and suggests exceptions. Two or more addresses in one /24 on the same port become one network. A suggestion **looks normal** when it was seen on two days or in three findings. It says **check first** when it is on a threat list, matches an alert closed as true positive, comes from the internet, belongs to a rule that describes a successful attack, or was seen on one day only. Nothing is applied until an admin adds it. **Remove** takes an entry out of the pool without an exception.
+4. **Mark as ready**, at any point of the review. The pool is emptied, the exceptions stay with the endpoint, and it gets the learned badge. Entries that were removed or had no decision will alert if the rule fires again.
+
+Exceptions can also be added by hand at any stage. **Raise as alert** turns a pool entry into a real alert.
+
+What decides is when Watchpost received the evidence, so rescans give the same result. Details worth knowing:
+
+- **A real attack during learning does not alert.** Read the pool while learning runs. A host that is already compromised teaches Watchpost the attacker's addresses.
+- An attack whose evidence also includes an endpoint that is not learning is an alert.
+- `log_source_silent` always alerts. Use a maintenance window for planned silence.
+- An exception covers one endpoint, one rule, and evidence that matches all its conditions. It is applied after the rule ran, so the traffic still counts as history. `ignore_dest` removes traffic before the rule and can leave `server_egress_new_dest` without a baseline.
+- Evidence on a threat list is never hidden by an endpoint exception.
+- An admin adds these exceptions directly, with a reason, and each one is in the audit log. They do not go through a change request. They expire after at most 90 days.
+- `data_exfil_volume` takes tuning exceptions on the Rules page, because those compare with the account's normal volume.
+- `server_egress_new_dest` treats an address contacted during learning as known for its history span (7 days by default). Raise an unwanted address as an alert instead of removing it.
+- Evidence of pool entries is kept by tiered retention, like alert evidence.
+
 ### Continuous improvement (what it actually does)
 
 1. When analysts resolve an alert, they record a verdict: `true_positive`, `false_positive`, or `benign`. ASCII case folds onto that spelling (`False_Positive` stores `false_positive`). A blank, a missing verdict, and a non-ASCII lookalike are rejected. Incidents have no verdict.

@@ -20,6 +20,7 @@ The database is one SQLite file. The default path is `data/watchpost.db` (`SIEM_
 | Case and report | `case_record.py`, `report.py` | Assemble an export. Nothing is stored as a case row |
 | Assets | `assets.py` | Inventory match can raise an alert's severity |
 | Sources | `sources.py` | Arrival cadence and the `log_source_silent` rule |
+| Endpoints | `endpoints.py` | Hosts and their sources, learning pool, suggested and per-endpoint exceptions |
 | Hunt | `hunt.py` | Whitelisted query language over stored events |
 | Change control | `improve.py`, `backtest.py` | Suggestions, backtests, second-person approval |
 | Auth | `auth.py`, `totp.py` | Users, sessions, TOTP, API tokens |
@@ -115,6 +116,7 @@ SQLite tables, grouped by use:
 - **Alerts.** `alerts`, `alert_events`, `alert_notes`, `alert_activity`.
 - **Incidents.** `incidents`, `incident_alerts`. One alert maps to one incident.
 - **Tuning.** `suppressions`, `rule_suppression_windows`, `maintenance_windows`, `change_requests`, `evaluation_runs`.
+- **Endpoints.** `endpoint_learning`, `learning_findings`, `learning_finding_events`, `endpoint_exceptions`.
 - **Inventory and hunt.** `assets`, `saved_searches`, `dashboard_views`.
 - **Identity.** `users`, `sessions`, `mfa_pending`, `api_tokens`, `settings`.
 - **Operations.** `audit_log`, `error_log`, `health_probe`, `meta`.

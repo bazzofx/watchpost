@@ -13,6 +13,7 @@ the stored events are synthetic. The result names the window, the events scanned
 import json
 from datetime import datetime, timedelta, timezone
 
+from . import endpoints as endpoints_mod
 from . import engine
 from . import rules as rules_mod
 from .db import iso, parse_iso
@@ -235,6 +236,7 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
     scanned = events + history
     events_by_id = {e["id"]: e for e in scanned}
     suppressed = engine.active_suppressions(conn)
+    gate = endpoints_mod.Gate(conn)
 
     def run(params, on):
         if not on:
@@ -242,6 +244,9 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
         findings, skipped = engine.rule_findings(
             {"id": rule_id, "params": params, "grouping": grouping}, events, history,
             scan_start, suppressed)
+        if gate.exceptions:  # what detection hides for one endpoint is hidden on both sides here too
+            shown = [f for f in findings if not gate.excepted(rule_id, [events_by_id[i] for i in f["event_ids"]])]
+            findings, skipped = shown, skipped + len(findings) - len(shown)
         return _by_key(f for f in findings if f["last_seen"] >= finding_start), skipped  # ends inside the window
 
     today, skipped_today = run(current, running["today"])

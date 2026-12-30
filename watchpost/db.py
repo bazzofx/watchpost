@@ -491,6 +491,67 @@ CREATE TABLE IF NOT EXISTS playbook_outbox (
     sent_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_playbook_outbox_due ON playbook_outbox(status, next_attempt_at);
+
+-- Endpoint learning (endpoints.py). A period holds one endpoint's findings in the learning pool instead of the
+-- alert queue; it runs from started_at to finished_at, or to ends_at when nobody finishes it. ready_at is the
+-- "learned" badge. Periods stay as history: detection reads them to place evidence received while one ran.
+CREATE TABLE IF NOT EXISTS endpoint_learning (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    host TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    started_by TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    finished_at TEXT,
+    finished_by TEXT,
+    ready_at TEXT,
+    ready_by TEXT
+);
+
+-- One would-be alert. status: pending, excepted (an active exception covers it), alerted (raised by hand) or
+-- removed (taken out by an admin, or left undecided when the endpoint was marked ready).
+CREATE TABLE IF NOT EXISTS learning_findings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    learning_id INTEGER NOT NULL,
+    host TEXT NOT NULL,
+    rule_id TEXT NOT NULL,
+    rule_version INTEGER NOT NULL,
+    group_key TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    title TEXT NOT NULL,
+    explanation TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    event_count INTEGER NOT NULL,
+    synthetic INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    alert_id INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learning_findings_pool ON learning_findings(learning_id, status);
+CREATE INDEX IF NOT EXISTS idx_learning_findings_group ON learning_findings(rule_id, group_key);
+
+CREATE TABLE IF NOT EXISTS learning_finding_events (
+    finding_id INTEGER NOT NULL,
+    event_id INTEGER NOT NULL,
+    PRIMARY KEY (finding_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_learning_finding_events_event ON learning_finding_events(event_id);
+
+-- What an admin accepted as normal for one endpoint. conditions is a JSON object every event must match.
+CREATE TABLE IF NOT EXISTS endpoint_exceptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    host TEXT NOT NULL,
+    rule_id TEXT NOT NULL,
+    conditions TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT,
+    revoked_by TEXT
+);
 """
 
 # Columns added after 1.0. Existing databases gain them in place on startup.

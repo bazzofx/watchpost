@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-29T23:38:29Z",
+  "events": 400000,
+  "build_s": 153.23,
+  "repeat": 15,
+  "events_no_filter": {
+    "p50_ms": 13.89,
+    "p95_ms": 14.25,
+    "avg_ms": 13.93
+  },
+  "events_user_eq": {
+    "p50_ms": 22.42,
+    "p95_ms": 27.52,
+    "avg_ms": 23.71
+  },
+  "events_message_text": {
+    "p50_ms": 193.34,
+    "p95_ms": 223.81,
+    "avg_ms": 202.05
+  },
+  "hunt_user_type": {
+    "p50_ms": 304.24,
+    "p95_ms": 345.9,
+    "avg_ms": 312.99
+  },
+  "alerts_list": {
+    "p50_ms": 4.54,
+    "p95_ms": 5.38,
+    "avg_ms": 4.44
+  },
+  "dashboard": {
+    "p50_ms": 383.55,
+    "p95_ms": 429.1,
+    "avg_ms": 392.6
+  },
+  "metrics": {
+    "p50_ms": 847.35,
+    "p95_ms": 951.9,
+    "avg_ms": 860.43
+  }
+}

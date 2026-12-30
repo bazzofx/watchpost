@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Watchpost agent installer for Debian and Ubuntu. Safe to run again, for example to change the logs.
 #
-#   sudo ./install.sh -auth -web -firewall -kernel
+#   sudo ./install.sh -auth -web -firewall -kernel -egress
 #
 #   -auth        logins, SSH, sudo (/var/log/auth.log)
 #   -web         access logs of nginx, Apache, Traefik and lighttpd
 #   -firewall    UFW and iptables
 #   -kernel      kernel messages; includes the firewall lines, which are then sent only once
+#   -egress      log new outbound connections to public IPv4 addresses, and send them
 #   -file SPEC   any other log, as PATH:FORMAT[:SOURCE]; can be repeated
 #   -from-start  also send what is already in the logs (default: only new lines)
 #
+# Installs and starts rsyslog when it is needed: it writes auth.log and kern.log.
 # Asks for the API key (Admin > API tokens). It installs shipper.py as the service watchpost-shipper,
 # which sends to the server below over TLS and trusts only the CA in ca.pem.
 # deploy/agent-install.sh is the template; the Admin page fills in the three values.
@@ -25,18 +27,21 @@ BIN=/usr/local/bin/watchpost-shipper
 CONF=/etc/watchpost-shipper
 STATE=/var/lib/watchpost-shipper
 UNIT=/etc/systemd/system/watchpost-shipper.service
+EGRESS_BIN=/usr/local/sbin/watchpost-egress
+EGRESS_UNIT=/etc/systemd/system/watchpost-egress.service
+JOURNALD=/etc/systemd/journald.conf.d
 LOGS=/var/log
 NGINX=/etc/nginx
 APACHE=/etc/apache2
 
-AUTH=0 WEB=0 FIREWALL=0 KERNEL=0 FROM_START=""
+AUTH=0 WEB=0 FIREWALL=0 KERNEL=0 EGRESS=0 FROM_START=""
 EXTRA=()
 FILES=()
 
 log() { printf '==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -44,6 +49,7 @@ while [ $# -gt 0 ]; do
         -web|--web) WEB=1 ;;
         -firewall|--firewall) FIREWALL=1 ;;
         -kernel|--kernel) KERNEL=1 ;;
+        -egress|--egress) EGRESS=1 ;;
         -from-start|--from-start) FROM_START=" --from-start" ;;
         -file|--file) [ $# -ge 2 ] || die "$1 needs PATH:FORMAT[:SOURCE]"; EXTRA+=("$2"); shift ;;
         -h|-help|--help) usage; exit 0 ;;
@@ -51,7 +57,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-if [ $((AUTH + WEB + FIREWALL + KERNEL + ${#EXTRA[@]})) -eq 0 ]; then
+if [ $((AUTH + WEB + FIREWALL + KERNEL + EGRESS + ${#EXTRA[@]})) -eq 0 ]; then
     usage >&2
     die "choose at least one log type"
 fi
@@ -76,24 +82,19 @@ add() {  # PATH FORMAT SOURCE
     FILES+=("$1:$2:$3")
 }
 
-if [ $((AUTH + FIREWALL + KERNEL)) -gt 0 ] && ! command -v rsyslogd >/dev/null; then
-    # Debian 12 and minimal images log to the journal only, so these files would never appear.
-    [ -t 0 ] || die "rsyslog is missing, so auth.log and kern.log do not exist: apt-get install -y rsyslog"
-    read -rp "rsyslog is needed to write auth.log and kern.log. Install it now? [Y/n] " answer
-    [[ "${answer:-y}" =~ ^[Yy] ]] || die "cannot collect these logs without rsyslog"
-    apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q rsyslog
-fi
-
 [ "$AUTH" -eq 0 ] || add "$LOGS/auth.log" authlog "$HOST-auth"
-[ "$KERNEL" -eq 0 ] || add "$LOGS/kern.log" authlog "$HOST-kernel"
+# Egress lines are kernel messages, so -egress sends kern.log too.
+KERN=""
+if [ "$KERNEL" -eq 1 ]; then KERN="$HOST-kernel"; elif [ "$EGRESS" -eq 1 ]; then KERN="$HOST-egress"; fi
+[ -z "$KERN" ] || add "$LOGS/kern.log" authlog "$KERN"
 if [ "$FIREWALL" -eq 1 ]; then
     # rsyslog writes firewall lines to kern.log, and UFW's also to ufw.log unless "& stop" is turned on.
     ufw_only=0
     if grep -qsE '^[[:space:]]*&[[:space:]]*(stop|~)' /etc/rsyslog.d/20-ufw.conf; then ufw_only=1; fi
-    if [ -f "$LOGS/ufw.log" ] && { [ "$KERNEL" -eq 0 ] || [ "$ufw_only" -eq 1 ]; }; then
+    if [ -f "$LOGS/ufw.log" ] && { [ -z "$KERN" ] || [ "$ufw_only" -eq 1 ]; }; then
         add "$LOGS/ufw.log" authlog "$HOST-firewall"
-    elif [ "$KERNEL" -eq 1 ]; then
-        log "firewall lines are already in kern.log; sending them once, as $HOST-kernel"
+    elif [ -n "$KERN" ]; then
+        log "firewall lines are already in kern.log; sending them once, as $KERN"
     else
         log "no ufw.log; reading firewall lines from kern.log (kernel messages come along)"
         add "$LOGS/kern.log" authlog "$HOST-firewall"
@@ -201,6 +202,108 @@ install -m 0644 "$SRC/ca.pem" "$CONF/ca.pem"
 printf '%s\n' "$KEY" | install -m 0600 -o "$SERVICE_USER" /dev/stdin "$CONF/token"
 unset KEY
 
+install_packages() {  # Installs the Debian packages given. Never asks, so it also works in scripts.
+    command -v apt-get >/dev/null || die "install $* first; this system has no apt-get"
+    log "installing $*"
+    apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@"
+}
+
+# --- rsyslog: writes auth.log and kern.log ----------------------------------------------
+auth_log_written() {  # Writes a test line and waits until it is in auth.log.
+    local marker="watchpost-agent log check $$-$RANDOM" i
+    logger -p auth.notice "$marker"
+    for i in 1 2 3 4 5 6 7 8; do
+        if tail -n 200 "$LOGS/auth.log" 2>/dev/null | grep -F "$marker" >/dev/null; then return 0; fi
+        sleep 1
+    done
+    return 1
+}
+
+if [ $((AUTH + FIREWALL + KERNEL + EGRESS)) -gt 0 ]; then
+    # Kali, Debian 12 and minimal images log to the journal only. Being installed is not enough: it must run.
+    command -v rsyslogd >/dev/null || install_packages rsyslog
+    systemctl enable --now rsyslog || true
+    systemctl is-active --quiet rsyslog ||
+        die "rsyslog does not start, so auth.log and kern.log are not written; see: journalctl -u rsyslog -n 30"
+    log "rsyslog is running"
+    if [ "$AUTH" -eq 1 ] && ! auth_log_written; then
+        log "telling the journal to pass messages on to rsyslog"
+        install -d -m 0755 "$JOURNALD"
+        printf '[Journal]\nForwardToSyslog=yes\n' > "$JOURNALD/watchpost.conf"
+        systemctl restart systemd-journald rsyslog
+        auth_log_written ||
+            die "rsyslog runs but does not write $LOGS/auth.log; check /etc/rsyslog.conf, or leave out -auth"
+    fi
+fi
+
+# --- Outbound connections ----------------------------------------------------------------
+if [ "$EGRESS" -eq 1 ]; then
+    missing=()
+    command -v iptables >/dev/null || missing+=(iptables)
+    command -v ipset >/dev/null || missing+=(ipset)
+    command -v auditctl >/dev/null || missing+=(auditd)
+    [ ${#missing[@]} -eq 0 ] || install_packages "${missing[@]}"
+    systemctl enable --now auditd || true
+    systemctl is-active --quiet auditd || warn "auditd is not running; outbound connections are logged without it"
+    install -m 0755 /dev/stdin "$EGRESS_BIN" <<'EOF'
+#!/usr/bin/env bash
+# Logs new outbound connections to public IPv4 addresses in the kernel log. It blocks nothing.
+# Written by the Watchpost agent installer and run by watchpost-egress.service, because iptables and
+# ipset rules are lost at a restart.
+set -euo pipefail
+
+SET=watchpost_internal
+PREFIX="ALLOW WATCHPOST_EGRESS: "
+# Not logged: the agent's own uploads. Each would be a new line to upload, without end.
+AGENT=watchpost-shipper
+
+TARGET=(-m conntrack --ctstate NEW -m addrtype --dst-type UNICAST -m set ! --match-set "$SET" dst)
+LOG=(-j LOG --log-prefix "$PREFIX" --log-level 6)
+RULE=("${TARGET[@]}" -m owner ! --uid-owner "$AGENT" "${LOG[@]}")
+BY_HAND=("${TARGET[@]}" "${LOG[@]}")   # the same rule as set up by hand before; it would log everything twice
+
+remove() { while iptables -w -D OUTPUT "$@" 2>/dev/null; do :; done; }
+
+case "${1:-}" in
+    start)
+        ipset create "$SET" hash:net -exist
+        # Private, carrier-grade NAT, loopback, link-local and multicast networks
+        for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 224.0.0.0/4; do
+            ipset add "$SET" "$net" -exist
+        done
+        remove "${BY_HAND[@]}"
+        remove "${RULE[@]}"
+        iptables -w -I OUTPUT 1 "${RULE[@]}"
+        ;;
+    stop) remove "${RULE[@]}" ;;
+    *) echo "usage: $0 start|stop" >&2; exit 2 ;;
+esac
+EOF
+    cat > "$EGRESS_UNIT" <<EOF
+[Unit]
+Description=Log new outbound connections for Watchpost
+After=network-pre.target ufw.service firewalld.service netfilter-persistent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$EGRESS_BIN start
+ExecStop=$EGRESS_BIN stop
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable watchpost-egress
+    systemctl restart watchpost-egress ||
+        die "cannot log outbound connections; see: journalctl -u watchpost-egress -n 30, or leave out -egress"
+    log "logging new outbound connections, also after a restart"
+elif [ -e "$EGRESS_UNIT" ]; then
+    log "-egress was not chosen; no longer logging outbound connections"
+    systemctl disable --now watchpost-egress || true
+    rm -f "$EGRESS_UNIT" "$EGRESS_BIN"
+fi
+
 args=""
 for spec in "${FILES[@]}"; do
     path="${spec%%:*}"
@@ -237,6 +340,7 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 systemctl enable watchpost-shipper
+started="$(date +%s)"
 systemctl restart watchpost-shipper
 sleep 3
 systemctl is-active --quiet watchpost-shipper || die "the service stopped; see: journalctl -u watchpost-shipper -n 30"
@@ -244,6 +348,22 @@ systemctl is-active --quiet watchpost-shipper || die "the service stopped; see: 
 if [ -e /etc/rsyslog.d/60-watchpost.conf ]; then
     warn "rsyslog still forwards to Watchpost as well. To avoid sending logs twice:"
     warn "  sudo rm /etc/rsyslog.d/60-watchpost.conf && sudo systemctl restart rsyslog"
+fi
+if [ "$AUTH" -eq 1 ]; then   # Prove the whole way with a real line. It also makes the endpoint appear at once.
+    logger -p auth.notice "watchpost-agent installed"
+    sent=0
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        if journalctl -u watchpost-shipper --since "@$started" --no-pager 2>/dev/null | grep -F "auth.log: sent" >/dev/null; then
+            sent=1
+            break
+        fi
+        sleep 1
+    done
+    if [ "$sent" -eq 1 ]; then
+        log "Watchpost received a test line; $HOST is now on the Endpoints page"
+    else
+        warn "no log line was sent yet; see: journalctl -u watchpost-shipper -n 30"
+    fi
 fi
 log "done: the agent is running and starts at boot"
 log "watch it with: sudo journalctl -u watchpost-shipper -f"
