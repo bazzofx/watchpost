@@ -113,7 +113,43 @@ it is the largest remaining write-side lever.
 
 ---
 
-## 4. Verification / how these were measured
+## 4. Retention is now configurable from the UI (replaces the hardcoded "off" default)
+
+The user-facing "Retention is off" error no longer requires editing `SIEM_RETENTION_HOT_DAYS` in the
+environment. Retention settings are runtime-editable.
+
+### What changed
+- **Default is now ON with a tolerable window** (`hot=3d`, warm/total never). The database no longer
+  grows without bound out of the box; the old "keep everything forever" behaviour is opt-in by setting
+  hot = 0 in the UI.
+- **Runtime settings:** `watchpost/retention.py` persists `retention_hot_days/warm/total` in the
+  `settings` table (`load_settings` / `save_settings` / `seed_settings`), and `reload_policy(config,
+  conn)` rebuilds the live `retention.current_policy` that the `Service` thread and `/api/retention`
+  routes read.
+- **API:** `POST /api/retention/settings` (admin) validates and applies changes immediately without a
+  restart; `GET /api/retention` now returns `settings` and `capacity` alongside the policy.
+- **Service:** reads the live `current_policy` each run (or a fixed policy if supplied), so a UI edit
+  takes effect on the next scheduled run.
+- **Front end** (`static/app.js`): the Admin retention card now has an editable form (hot/warm/total
+  days) and a **Suggested limits** table for 5/10/50/100 devices at 5,000 logs/hr each, with a
+  `Reads OK` / `Ingest OK` judgement and a rated per-device capacity.
+
+### Capacity guidance
+The table is derived from the measured single-process figures on the reference host (see §
+Verification). Ingest ceiling ~347 logs/s normal path (higher batched), reads cached. At 5,000
+logs/hr/device all four device counts (5/10/50/100) are within the sustained ceiling; the UI flags
+any row that would exceed it.
+
+### Tests
+- `tests/test_retention.py`: new `SettingsTests` cover the on-by-default policy, config-first seeding,
+  save/load round-trip + validation, and the capacity table shape. `ServiceTests` updated for the
+  optional explicit policy.
+- The two pre-existing Windows-only failures (path-separator assert and temp-file teardown lock) are
+  unrelated to this change.
+
+---
+
+## 5. Verification / how these were measured
 
 - Read paths: handler + JSON, warm, via the `scripts/loadtest.py` and `bench-scratch/*.py` harnesses.
 - Index usage: `EXPLAIN QUERY PLAN` over every distinct events-table query the app issues.

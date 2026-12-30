@@ -279,6 +279,48 @@ class ServiceTests(RetentionCase):
         self.assertNotIn("retention", health._COMPONENT_CHECKS)            # stop() unregistered it
 
 
+class SettingsTests(RetentionCase):
+    """Runtime-UI retention settings: default on, persisted, reloadable, capacity guidance."""
+
+    def test_default_is_on_with_a_tolerant_hot_window(self):
+        # No env/config retention: the tolerable default keeps retention ON (hot=3d).
+        policy = retention.Policy.from_settings(self.conn, Config.from_env(db_path=self.db_path))
+        self.assertIsNotNone(policy)
+        self.assertEqual(policy.hot_days, 3)
+        self.assertIsNone(policy.warm_days)
+        self.assertIsNone(policy.total_days)
+
+    def test_config_value_wins_on_first_start_and_zero_turns_off(self):
+        cfg = Config.from_env(db_path=self.db_path, retention_hot_days=30, retention_warm_days=60)
+        retention.seed_settings(self.conn, cfg)
+        policy = retention.Policy.from_settings(self.conn, cfg)
+        self.assertEqual((policy.hot_days, policy.warm_days), (30, 60))
+        # An explicit off via config (hot=0) on a fresh settings table yields the "off" policy.
+        self.conn.execute("DELETE FROM settings WHERE key LIKE 'retention_%'")
+        cfg_off = Config.from_env(db_path=self.db_path, retention_hot_days=0)
+        retention.seed_settings(self.conn, cfg_off)
+        self.assertIsNone(retention.Policy.from_settings(self.conn, cfg_off))
+
+    def test_save_and_load_settings_round_trip_and_validate(self):
+        retention.seed_settings(self.conn, None)
+        saved = retention.save_settings(self.conn, "admin", {
+            "retention_hot_days": 7, "retention_warm_days": 30, "retention_total_days": 90})
+        self.assertEqual(saved, {"retention_hot_days": 7, "retention_warm_days": 30, "retention_total_days": 90})
+        self.assertEqual(retention.load_settings(self.conn),
+                         {"retention_hot_days": 7, "retention_warm_days": 30, "retention_total_days": 90})
+        # Discordant warm <= hot is refused.
+        with self.assertRaises(retention.RetentionError):
+            retention.save_settings(self.conn, "admin", {"retention_hot_days": 30, "retention_warm_days": 20})
+
+    def test_capacity_returns_rows_for_the_device_counts(self):
+        c = retention.capacity(self.conn)
+        self.assertEqual([r["devices"] for r in c["rows"]], [5, 10, 50, 100])
+        for row in c["rows"]:
+            self.assertIn("ok_read", row)
+            self.assertIn("ok_write", row)
+            self.assertGreater(row["rated_per_device_hr"], 0)
+
+
 class ApiTests(ServerTestCase):
     def config_overrides(self):
         return {"retention_hot_days": 30, "retention_warm_days": 60}

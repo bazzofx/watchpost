@@ -301,6 +301,18 @@ def my_session_revoke(req, sid):
     return auth.revoke_session(req.conn, sid, req.user["username"], owner=req.user["username"])
 
 
+@route("POST", "/api/auth/password")
+def my_password(req):
+    _require_personal_account(req)
+    data = body_json(req)
+    current_password = data.get("current_password")
+    new_password = data.get("new_password")
+    if not isinstance(current_password, str) or not isinstance(new_password, str):
+        raise ApiError(400, "current_password and new_password are required")
+    return auth.change_password(req.conn, req.user["username"], current_password, new_password,
+                                keep_token=req.session_token)
+
+
 @route("GET", "/api/health", role="public")
 def health_summary(req):
     report = req.app.health_snapshot.report()
@@ -1579,6 +1591,28 @@ def user_mfa_reset(req, username):
     return auth.mfa_admin_reset(req.conn, unquote(username), req.user["username"])
 
 
+@route("GET", "/api/users", role="admin")
+def users(req):
+    return auth.list_users(req.conn)
+
+
+@route("POST", "/api/users", role="admin")
+def user_create(req):
+    """Create an account with one of the existing roles (viewer, analyst, admin)."""
+    data = body_json(req)
+    auth.create_user(req.conn, data.get("username", ""), data.get("password", ""),
+                     data.get("role", ""), actor=req.user["username"])
+    req.status = 201
+    return {"ok": True}
+
+
+@route("POST", r"/api/users/([^/]+)/password", role="admin")
+def user_set_password(req, username):
+    data = body_json(req)
+    return auth.set_password(req.conn, unquote(username), data.get("new_password", ""),
+                             req.user["username"])
+
+
 @route("GET", "/api/audit", role="admin")
 def audit_log(req):
     rows, omitted = _newest(
@@ -1594,7 +1628,7 @@ def audit_verify(req):
 
 
 # The only non-GET routes a read-only viewer may call.
-VIEWER_WRITES = (logout,)
+VIEWER_WRITES = (logout, my_password)
 
 
 # --- Request handling --------------------------------------------------------------------

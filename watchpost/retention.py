@@ -548,13 +548,18 @@ def _require(policy):
 class Service:
     """Runs the policy on a timer in its own thread, and reports on it in the health checks.
 
-    The service reads the live `retention.current_policy` each run, so an admin's UI change to the
-    retention settings takes effect on the next scheduled run without a restart.
+    When constructed with an explicit `policy` it uses that fixed policy (tests, one-off runs).
+    When `policy` is None (the normal scheduled path) it reads the live `retention.current_policy`
+    each run, so an admin's UI change takes effect on the next run without a restart.
     """
 
-    def __init__(self, connect, interval_seconds=3600):
+    def __init__(self, connect, policy=None, interval_seconds=3600):
         self.connect, self.interval = connect, interval_seconds
+        self._fixed = policy
         self._stop, self._thread = threading.Event(), None
+
+    def _policy(self):
+        return self._fixed if self._fixed is not None else current_policy
 
     def start(self):
         health.register_check("retention", self.health_check)
@@ -575,7 +580,7 @@ class Service:
             delay = self.interval
 
     def run_once(self):
-        policy = current_policy
+        policy = self._policy()
         if policy is None:
             return None
         conn = self.connect()
@@ -590,7 +595,7 @@ class Service:
             conn.close()
 
     def health_check(self):
-        policy = current_policy
+        policy = self._policy()
         conn = self.connect()
         try:
             last = conn.execute("SELECT value FROM meta WHERE key = 'retention_last_run'").fetchone()
@@ -617,4 +622,4 @@ def start_if_enabled(app):
         return None
     log.info("Retention: hot %s days, cold after %s, deleted after %s", policy.hot_days, policy.warm_days or "never",
              policy.total_days or "never")
-    return Service(app.conn, app.config.retention_interval_minutes * 60).start()
+    return Service(app.conn, interval_seconds=app.config.retention_interval_minutes * 60).start()

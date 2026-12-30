@@ -3984,14 +3984,67 @@ async function endpointDetail(host) {
 // Most actions on the page redraw it, so the open tab is kept here.
 let adminTab = "tokens";
 
+// Admin user management: add an account with one of the existing roles, and set any account's password.
+function setPasswordDialog(user, redraw) {
+  const password = el("input", { name: "new_password", type: "password", required: true, minlength: 12, maxlength: 256, autocomplete: "new-password" });
+  const form = el("form", { class: "row" }, el("label", {}, `New password for ${user.username}`, password), el("button", { type: "submit" }, "Set password"));
+  const body = $("#modal-body");
+  body.replaceChildren(el("h2", {}, "Change password"),
+    el("p", { class: "muted" }, "At least 12 characters. Setting the password signs that account out of every active session."),
+    form);
+  openModal();
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    guarded(async () => {
+      await api(`/api/users/${encodeURIComponent(user.username)}/password`, { method: "POST", body: { new_password: password.value } });
+      $("#modal").close();
+      toast(`Password changed for ${user.username}`);
+      redraw();
+    });
+  });
+  password.focus();
+}
+
+function usersCard(users, redraw) {
+  const me = state.user?.username;
+  const addOut = el("div");
+  const addForm = el("form", { class: "row" },
+    el("label", {}, "Username", el("input", { name: "username", required: true, minlength: 3, maxlength: 32, pattern: "[A-Za-z0-9_]+", autocomplete: "off", placeholder: "letters, digits, underscores" })),
+    el("label", {}, "Role", el("select", { name: "role" },
+      el("option", { value: "analyst" }, "Analyst"), el("option", { value: "viewer" }, "Viewer"), el("option", { value: "admin" }, "Admin"))),
+    el("label", {}, "Password", el("input", { name: "password", type: "password", required: true, minlength: 12, maxlength: 256, autocomplete: "new-password" })),
+    el("button", { type: "submit" }, "Create user"));
+  addForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(addForm);
+    guarded(async () => {
+      await api("/api/users", { method: "POST", body: { username: f.get("username").trim(), role: f.get("role"), password: f.get("password") } });
+      toast(`User ${f.get("username").trim()} created`);
+      addForm.reset();
+      redraw();
+    });
+  });
+  const rows = users.map((u) => ({ cells: [
+    u.username,
+    el("span", {}, u.role),
+    u.disabled ? pill("disabled", "st-rejected") : pill("active", "st-ok"),
+    u.created_at ? stamp(u.created_at) : "—",
+    u.username === me ? el("span", { class: "muted" }, "your account")
+      : el("button", { class: "ghost", onclick: () => confirm(`Set a new password for "${u.username}"? This signs that account out everywhere.`) && setPasswordDialog(u, redraw) }, "Change password")] }));
+  return el("div", { class: "card" }, el("h2", {}, "Users"),
+    el("p", { class: "muted" }, "Add an account with one of the existing roles (viewer, analyst, admin). Setting a password signs that account out of every session."),
+    addForm,
+    table(["Username", "Role", "Status", "Created", ""], rows));
+}
+
 async function admin() {
   if (viewerRedirect()) return;
   if (!can("admin")) return render(el("p", {}, "Admins only."), el("p", {}, el("a", { href: "#dashboard" }, "← Dashboard")));
-  const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"),
+  const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"), api("/api/users"),
     ...["/api/agents", "/api/live-feed/settings"].map((path) =>
       api(path).catch((e) => { if (e.status === 404) return null; throw e; }))]));  // 404: the server was not restarted after an update
   if (!result) return;
-  const [tokens, audit, inventory, chain, sessions, kept, intel, agents, feed] = result;
+  const [tokens, audit, inventory, chain, sessions, kept, intel, users, agents, feed] = result;
   const tokenOut = el("div");
   const tokenExpired = (t) => Boolean(t.expires_at) && new Date(t.expires_at) <= new Date();
   const tokenForm = el("form", { class: "row token-form" },
@@ -4049,6 +4102,7 @@ async function admin() {
         inventoryCard,
         threatCard(intel)] },
       { id: "access", label: "Access & audit", content: [
+        usersCard(users, admin),
         el("div", { class: "card" }, el("h2", {}, "Sign-in sessions"),
           el("p", { class: "muted" }, "Revoking a session signs that browser out on its next request. Reset two-factor access if someone loses their authenticator."),
           sessionsTable(sessions, "/api/sessions", admin, true), resetForm),
@@ -4208,10 +4262,27 @@ async function account() {
     twoFactor = el("div", {}, el("p", {}, pill("off", "st-degraded"), " Add a code from an authenticator app to your sign-in."),
       mfa.pending ? el("p", { class: "muted" }, "A setup was started but not confirmed; it is not active.") : null, start, out);
   }
+  const passOut = el("div");
+  const passForm = el("form", { class: "row" },
+    el("label", {}, "Current password", el("input", { name: "current", type: "password", required: true, autocomplete: "current-password" })),
+    el("label", {}, "New password", el("input", { name: "next", type: "password", required: true, minlength: 12, maxlength: 256, autocomplete: "new-password" })),
+    el("button", { type: "submit" }, "Change password"));
+  passForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(passForm);
+    guarded(async () => {
+      await api("/api/auth/password", { method: "POST", body: { current_password: f.get("current"), new_password: f.get("next") } });
+      passForm.reset();
+      passOut.replaceChildren(el("p", { class: "muted" }, pill("changed", "st-ok"), " Password updated. Your other sessions were signed out."));
+    });
+  });
   render(
     el("h1", {}, "Account security"),
     el("div", { class: "card" }, el("h2", {}, "Two-factor sign-in"), twoFactor,
       mfa.available ? el("p", { class: "muted" }, "There are no recovery codes: if you lose the app, an admin can reset your two-factor.") : null),
+    el("div", { class: "card" }, el("h2", {}, "Change password"),
+      el("p", { class: "muted" }, "Old sessions, except this browser, are signed out when you change it."),
+      passForm, passOut),
     el("div", { class: "card" }, el("h2", {}, "Your sessions"), sessionsTable(sessions, "/api/auth/sessions", account)),
   );
 }

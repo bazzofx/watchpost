@@ -188,6 +188,86 @@ def _bootstrap_initial(conn, config, data_dir):
     return None
 
 
+# --- Account management -------------------------------------------------------------------
+
+def list_users(conn):
+    """Users for the admin table. Password hashes never leave this module."""
+    rows = conn.execute(
+        "SELECT id, username, role, disabled, created_at FROM users ORDER BY username").fetchall()
+    return [dict(r) for r in rows]
+
+
+def _admin_user_row(conn, username, actor):
+    """The stored account a name matches, with the same ASCII fold as the MFA reset.
+
+    `Admin` is `admin` when that is the only match. Two accounts that share the
+    fold are 409 and nobody is changed. `Érin` stays apart from `érin`. A name
+    outside 3–32, or a name that matches nobody, stays 404. Changing your own
+    account through this path stays 400.
+    """
+    if not isinstance(username, str) or not (3 <= len(username) <= 32):
+        raise AuthError("user not found", 404)
+    users = conn.execute("SELECT * FROM users WHERE username = ? COLLATE NOCASE", (username,)).fetchall()
+    if len(users) > 1:
+        raise AuthError("username matches more than one account", 409)
+    if not users:
+        raise AuthError("user not found", 404)
+    user = users[0]
+    if user["username"] == actor:
+        raise AuthError("use your own password change step for your account", 400)
+    return user
+
+
+def set_password(conn, username, new_password, actor):
+    """An admin sets another account's password, ending all of that account's sessions.
+
+    The name matches ASCII case (`Admin` sets `admin` when that is the only
+    match) and the change applies to the stored account. Two accounts that share
+    the fold are 409 and nobody is changed. `Érin` does not match `érin`. A name
+    outside 3–32 stays unmatched (404). Changing your own account stays 400; the
+    account page is the path for that. The new password is hashed only after the
+    account is resolved and only inside the write lock.
+    """
+    validate_password_strength(new_password)
+    with transaction(conn):
+        user = _admin_user_row(conn, username, actor)
+        conn.execute("UPDATE users SET pw_hash = ? WHERE id = ?", (hash_password(new_password), user["id"]))
+        # The old credential must not keep that account signed in anywhere.
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+        audit(conn, actor, "password_reset", user["username"])
+    return {"ok": True}
+
+
+def change_password(conn, username, current_password, new_password, keep_token=None):
+    """Change your own password after a correct current one; the changing session stays.
+
+    A wrong current password answers 400 like the other account forms, and is not
+    a login attempt: it does not touch the failed-login or lockout counters. The new
+    password is hashed only after the current one verifies. With `keep_token`, that
+    session is kept; every other session ends, so the old password cannot resume
+    elsewhere.
+    """
+    if not isinstance(username, str) or not 3 <= len(username) <= 32:
+        raise AuthError("invalid username or password")
+    if not isinstance(current_password, str):
+        raise AuthError("current password is not correct")
+    validate_password_strength(new_password)
+    user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+    if user is None or user["disabled"]:
+        raise AuthError("invalid username or password")
+    if not verify_password(current_password, user["pw_hash"]):
+        raise AuthError("current password is not correct")
+    with transaction(conn):
+        conn.execute("UPDATE users SET pw_hash = ? WHERE id = ?", (hash_password(new_password), user["id"]))
+        if keep_token:
+            conn.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                         (user["id"], sha256(keep_token)))
+        else:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+        audit(conn, username, "password_changed", username)
+    return {"ok": True}
+
+
 def get_setting_int(conn, key, default):
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
     return int(row["value"]) if row else default
