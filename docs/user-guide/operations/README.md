@@ -1,0 +1,19 @@
+# Operations
+
+This section covers how logs get in and how you keep the system healthy and
+demonstrate it.
+
+| Guide | What it covers |
+| --- | --- |
+| [Ingest](ingest.md) | Upload log files, replay attack simulations, and review ingestion batches. |
+| [Endpoints](endpoints.md) | The machines that send logs, learning mode and per-endpoint tuning. |
+| [Health](health.md) | System health checks and log source health. |
+| [Attack storyline](attack-storyline.md) | Real-time replay of a synthetic multi-stage intrusion. |
+
+## Two routes for getting data in
+
+- **From the console** — upload a file or replay an attack simulation
+  ([Ingest](ingest.md)).
+- **From the API / agents** — programmatic ingestion with an API token, a
+  syslog listener, shippers and collectors (see the
+  [Live ingestion](../../LIVE_INGEST.md) documentation).

@@ -431,7 +431,7 @@ function go(view, id) { location.hash = id ? `${view}/${id}` : view; }
 const phone = matchMedia("(max-width: 760px)");
 const CORE_VIEWS = ["dashboard", "graph", "incidents", "alerts"];
 // Menu labels are short; the page titles they open are longer. Hovering or a screen reader gets the full title.
-const PAGE_TITLES = { graph: "Investigation graph", events: "Event search", overview: "Metrics overview",
+const PAGE_TITLES = { graph: "Investigation graph", overview: "Metrics overview",
   rules: "Detection rules", coverage: "ATT&CK coverage", endpoints: "Endpoints and learning", health: "System health", account: "Account security", admin: "Administration" };
 let moreLabel = "More";
 // The More tab takes the open tool's name; a few are too long for a fifth of a phone.
@@ -505,7 +505,9 @@ function syncTabbar(view) {
   moreLabel = inSheet ? TAB_SHORT[view] || navLabel(view) : "More";
   if (!$("#rail").classList.contains("menu-open")) more.querySelector(".tab-label").textContent = moreLabel;
 }
-const navLabel = (view) => $(`#nav button[data-view="${view}"]`)?.textContent.trim() || "";
+// #events is the Hunt page with field filters, so it has no menu entry of its own.
+const navView = (view) => (view === "events" ? "hunt" : view);
+const navLabel = (view) => $(`#nav button[data-view="${navView(view)}"]`)?.textContent.trim() || "";
 
 // Detail pages link back to where the analyst came from ("← Graph"), or to their list.
 function backLink(fallbackHash, fallbackLabel) {
@@ -552,10 +554,10 @@ function route() {
   state.keys = null;  // per-view shortcut keys; the view that owns them sets them again
   setMenu(false);
   document.querySelectorAll("#nav button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.view === view);
-    if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    b.classList.toggle("active", b.dataset.view === navView(view));
+    if (b.dataset.view === navView(view)) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  syncTabbar(view);
+  syncTabbar(navView(view));
   graphModule?.unmount();
   if (view !== "dashboard") Dash.unmount();
   const loading = el("p", { class: "route-state muted", role: "status" }, view === "graph" ? "Loading investigation graph…" : `Loading ${navLabel(view) || "view"}…`);
@@ -1580,7 +1582,17 @@ async function alertExceptionDialog(alert) {
   load();
 }
 
-// ---------- events ----------
+// ---------- hunt and events: one page, two ways to search ----------
+// #hunt takes a query (the default); #events takes field filters. The switch moves between the two.
+function renderSearch(filters, ...nodes) {
+  const toggle = el("button", { type: "button", class: "ghost search-mode", "aria-pressed": String(filters),
+    title: filters ? "Switch back to the query search" : "Search with one field per filter",
+    onclick: () => { state.focusMode = true; location.hash = !filters ? "events" : state.huntQuery ? huntHref(state.huntQuery) : "hunt"; } },
+  "Field filters");
+  render(el("div", { class: "page-head search-head" }, el("h1", {}, "Hunt"), toggle), ...nodes);
+  if (state.focusMode) { state.focusMode = false; toggle.focus({ preventScroll: true }); }
+}
+
 async function events(offset = 0) {
   const saved = new URLSearchParams(sessionStorage.getItem("eventFilter") || "");
   const field = (name, label, attrs = {}) => el("label", {}, label, el("input", { name, value: saved.get(name) || "", ...attrs }));
@@ -1614,12 +1626,12 @@ async function events(offset = 0) {
   const result = await readView("events", () => Promise.all([api(`/api/events?${query}`).catch((e) => e), api("/api/retention")]));
   if (!result) return;
   const [data, kept] = result;
-  if (data instanceof Error) return render(el("h1", {}, "Event search"), form, el("p", { class: "error", role: "alert" }, data.message));
+  if (data instanceof Error) return renderSearch(true, form, el("p", { class: "error", role: "alert" }, data.message));
   const pager = el("div", { class: "row" },
     el("span", { class: "muted" }, `${data.total ? `${offset + 1}–${offset + data.events.length} of ` : ""}${data.total.toLocaleString()} events`),
     el("button", { class: "ghost", disabled: offset === 0, onclick: () => guarded(() => events(Math.max(0, offset - 100))) }, "Newer"),
     el("button", { class: "ghost", disabled: offset + 100 >= data.total, onclick: () => guarded(() => events(offset + 100)) }, "Older"));
-  render(el("h1", {}, "Event search"), form, el("div", { class: "card" }, pager,
+  renderSearch(true, form, el("div", { class: "card" }, pager,
     eventResults(data, saved.size > 0)), archiveCard(kept));
 }
 
@@ -1651,6 +1663,11 @@ async function eventDialog(id, row) {
     el("dl", { class: "kv" }, ...["ts", "ingested_at", "source", "host", "event_type", "outcome", "severity", "user", "src_ip", "dest_ip", "batch_id"]
       .flatMap((k) => [el("dt", {}, k), el("dd", {}, e[k] ?? "—",
         HUNT_PIVOTS.includes(k) && e[k] !== null ? [" ", huntLink(k, e[k], "Hunt", () => $("#modal").close())] : null)]), el("dt", {}, "synthetic"), el("dd", {}, e.synthetic ? "yes" : "no")),
+    ...(e.operation ? [el("h3", {}, "Host telemetry"), el("dl", { class: "kv" },
+      ...["operation", "category", "audit_key", "user", "effective_user", "comm", "exe", "cmdline", "file_path", "related_paths", "cwd",
+        "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol"]
+        .filter((k) => e[k] !== null && e[k] !== undefined)
+        .flatMap((k) => [el("dt", {}, k), el("dd", {}, String(e[k]))]))] : []),
     el("h3", {}, "Linked alerts"),
     e.alerts.length ? el("div", {}, e.alerts.map((a) => el("div", {}, el("a", { href: `#alerts/${a.id}`, onclick: () => $("#modal").close() }, `#${a.id} ${a.title}`), " ", status(a.status))))
       : el("p", { class: "muted" }, "None."),
@@ -1698,6 +1715,7 @@ function openHunt(q) {
 }
 
 async function huntView(query = "", offset = 0) {
+  state.huntQuery = query;  // the switch comes back to this query
   const input = el("input", { name: "q", value: query, maxlength: 500, autocomplete: "off", spellcheck: "false",
     placeholder: 'user:alice NOT src_ip:10.0.0.5 "invalid password" last:24h', style: { width: "100%" }, "data-search": "" });
   const form = el("form", { class: "card" },
@@ -1738,7 +1756,7 @@ async function huntView(query = "", offset = 0) {
         can("analyst") ? el("button", { class: "ghost", onclick: () => promoteDialog(s) }, "Promote to detection…") : null,
         mayDelete(s) ? el("button", { class: "danger", onclick: () => remove(s) }, "Delete") : null)] })), null, null, "No saved searches."));
   function renderHunt(resultCard) {
-    render(el("h1", {}, "Hunt"), form, resultCard, savedCard);
+    renderSearch(false, form, resultCard, savedCard);
     if (state.focusSearch) { state.focusSearch = false; input.focus(); }
   }
   if (data instanceof Error) {
@@ -3220,6 +3238,27 @@ function endpointExceptionsCard(e) {
     past ? el("p", { class: "muted" }, `${countText(past, "earlier exception")} expired or removed; the audit log keeps them.`) : null);
 }
 
+// What the endpoint's audit log reported. Only drawn for an endpoint that sends one.
+function endpointAuditCard(e) {
+  const audit = e.audit;
+  if (!audit || !audit.recent_events.length) return "";
+  const total = audit.operations.reduce((n, o) => n + o.events, 0);
+  const hunt = (o) => huntHref(`host:${huntValue(e.host)} operation:"${o.operation}" last:24h`);
+  return el("div", { class: "card endpoint-audit" }, el("h2", {}, "Audit events"),
+    el("p", { class: "muted" }, total ? `${total.toLocaleString()} in the last 24 hours, by operation. Select one to hunt its events.`
+      : "Nothing in the last 24 hours. The newest ones are below."),
+    total ? table(["Operation", "Category", "Events 24h", "Failed"], audit.operations.map((o) => ({ cells: [
+      el("a", { href: hunt(o) }, o.operation), o.category ?? "—", { num: o.events.toLocaleString() }, { num: o.failed.toLocaleString() }] }))) : null,
+    el("h3", {}, "Latest audit events"),
+    table(["Time", "Severity", "Operation", "User", "File or command"],
+      audit.recent_events.map((x) => ({ id: x.id, cells: [stamp(x.ts), sev(x.severity),
+        el("span", {}, x.operation, x.outcome === "failure" ? [" ", pill("failed", "st-failing")] : null),
+        el("span", {}, x.user ?? "—", x.effective_user && x.effective_user !== x.user ? el("small", { class: "muted" }, ` as ${x.effective_user}`) : null),
+        el("div", {}, el("code", { class: "audit-target" }, x.file_path || x.cmdline || x.exe || "—"),
+          el("button", { type: "button", class: "event-details ghost", "aria-haspopup": "dialog", "aria-label": `View details for event #${x.id}` }, "View details"))] })),
+      (r, row) => guarded(() => eventDialog(r.id, row)), "endpoint-audit-events"));
+}
+
 async function endpointDetail(host) {
   const e = await readView("endpoints", () => api(`/api/endpoints?host=${encodeURIComponent(host)}`));
   if (!e) return;
@@ -3240,6 +3279,7 @@ async function endpointDetail(host) {
       table(["Log", "Status", "Last log", "Events 24h", "All events"], e.sources.map((s) => ({ cells: [
         el("a", { href: huntHref(`source:${huntValue(s.source)} last:7d`) }, s.source), el("span", { title: s.why }, pill(s.state, ENDPOINT_STATE[s.state])),
         el("time", { datetime: s.last_seen, title: fmtTime(s.last_seen) }, agoText(s.last_seen)), { num: s.events_24h.toLocaleString() }, { num: s.events.toLocaleString() }] })))),
+    endpointAuditCard(e),
     el("div", { class: "card" }, el("h2", {}, "Latest events"),
       table(["Time", "Severity", "Type", "User", "Source IP", "Destination", "Log", "Message"],
         e.recent_events.map((x) => ({ cells: [stamp(x.ts), sev(x.severity), x.event_type, entityLink("user", x.user), entityLink("src_ip", x.src_ip),

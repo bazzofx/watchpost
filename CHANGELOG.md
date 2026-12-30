@@ -4,6 +4,12 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 
 ## Unreleased
 
+### Changed
+
+- Hunt and Events are one page, **Hunt**. It opens on the query search; the **Field filters** switch at the top right shows the former Events search and back. `#events` links still open the field filters. The **Events** menu entry is gone.
+
+- The shipped auditd watches use the syscall form (`-F path=` or `-F dir=` with `-F perm=wa`, for b64 and b32) instead of `-w`, which auditd reports as slower. Paths and keys are unchanged. The installer now stops when only part of the rules loads. To get the new rules, download the agent bundle again and run `install.sh`.
+
 ### Added
 
 - Linux host telemetry from auditd. The agent bundle now holds `99-watchpost.rules`, to edit before installing; `install.sh -audit` loads it and sends `audit.log`, and `-execve` also records commands. Each audit event becomes one event with an operation name such as `File Replaced`, the login and effective user, process, paths and raw records, with recognised secrets redacted before storage. New fields `category` and `operation`, also on auth and firewall events. No new detection rules. See [Linux host telemetry](docs/HOST-TELEMETRY.md).

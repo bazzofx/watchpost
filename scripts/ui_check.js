@@ -467,9 +467,9 @@ async function main() {
         await page.click("#tab-more");
         check(await page.isVisible("#nav") && (await page.getAttribute("#tab-more", "aria-expanded")) === "true", "More opens the nav sheet (aria-expanded=true)");
         check(await page.isHidden("#nav button[data-view=alerts]"), "the sheet leaves out the tab bar's views");
-        await page.click("#nav button[data-view=events]");
+        await page.click("#nav button[data-view=hunt]");
         await page.waitForTimeout(500);
-        check(await page.isHidden("#nav") && page.url().endsWith("#events"), "choosing a view closes the sheet");
+        check(await page.isHidden("#nav") && page.url().endsWith("#hunt"), "choosing a view closes the sheet");
       }
       await checkGraphIncident(page, width, incidentId);
       if (width === 390 || width === 1440) await checkRestoredGraph(ctx, width);

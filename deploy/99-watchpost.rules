@@ -7,38 +7,58 @@
 ## on this server. <user> stands for every user in /home that has that folder.
 
 # Identity file changes
--w /etc/passwd -p wa -k wp_identity
--w /etc/shadow -p wa -k wp_identity
--w /etc/group -p wa -k wp_identity
--w /etc/gshadow -p wa -k wp_identity
+-a always,exit -F arch=b64 -F path=/etc/passwd -F perm=wa -F key=wp_identity
+-a always,exit -F arch=b32 -F path=/etc/passwd -F perm=wa -F key=wp_identity
+-a always,exit -F arch=b64 -F path=/etc/shadow -F perm=wa -F key=wp_identity
+-a always,exit -F arch=b32 -F path=/etc/shadow -F perm=wa -F key=wp_identity
+-a always,exit -F arch=b64 -F path=/etc/group -F perm=wa -F key=wp_identity
+-a always,exit -F arch=b32 -F path=/etc/group -F perm=wa -F key=wp_identity
+-a always,exit -F arch=b64 -F path=/etc/gshadow -F perm=wa -F key=wp_identity
+-a always,exit -F arch=b32 -F path=/etc/gshadow -F perm=wa -F key=wp_identity
 
 # Sudo policy changes
--w /etc/sudoers -p wa -k wp_sudo_policy
--w /etc/sudoers.d/ -p wa -k wp_sudo_policy
+-a always,exit -F arch=b64 -F path=/etc/sudoers -F perm=wa -F key=wp_sudo_policy
+-a always,exit -F arch=b32 -F path=/etc/sudoers -F perm=wa -F key=wp_sudo_policy
+-a always,exit -F arch=b64 -F dir=/etc/sudoers.d/ -F perm=wa -F key=wp_sudo_policy
+-a always,exit -F arch=b32 -F dir=/etc/sudoers.d/ -F perm=wa -F key=wp_sudo_policy
 
 # SSH configuration and persistence
--w /etc/ssh/ -p wa -k wp_ssh_config
--w /root/.ssh/ -p wa -k wp_ssh_keys
--w /home/<user>/.ssh/ -p wa -k wp_ssh_keys
+-a always,exit -F arch=b64 -F dir=/etc/ssh/ -F perm=wa -F key=wp_ssh_config
+-a always,exit -F arch=b32 -F dir=/etc/ssh/ -F perm=wa -F key=wp_ssh_config
+-a always,exit -F arch=b64 -F dir=/root/.ssh/ -F perm=wa -F key=wp_ssh_keys
+-a always,exit -F arch=b32 -F dir=/root/.ssh/ -F perm=wa -F key=wp_ssh_keys
+-a always,exit -F arch=b64 -F dir=/home/<user>/.ssh/ -F perm=wa -F key=wp_ssh_keys
+-a always,exit -F arch=b32 -F dir=/home/<user>/.ssh/ -F perm=wa -F key=wp_ssh_keys
 
 # Cron persistence
--w /etc/crontab -p wa -k wp_cron
--w /etc/cron.d/ -p wa -k wp_cron
--w /etc/cron.daily/ -p wa -k wp_cron
--w /etc/cron.hourly/ -p wa -k wp_cron
--w /var/spool/cron/crontabs/ -p wa -k wp_cron
+-a always,exit -F arch=b64 -F path=/etc/crontab -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b32 -F path=/etc/crontab -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b64 -F dir=/etc/cron.d/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b32 -F dir=/etc/cron.d/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b64 -F dir=/etc/cron.daily/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b32 -F dir=/etc/cron.daily/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b64 -F dir=/etc/cron.hourly/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b32 -F dir=/etc/cron.hourly/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b64 -F dir=/var/spool/cron/crontabs/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b32 -F dir=/var/spool/cron/crontabs/ -F perm=wa -F key=wp_cron
 
 # Systemd persistence
--w /etc/systemd/system/ -p wa -k wp_systemd
+-a always,exit -F arch=b64 -F dir=/etc/systemd/system/ -F perm=wa -F key=wp_systemd
+-a always,exit -F arch=b32 -F dir=/etc/systemd/system/ -F perm=wa -F key=wp_systemd
 
 # Security configuration
--w /etc/audit/ -p wa -k wp_audit_config
--w /etc/security/ -p wa -k wp_security_config
--w /etc/ufw/ -p wa -k wp_firewall_config
--w /etc/iptables/ -p wa -k wp_firewall_config
+-a always,exit -F arch=b64 -F dir=/etc/audit/ -F perm=wa -F key=wp_audit_config
+-a always,exit -F arch=b32 -F dir=/etc/audit/ -F perm=wa -F key=wp_audit_config
+-a always,exit -F arch=b64 -F dir=/etc/security/ -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b32 -F dir=/etc/security/ -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b64 -F dir=/etc/ufw/ -F perm=wa -F key=wp_firewall_config
+-a always,exit -F arch=b32 -F dir=/etc/ufw/ -F perm=wa -F key=wp_firewall_config
+-a always,exit -F arch=b64 -F dir=/etc/iptables/ -F perm=wa -F key=wp_firewall_config
+-a always,exit -F arch=b32 -F dir=/etc/iptables/ -F perm=wa -F key=wp_firewall_config
 
 # Dynamic loader persistence
--w /etc/ld.so.preload -p wa -k wp_loader_persistence
+-a always,exit -F arch=b64 -F path=/etc/ld.so.preload -F perm=wa -F key=wp_loader_persistence
+-a always,exit -F arch=b32 -F path=/etc/ld.so.preload -F perm=wa -F key=wp_loader_persistence
 
 # Kernel module activity
 -a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k wp_kernel_modules

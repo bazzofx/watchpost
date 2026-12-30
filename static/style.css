@@ -145,6 +145,12 @@ body:not(.authed) #view:empty { display: none; }
 .split { display: grid; gap: 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 @media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
 .page-head { display: flex; align-items: baseline; gap: 12px; }
+/* Hunt and Events share a page: the search switch sits at the top right. */
+.search-head { align-items: center; justify-content: space-between; }
+.search-mode { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+.search-mode::before { content: ""; width: 26px; height: 14px; border: 1px solid var(--line-3); border-radius: 8px;
+  background: radial-gradient(circle at 6px 50%, var(--muted) 4px, transparent 5px); }
+.search-mode[aria-pressed="true"]::before { border-color: var(--accent); background: radial-gradient(circle at 18px 50%, var(--accent) 4px, transparent 5px); }
 
 /* ---------- tabbed section bar (Rules & review) ---------- */
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }

@@ -49,7 +49,7 @@ INTERNAL_NETS = [ipaddress.ip_network(n) for n in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",
     "::1/128", "fe80::/10", "fc00::/7")]
 # Fields that always hold an account or event username, masked whatever their value.
-USER_FIELDS = frozenset(("user", "username", "assignee", "author", "actor", "proposed_by", "reviewed_by",
+USER_FIELDS = frozenset(("user", "effective_user", "username", "assignee", "author", "actor", "proposed_by", "reviewed_by",
                          "approved_by", "updated_by", "changed_by", "submitted_by", "created_by"))
 # A dotted octet may be four digits so a zero-padded octal loopback (0177) is one token, not skipped.
 IP_RE = re.compile(

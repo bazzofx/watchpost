@@ -567,6 +567,21 @@ def _known_host(conn, host):
     return row["host"]
 
 
+def _audit_summary(conn, scope, args, now):
+    """What the endpoint's audit log reported: operations of the last 24 hours, and the newest audit events."""
+    where = f"{scope} AND audit_id IS NOT NULL"
+    since = iso(parse_iso(now) - timedelta(days=1))
+    operations = [dict(r) for r in conn.execute(
+        "SELECT operation, category, COUNT(*) AS events, COALESCE(SUM(outcome = 'failure'), 0) AS failed"
+        f" FROM events WHERE {where} AND ts >= ? GROUP BY operation, category"
+        " ORDER BY events DESC, operation, category LIMIT 50", (*args, since))]
+    recent = [dict(r) for r in conn.execute(
+        "SELECT id, ts, source, severity, outcome, user, effective_user, category, operation, audit_key,"
+        f" file_path, cmdline, exe FROM events WHERE {where} ORDER BY ts DESC, id DESC LIMIT ?",
+        (*args, RECENT_EVENTS))]
+    return {"operations": operations, "recent_events": recent}
+
+
 def detail(conn, host):
     """GET /api/endpoints?host=: one endpoint, its latest logs, learning pool, suggestions and exceptions."""
     host, now = _known_host(conn, host), now_iso()
@@ -579,6 +594,7 @@ def detail(conn, host):
     out["recent_events"] = [dict(r) for r in conn.execute(
         "SELECT id, ts, source, host, event_type, severity, user, src_ip, dest_ip, dest_port, message, synthetic"
         f" FROM events WHERE {scope} ORDER BY ts DESC, id DESC LIMIT ?", (*args, RECENT_EVENTS))]
+    out["audit"] = _audit_summary(conn, scope, args, now)
     out["exceptions"] = [_exception_row(r, now) for r in conn.execute(
         "SELECT x.*, r.name AS rule_name FROM endpoint_exceptions x LEFT JOIN rules r ON r.id = x.rule_id"
         " WHERE x.host = ? COLLATE NOCASE ORDER BY x.id DESC LIMIT 200", (host,))]

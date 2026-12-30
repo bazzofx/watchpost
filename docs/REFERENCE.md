@@ -367,7 +367,7 @@ By default Watchpost keeps every event in the database and deletes nothing. Sett
 | Tier | Where | What you can do with it | Leaves when |
 |---|---|---|---|
 | **Hot** | the `events` table | Everything: search, hunting, detection, dashboards | `SIEM_RETENTION_HOT_DAYS` after arrival |
-| **Warm** | one gzip file of JSON lines per day, in `SIEM_ARCHIVE_DIR` | Search one day at a time from the Events view or the API. A linear scan, so slower | `SIEM_RETENTION_WARM_DAYS` after arrival (unset: stays warm) |
+| **Warm** | one gzip file of JSON lines per day, in `SIEM_ARCHIVE_DIR` | Search one day at a time from Hunt with **Field filters** on, or the API. A linear scan, so slower | `SIEM_RETENTION_WARM_DAYS` after arrival (unset: stays warm) |
 | **Cold** | the same files, in `SIEM_COLD_DIR` | Listed and verified. An admin brings a day back to warm for a week to search it | `SIEM_RETENTION_TOTAL_DAYS` after arrival (unset: never) |
 | **Deleted** | nowhere | The manifest row and the audit entry remain: the day, how many events, the file's hash, and when it was disposed of | |
 

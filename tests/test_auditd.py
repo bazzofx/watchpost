@@ -4,6 +4,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -245,6 +246,14 @@ class StorageTests(ServerTestCase):
         self.assertEqual(client.get("/api/hunt?q=category:identity+pid:2841")[1]["total"], 1)
         event = client.get("/api/events/1")[1]
         self.assertEqual(client.get("/api/events/1/ecs")[1]["process"]["pid"], 2841, event)
+
+    def test_the_endpoint_page_gets_an_audit_summary(self):
+        now = f"{time.time():.3f}"
+        self.upload(record("SYSCALL", 'arch=c000003e syscall=257 success=no exit=-13 a2=1 items=0 auid=1000 uid=1000 '
+                           'euid=1000 key="wp_identity"', stamp=now, names='AUID="kali" UID="kali" EUID="kali"'))
+        audit = self.client("viewer").get("/api/endpoints?host=web01")[1]["audit"]
+        self.assertEqual([(o["category"], o["events"], o["failed"]) for o in audit["operations"]], [("identity", 1, 1)])
+        self.assertEqual(audit["recent_events"][0]["user"], "kali")
 
     def test_egress_and_auth_lines(self):
         egress = ("2026-12-30T10:00:00.000001+00:00 web01 kernel: ALLOW WATCHPOST_EGRESS: IN= OUT=eth0 "

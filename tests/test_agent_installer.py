@@ -210,6 +210,27 @@ class EgressLineTests(unittest.TestCase):
         self.assertEqual([events[0][k] for k in ("event_type", "host", "src_ip", "dest_ip", "dest_port")],
                          ["fw_allow", "kali", "192.168.8.50", "198.51.100.7", 443])
 
+
+def watch(path, key, arch="b64"):
+    field = "dir" if path.endswith("/") else "path"
+    return f"-a always,exit -F arch={arch} -F {field}={path} -F perm=wa -F key={key}"
+
+
+# What the shipped file watches: the same paths and keys as the -w lines it replaced.
+WATCHED = {
+    "wp_identity": ["/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow"],
+    "wp_sudo_policy": ["/etc/sudoers", "/etc/sudoers.d/"],
+    "wp_ssh_config": ["/etc/ssh/"],
+    "wp_ssh_keys": ["/root/.ssh/", "/home/<user>/.ssh/"],
+    "wp_cron": ["/etc/crontab", "/etc/cron.d/", "/etc/cron.daily/", "/etc/cron.hourly/", "/var/spool/cron/crontabs/"],
+    "wp_systemd": ["/etc/systemd/system/"],
+    "wp_audit_config": ["/etc/audit/"],
+    "wp_security_config": ["/etc/security/"],
+    "wp_firewall_config": ["/etc/ufw/", "/etc/iptables/"],
+    "wp_loader_persistence": ["/etc/ld.so.preload"],
+}
+
+
 @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs bash on a POSIX system")
 class AuditInstallerTests(InstallerTests):
     """-audit: the rules file is fitted to the server, loaded, and audit.log is sent."""
@@ -219,7 +240,9 @@ class AuditInstallerTests(InstallerTests):
         # augenrules "loads" the watches that auditctl then lists.
         self.program(self.w / "bin" / "augenrules",
                      '#!/bin/bash\necho "augenrules $*" >> "$W/calls"\n'
-                     'cat "$W/rules.d/"*.rules > "$W/loaded" 2>/dev/null || : > "$W/loaded"\n')
+                     'cat "$W/rules.d/"*.rules > "$W/loaded" 2>/dev/null || : > "$W/loaded"\n'
+                     # The real one stops at the first rule the kernel refuses.
+                     '[ ! -e "$W/partial" ] || { grep -E "^-" "$W/loaded" | head -n 3 > "$W/cut"; mv "$W/cut" "$W/loaded"; }\n')
         self.program(self.w / "bin" / "auditctl",
                      '#!/bin/bash\ncase "$1" in -l) grep -E "^-" "$W/loaded" ;; -s) echo "enabled 1" ;; esac\n')
         for folder in ("etc/ssh", "etc/cron.d", "root/.ssh", "home/kali/.ssh", "home/ana/.ssh", "home/bob",
@@ -239,14 +262,42 @@ class AuditInstallerTests(InstallerTests):
         self.assertEqual(code, 0, out)
         rules = self.installed()
         for user in ("kali", "ana"):
-            self.assertIn(f"-w /home/{user}/.ssh/ -p wa -k wp_ssh_keys", rules)
-        self.assertIn("-w /root/.ssh/ -p wa -k wp_ssh_keys", rules)
-        self.assertIn("-w /etc/ld.so.preload -p wa -k wp_loader_persistence", rules)   # not there yet
+            self.assertIn(watch(f"/home/{user}/.ssh/", "wp_ssh_keys"), rules)
+        self.assertIn(watch("/root/.ssh/", "wp_ssh_keys", "b32"), rules)
+        self.assertIn(watch("/etc/ld.so.preload", "wp_loader_persistence"), rules)   # not there yet
         self.assertFalse([r for r in rules if "bob" in r or "<user>" in r and r.startswith("-")
-                          or r.startswith("-w /etc/ufw/")])
+                          or "/etc/ufw/" in r and r.startswith("-")])
         self.assertIn("not watching /etc/ufw/", out)
         self.assertFalse([r for r in rules if r.startswith("-") and "wp_exec" in r])
         self.assertEqual(self.files(), ["audit/audit.log:auditd:kali-audit"])
+
+    def test_every_watch_covers_32_and_64_bit_programs(self):
+        shipped = (ROOT / "deploy" / "99-watchpost.rules").read_text(encoding="utf-8").splitlines()
+        self.assertFalse([r for r in shipped if r.startswith("-w")])   # the old, slow form
+        self.assertEqual([r for r in shipped if r.startswith("-a") and "perm=" in r],
+                         [watch(path, key, arch) for key, paths in WATCHED.items()
+                          for path in paths for arch in ("b64", "b32")])
+
+    def test_a_folder_that_is_not_there_is_left_out_with_or_without_its_slash(self):
+        (self.w / "bundle" / "99-watchpost.rules").write_text(
+            "-a always,exit -F arch=b64 -F dir=/etc/ufw -F perm=wa -F key=wp_firewall_config\n"
+            "-a always,exit -F arch=b64 -F dir=/etc/ssh -F perm=wa -F key=wp_ssh_config\n")
+        code, out = self.install("-audit")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.installed(), ["-a always,exit -F arch=b64 -F dir=/etc/ssh -F perm=wa -F key=wp_ssh_config"])
+
+    def test_a_rules_file_with_the_old_form_still_works(self):
+        (self.w / "bundle" / "99-watchpost.rules").write_text(
+            "-w /etc/passwd -p wa -k wp_identity\n-w /etc/ufw/ -p wa -k wp_firewall_config\n")
+        code, out = self.install("-audit")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.installed(), ["-w /etc/passwd -p wa -k wp_identity"])
+
+    def test_rules_that_load_only_in_part_stop_the_installer(self):
+        (self.w / "partial").write_text("")
+        code, out = self.install("-audit")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("the audit rules did not load", out)
 
     def test_execve_is_off_until_asked_for(self):
         code, out = self.install("-execve")

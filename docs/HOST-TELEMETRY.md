@@ -19,6 +19,9 @@ The options of the last run are the ones in force, so name every log you want ea
 - `<user>` in a watch stands for every user in `/home` who has that folder. A `.ssh` folder created later is watched
   after running the installer again.
 - Watches on paths that do not exist are left out and listed.
+- A watch is two syscall rules, `-F arch=b64` and `-F arch=b32`, with `-F path=` (a file) or `-F dir=` (a folder) and
+  `-F perm=wa`. Write your own watches the same way. The older `-w` form still loads, but it is slow and auditd says
+  "Old style watch rules are slower". If it still says so, another file in `/etc/audit/rules.d/` uses that form.
 - If you made `/etc/audit/rules.d/99-watchpost-test.rules` by hand, remove it first: the same rules cannot load twice.
 - The agent reads `audit.log` as a member of the group `adm`. If the installer says it cannot read the file, set
   `log_group = adm` in `/etc/audit/auditd.conf` and restart auditd.

@@ -90,7 +90,7 @@ sudo systemctl restart rsyslog
 logger -p auth.warning "watchpost test from $(hostname)"
 ```
 
-Within a few seconds, **Events** with `source=syslog` shows the test message as a `syslog` event with severity `medium`. A failed SSH login (`ssh nosuchuser@localhost`) shows up as `auth_failure`.
+Within a few seconds, **Hunt** with **Field filters** on and `source=syslog` shows the test message as a `syslog` event with severity `medium`. A failed SSH login (`ssh nosuchuser@localhost`) shows up as `auth_failure`.
 
 UDP needs one line, but it loses messages whenever Watchpost is down or busy, and it has no queue:
 
@@ -240,7 +240,7 @@ printf '<86>1 %s web01 sshd 1 - - Accepted publickey for alice from 198.51.100.7
       -CAfile ca.pem -cert web01.pem -key web01.key
 ```
 
-An `auth_success` event for `alice` on host `web01` shows up under **Events** with `source=syslog`. Run it again without `-cert` and `-key`: nothing arrives, and `tls_failed` in the `syslog` health details goes up by one.
+An `auth_success` event for `alice` on host `web01` shows up under **Hunt** with `source:syslog`. Run it again without `-cert` and `-key`: nothing arrives, and `tls_failed` in the `syslog` health details goes up by one.
 
 #### When it does not work
 
@@ -471,7 +471,7 @@ python3 scripts/cloudtrail_collector.py --url https://siem.example.internal \
     --state /var/lib/watchpost-cloudtrail/state.json --once
 ```
 
-Drop `--once` to keep polling, for example from a systemd unit like the shipper's, with the keys and the token in an `EnvironmentFile` that only root can read. The events show up under **Events** with `source=cloudtrail`, and the host column holds the AWS account ID.
+Drop `--once` to keep polling, for example from a systemd unit like the shipper's, with the keys and the token in an `EnvironmentFile` that only root can read. The events show up under **Hunt** with `source:cloudtrail`, and the host column holds the AWS account ID.
 
 | Option | Meaning |
 |---|---|
@@ -590,7 +590,7 @@ These steps follow Microsoft's guide, [Setting up a source-initiated subscriptio
 ### Check it
 
 - On the collector, the log shows `first request from dc01.corp.example` when the host asks for its subscription, and `stored N event(s) from dc01.corp.example` for each batch.
-- In Watchpost, the events appear under **Events** with `source=wef`.
+- In Watchpost, the events appear under **Hunt** with `source:wef`.
 - On the Windows host, open Event Viewer at *Applications and Services Logs > Microsoft > Windows > Eventlog-ForwardingPlugin > Operational*. Event 104 says the forwarder reached the collector, and event 100 that the subscription was created. Event 105 means it cannot talk to the collector.
 - To test the certificate and the connection alone, Microsoft's guide gives: `winrm g winrm/config -r:https://wef.example.internal:5986 -a:certificate -certificate:"<thumbprint of the host's certificate>"`. This collector answers that request with HTTP 400, which still proves that TLS and the certificate were accepted; a certificate problem fails before any HTTP answer.
 
@@ -647,7 +647,7 @@ Use section 4 when the hosts are not in a domain, or when you have no Windows co
    powershell -NoProfile -File C:\Watchpost\wec_forwarder.ps1 -Url https://siem.example.internal -Once
    ```
 
-   It prints `first run: starting after record N of ForwardedEvents`, and on later runs `sent N event(s), up to record M`. The events appear in Watchpost under **Events** with `source=wec`. If PowerShell refuses to run the script, your execution policy requires it to be signed: sign it, or allow local scripts with `Set-ExecutionPolicy RemoteSigned`.
+   It prints `first run: starting after record N of ForwardedEvents`, and on later runs `sent N event(s), up to record M`. The events appear in Watchpost under **Hunt** with `source:wec`. If PowerShell refuses to run the script, your execution policy requires it to be signed: sign it, or allow local scripts with `Set-ExecutionPolicy RemoteSigned`.
 4. **Start it with the machine.** The collector is the Windows service; the forwarder runs beside it as a scheduled task under `SYSTEM`, which can read the log:
 
    ```powershell

@@ -332,11 +332,15 @@ audit_rules() {  # Prints the rules file for this server; what it leaves out goe
         if [ "$EXECVE" -eq 1 ] && [[ "$line" =~ ^#[[:space:]]*(-a[[:space:]].*-k[[:space:]]+wp_exec)[[:space:]]*$ ]]; then
             line="${BASH_REMATCH[1]}"
         fi
-        if ! [[ "$line" =~ ^-w[[:space:]]+([^[:space:]]+) ]]; then
+        if [[ "$line" =~ ^-a[[:space:]].*[[:space:]]-F[[:space:]]+(path|dir)=([^[:space:]]+) ]]; then
+            path="${BASH_REMATCH[2]}"
+            [ "${BASH_REMATCH[1]}" = path ] || path="${path%/}/"   # the trailing / marks a folder below
+        elif [[ "$line" =~ ^-w[[:space:]]+([^[:space:]]+) ]]; then   # the old form, in a rules file of your own
+            path="${BASH_REMATCH[1]}"
+        else
             printf '%s\n' "$line"
             continue
         fi
-        path="${BASH_REMATCH[1]}"
         if [[ "$path" == *'<user>'* ]]; then
             found=0
             for dir in "$HOMES"/*/; do
@@ -369,7 +373,10 @@ if [ "$AUDIT" -eq 1 ]; then
         warn "the audit rules are locked (-e 2): the new rules are used after a restart of the server"
     else
         augenrules --load >/dev/null || warn "augenrules reported a problem; see: sudo augenrules --load"
-        auditctl -l | grep -F "wp_" >/dev/null ||
+        # augenrules stops at the first rule the kernel refuses, so some can be loaded and others not.
+        wanted="$(grep -cE '^-.*wp_' <<<"$rules" || true)"
+        loaded="$(auditctl -l | grep -cF "wp_" || true)"
+        [ "$loaded" -gt 0 ] && [ "$loaded" -ge "$wanted" ] ||
             die "the audit rules did not load; see: sudo augenrules --load"
         log "audit rules are loaded"
     fi
