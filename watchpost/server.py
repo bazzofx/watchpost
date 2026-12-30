@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
 from . import (__version__, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
-               live_feed, masking, playbooks, portability, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
+               live_feed, masking, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
 from .ratelimit import TokenBucketLimiter
@@ -382,7 +382,8 @@ def endpoint_remove(req):
 @route("POST", "/api/endpoints/learning", role="admin")
 def endpoint_learning_start(req):
     data = body_json(req)
-    result = endpoints.start_learning(req.conn, data.get("host"), data.get("days"), req.user["username"])
+    result = endpoints.start_learning(req.conn, data.get("host"), data.get("days"), req.user["username"],
+                                      data.get("category", "findings"))
     req.status = 201
     return result
 
@@ -422,6 +423,48 @@ def endpoint_exceptions_add(req):
 @route("POST", r"/api/endpoints/exceptions/(\d+)/revoke", role="admin")
 def endpoint_exception_revoke(req, exception_id):
     return endpoints.revoke_exception(req.conn, int(exception_id), req.user["username"])
+
+
+# Process behaviour learning and pre-ingestion suppression (process_learning.py) -------------------------
+
+@route("GET", "/api/endpoints/process")
+def process_detail(req):
+    return process_learning.detail(req.conn, req.query.get("host"))
+
+
+@route("POST", "/api/endpoints/process/approve", role="admin")
+def process_approve(req):
+    data = body_json(req)
+    result = process_learning.approve(req.conn, data.get("host"), data.get("pattern_ids"), data.get("reason"),
+                                      data.get("days"), req.user["username"],
+                                      data.get("acknowledge_interpreter") is True)
+    req.status = 201
+    return result
+
+
+@route("POST", "/api/endpoints/process/reject", role="admin")
+def process_reject(req):
+    data = body_json(req)
+    return process_learning.reject(req.conn, data.get("host"), data.get("pattern_ids"), req.user["username"])
+
+
+@route("POST", "/api/endpoints/process/exceptions", role="admin")
+def process_exception_add(req):
+    data = body_json(req)
+    # Every server only when asked for by name: a missing host is a mistake, not a global exception.
+    everywhere = data.get("scope") == "global"
+    if not everywhere and not data.get("host"):
+        raise ApiError(400, "name a host, or set scope to global")
+    result = process_learning.add_exception(
+        req.conn, None if everywhere else data.get("host"), data.get("conditions"), data.get("reason"),
+        data.get("days"), req.user["username"], data.get("acknowledge_interpreter") is True)
+    req.status = 201
+    return result
+
+
+@route("POST", r"/api/endpoints/process/exceptions/(\d+)/(disable|enable|revoke)", role="admin")
+def process_exception_change(req, exception_id, action):
+    return process_learning.change_exception(req.conn, int(exception_id), action, req.user["username"])
 
 
 @route("POST", "/api/detection/run", role="analyst")

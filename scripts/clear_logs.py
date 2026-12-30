@@ -18,7 +18,8 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-LOGS = ["events", "ingest_batches", "detection_runs", "alert_events", "error_log"]
+LOGS = ["events", "ingest_batches", "detection_runs", "alert_events", "error_log", "process_patterns",
+        "suppression_stats"]
 ALERTS = ["alerts", "alert_notes", "alert_activity", "alert_group_keys", "incidents", "incident_alerts",
           "playbook_runs", "playbook_steps", "playbook_outbox"]
 

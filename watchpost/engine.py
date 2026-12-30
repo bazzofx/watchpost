@@ -11,6 +11,7 @@ from . import correlate as correlate_mod
 from . import endpoints as endpoints_mod
 from . import grouping
 from . import playbooks
+from . import process_learning
 from . import threat_intel
 from . import rules as rules_mod
 from . import sources as sources_mod
@@ -68,7 +69,12 @@ def load_rules(conn, enabled_only=True):
 REJECTION_LIMIT = 100
 
 
-def _new_events(conn, events):
+def _referenced(conn, event_id):
+    return conn.execute("SELECT 1 FROM alert_events WHERE event_id = ? UNION ALL"
+                        " SELECT 1 FROM learning_finding_events WHERE event_id = ?", (event_id, event_id)).fetchone()
+
+
+def _new_events(conn, events, screen):
     """The events not stored yet. Records that arrive later for a stored audit event complete that row."""
     fresh, pending = [], {}
     for event in events:
@@ -89,33 +95,45 @@ def _new_events(conn, events):
         fuller = auditd.merge(stored["raw"], event) if key.startswith("auditd|") else None
         if fuller:
             threat_intel.tag(conn, [fuller])
+            # An execution that arrived in two parts is only known now that it is whole.
+            if not _referenced(conn, stored["id"]) and screen.suppresses(fuller):
+                conn.execute("DELETE FROM events WHERE id = ?", (stored["id"],))
+                continue
             conn.execute(f"UPDATE events SET {', '.join(c + ' = ?' for c in EVENT_COLUMNS)} WHERE id = ?",
                          [*[fuller.get(c) for c in EVENT_COLUMNS], stored["id"]])
     return fresh
 
 
-def store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic=False):
-    """Persist a batch atomically and return its id. Detection is run separately."""
+def store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic=False, screen=None):
+    """Persist a batch atomically and return its id. Detection is run separately.
+
+    Events that an approved process exception covers are counted and not stored (process_learning.py).
+    """
     batch_id = uuid.uuid4().hex
     now = now_iso()
     threat_intel.tag(conn, events)  # sets each event's `threat`; whatever a sender put there is overwritten
+    screen = screen or process_learning.Screen(conn, source, fmt, submitted_by, synthetic)
     with transaction(conn):
+        rows = screen.load().apply(_new_events(conn, events, screen))
         conn.executemany(
             f"INSERT INTO events(ingested_at, synthetic, batch_id, {', '.join(EVENT_COLUMNS)})"
             f" VALUES (?, ?, ?, {', '.join('?' for _ in EVENT_COLUMNS)})",
-            [(now, int(synthetic), batch_id, *[e.get(c) for c in EVENT_COLUMNS]) for e in _new_events(conn, events)],
+            [(now, int(synthetic), batch_id, *[e.get(c) for c in EVENT_COLUMNS]) for e in rows],
         )
+        screen.save()
         conn.execute(
             "INSERT INTO ingest_batches(id, created_at, source, format, received, accepted, rejected,"
-            " errors, synthetic, submitted_by, detection_status) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            " errors, synthetic, submitted_by, detection_status, suppressed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (batch_id, now, source, fmt, len(events) + len(rejections), len(events), len(rejections),
-             json.dumps(rejections[:REJECTION_LIMIT]), int(synthetic), submitted_by, "pending"),
+             json.dumps(rejections[:REJECTION_LIMIT]), int(synthetic), submitted_by, "pending", screen.suppressed),
         )
+    screen.committed()
     return batch_id
 
 
 def ingest(conn, events, rejections, source, fmt, submitted_by, synthetic=False):
-    batch_id = store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic)
+    screen = process_learning.Screen(conn, source, fmt, submitted_by, synthetic)
+    batch_id = store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic, screen)
     shown = rejections[:REJECTION_LIMIT]
     result = {
         "batch_id": batch_id,
@@ -125,14 +143,18 @@ def ingest(conn, events, rejections, source, fmt, submitted_by, synthetic=False)
         "rejections": shown,
         "rejections_omitted": len(rejections) - len(shown),
     }
-    _publish_events(conn, batch_id, len(events), synthetic)
-    if not events:
+    if screen.suppressed:   # `accepted` still counts them: the sender's records were understood
+        result["suppressed"] = screen.suppressed
+    remaining = [e for e in events if e.get("dedup_key") not in screen.dropped_keys] if screen.dropped_keys else events
+    _publish_events(conn, batch_id, len(remaining), synthetic)
+    if not remaining:
         conn.execute("UPDATE ingest_batches SET detection_status = 'skipped' WHERE id = ?", (batch_id,))
-        result["detection"] = {"status": "skipped", "reason": "no accepted events"}
+        result["detection"] = {"status": "skipped",
+                               "reason": "every event was suppressed" if events else "no accepted events"}
         return result
     # Scan the time range touched by this batch, widened by the longest rule window.
-    start = min(e["ts"] for e in events)
-    end = max(e["ts"] for e in events)
+    start = min(e["ts"] for e in remaining)
+    end = max(e["ts"] for e in remaining)
     run = run_detection(conn, trigger=f"ingest:{batch_id[:8]}", start=start, end=end)
     conn.execute("UPDATE ingest_batches SET detection_status = ? WHERE id = ?", (run["status"], batch_id))
     result["detection"] = run

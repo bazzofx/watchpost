@@ -552,6 +552,61 @@ CREATE TABLE IF NOT EXISTS endpoint_exceptions (
     revoked_at TEXT,
     revoked_by TEXT
 );
+
+-- Process behaviour learning (process_learning.py). A pattern is one distinct execution seen while a server
+-- learned. status: pending, approved or rejected. blocked says why it can never be suppressed.
+CREATE TABLE IF NOT EXISTS process_patterns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    host TEXT NOT NULL COLLATE NOCASE,
+    sender TEXT NOT NULL,
+    learning_id INTEGER NOT NULL,
+    signature TEXT NOT NULL,
+    exe TEXT NOT NULL,
+    comm TEXT,
+    args TEXT NOT NULL,
+    uid INTEGER,
+    euid INTEGER,
+    auid INTEGER,
+    cwd TEXT,
+    subject TEXT,
+    parent_exe TEXT,
+    outcome TEXT,
+    blocked TEXT,
+    message TEXT,
+    count INTEGER NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    UNIQUE (host, signature)
+);
+
+-- An approved suppression. host NULL applies to every server. conditions is a JSON object of exact values.
+CREATE TABLE IF NOT EXISTS process_exceptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    host TEXT COLLATE NOCASE,
+    sender TEXT,
+    conditions TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    pattern_id INTEGER,
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    disabled_at TEXT,
+    disabled_by TEXT,
+    revoked_at TEXT,
+    revoked_by TEXT
+);
+
+-- What each exception dropped, per server. Counters only: no row per dropped event.
+CREATE TABLE IF NOT EXISTS suppression_stats (
+    exception_id INTEGER NOT NULL,
+    host TEXT NOT NULL COLLATE NOCASE,
+    suppressed INTEGER NOT NULL,
+    first_matched TEXT NOT NULL,
+    last_matched TEXT NOT NULL,
+    PRIMARY KEY (exception_id, host)
+);
 """
 
 # Columns added after 1.0. Existing databases gain them in place on startup.
@@ -586,6 +641,10 @@ ADDED_COLUMNS = [
     # 15.0: reviewed fields that replace a rule's built-in alert deduplication key.
     ("rules", "grouping", "TEXT NOT NULL DEFAULT '[]'"),
     ("rule_history", "grouping", "TEXT NOT NULL DEFAULT '[]'"),
+    # What a learning period is for: rule findings, or process behaviour (process_learning.py).
+    ("endpoint_learning", "category", "TEXT NOT NULL DEFAULT 'findings'"),
+    # Events of a batch that were dropped by a process exception instead of stored.
+    ("ingest_batches", "suppressed", "INTEGER NOT NULL DEFAULT 0"),
     # What threat intelligence lists the event's source or destination address ("feed: note"), or NULL.
     ("events", "threat", "TEXT"),
     # Correlation rules an incident's alerts complete (correlate.PATTERNS), as [{"id", "alert_ids"}].

@@ -44,6 +44,8 @@ pool / exceptions.
 - **Learning pool** — what would have been alerts during learning, with its
   decision state.
 - **Exceptions** — the endpoint's active tuning exceptions.
+- **Process behaviour** — routine programs learned from the audit log, and the
+  ones you approved to stop storing. See below.
 - **Logs it sends** — per-source status.
 - **Audit events / Latest events** — host-telemetry and recent event lists.
 
@@ -82,6 +84,76 @@ finding into a real alert, and **Add exception** by hand at any stage.
   window for planned silence.
 - `data_exfil_volume` takes its exceptions on the **Rules** page instead.
 
+## Process behaviour learning
+
+A server runs the same programs all day: health checks, cron jobs, agents.
+This feature learns them and, once you approve, **stops storing them**.
+
+It is a different thing from learning mode above:
+
+| | Learning mode | Process behaviour |
+| --- | --- | --- |
+| What it learns | Rule findings (would-be alerts) | Programs that run |
+| Started with | **Start learning** | **Start process learning** (Process behaviour card) |
+| What an exception does | Hides the alert; the log is stored | Drops the log before storage |
+
+### Before you start
+
+The agent must record executions: it was installed with `-execve`. Check on the
+server:
+
+```bash
+sudo auditctl -l | grep wp_exec
+```
+
+Two lines mean it is on. Nothing else changes on the server.
+
+### Steps (admin)
+
+1. Open the endpoint and press **Start process learning**. It runs for 7 days,
+   or until you press **Finish process learning**. All logs are still stored.
+2. Under **Discovered processes**, check each command, its user and how often it
+   ran.
+3. Tick what is routine, give a reason, and press **Approve and stop storing**.
+   Programs such as `sh`, `python` or `curl` also ask you to confirm that you
+   know what they run. **Reject** keeps storing a command.
+4. **Process exceptions** lists what is approved and how many events each one
+   has dropped. **Disable** or **Remove** takes effect with the next upload.
+
+Some executions are never dropped and say **Always stored** with the reason:
+for example a program in `/tmp`, a failed command, or one typed in a terminal.
+
+**A dropped event is gone.** Hunt, reports and rules added later cannot see it.
+Approve narrow, well understood commands only. The full list of rules and limits
+is in the [reference](../../REFERENCE.md).
+
+### Check that it works
+
+Run a harmless command the way a background job would (no terminal), a few
+times:
+
+```bash
+for i in $(seq 5); do sudo systemd-run --quiet --wait /usr/bin/uname -s; done
+```
+
+1. During learning, `/usr/bin/uname -s` appears under **Discovered processes**.
+2. Finish learning and approve it.
+3. Run the same line again. The **Suppressed** number of that exception goes up
+   by 5, and Hunt shows no new `uname` event.
+
+Running `uname` directly in your shell does not test this: commands typed in a
+terminal are always stored.
+
+To see what the server recorded and whether the agent is running:
+
+```bash
+sudo ausearch -k wp_exec -c uname -ts recent -i | tail -n 20
+```
+
+```bash
+systemctl status watchpost-shipper --no-pager
+```
+
 ## Remove endpoint (admin)
 
 **Remove endpoint** on an endpoint's page cleans up a machine that is gone or
@@ -111,5 +183,10 @@ remove its agent too.
 
 - **"No endpoint has sent logs yet"** — no host has sent anything; install an
   agent from the Admin page or ingest manually.
+- **A process you approved is still stored** — its arguments may change each
+  time (for example `runc exec` uses a new temporary file), or one of the
+  "Always stored" reasons applies. Only an exact match is dropped.
+- **The Process behaviour card says to restart** — the running server is older
+  than the page.
 - **An endpoint keeps alerting on normal behaviour** — check the learning pool
   and add an exception, or increase the learning period next time.

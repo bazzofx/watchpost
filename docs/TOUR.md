@@ -141,7 +141,7 @@ Syslog or storyline appear when that component registered a check. Each row has 
 
 **Log source health** groups events by source and host and judges them on arrival time, not on the timestamp inside the event. **Learning** means the cadence is not known yet. **Late** and **Silent** are quiet longer than a multiple of that cadence. On a late or silent row, **Hunt its events** opens a seven-day hunt for that source. Silence inside an approved maintenance window does not alert. **Run detection** is not on this account.
 
-**Endpoints**, just above Health in the menu, shows the same logs per host, with the learning stage of each one.
+**Endpoints**, just above Health in the menu, shows the same logs per host, with the learning stage of each one. A host that sends an audit log also has a **Process behaviour** card for its routine programs.
 
 **Recent errors** are redacted. **Recent detection runs** show trigger, status, events scanned, alerts created, updated, and suppressed.
 

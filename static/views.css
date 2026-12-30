@@ -1394,3 +1394,9 @@ body[data-view="alerts"] .queue-bar #alert-filter { flex: 0 1 auto; color: var(-
   .queue-bar .bulk-bar { margin-left: 0; width: 100%; }
 }
 @media (max-width: 420px) { .alert-kpis { grid-template-columns: minmax(0, 1fr); } .donut-wrap { flex-direction: column; } .donut-legend { width: 100%; } }
+
+/* Process behaviour on the endpoint page */
+.process-command { display: grid; gap: 4px; min-width: 9rem; max-width: 34rem; }
+.process-command code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.process-command small { overflow-wrap: anywhere; }
+.process-state { display: grid; gap: 6px; justify-items: start; }

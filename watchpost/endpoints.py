@@ -86,8 +86,10 @@ def source_owner(conn, source):
     return None
 
 
-def _periods(conn):
-    rows = [dict(r) for r in conn.execute("SELECT * FROM endpoint_learning ORDER BY id")]
+def _periods(conn, category="findings"):
+    """Learning periods of one category (None: all of them), oldest first."""
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM endpoint_learning WHERE ? IS NULL OR category = ? ORDER BY id", (category, category))]
     for r in rows:
         r["end"] = min(r["finished_at"] or r["ends_at"], r["ends_at"])
     return rows
@@ -160,6 +162,14 @@ def _matches(compiled, event):
 
 # --- The gate a detection run passes its findings through -------------------------------------------
 
+def _plain_execution(event):
+    """A successful auditd execution under the key wp_exec alone, on no threat list."""
+    message = event.get("message") or ""
+    return (event.get("event_type") == "process_start" and not event.get("threat")
+            and (event.get("source") or "").endswith("-audit") and message.startswith("Process Executed ")
+            and message.endswith(" key=wp_exec") and "[Failed" not in message)
+
+
 class Gate:
     """Sorts one run's findings into alerts, the learning pool, and learned exceptions.
 
@@ -169,12 +179,13 @@ class Gate:
     def __init__(self, conn):
         now = now_iso()
         self.conn, self.owners = conn, {}
-        self.periods, self.exceptions = {}, {}
-        for p in _periods(conn):
-            self.periods.setdefault(fold(p["host"]), []).append(p)
+        self.periods, self.exceptions, self.process_periods = {}, {}, {}
+        for p in _periods(conn, None):
+            kind = self.process_periods if p["category"] == "process" else self.periods
+            kind.setdefault(fold(p["host"]), []).append(p)
         for x in conn.execute("SELECT * FROM endpoint_exceptions WHERE revoked_at IS NULL AND expires_at > ?", (now,)):
             self.exceptions.setdefault((fold(x["host"]), x["rule_id"]), []).append(_compile(json.loads(x["conditions"])))
-        self.active = bool(self.periods or self.exceptions)
+        self.active = bool(self.periods or self.exceptions or self.process_periods)
 
     def endpoint(self, event):
         if event.get("host"):
@@ -202,7 +213,16 @@ class Gate:
         Every endpoint in the evidence must have been learning when its newest event arrived. An attack that
         also touches an endpoint that is not learning is an alert.
         """
-        if not self.periods or not events or rule_id in NEVER_LEARNED:
+        if not events or rule_id in NEVER_LEARNED:
+            return None
+        found = self._holding(self.periods, events)
+        # A server learning its processes also holds findings that rest on ordinary executions alone.
+        if found is None and all(_plain_execution(e) for e in events):
+            found = self._holding(self.process_periods, events)
+        return found
+
+    def _holding(self, periods, events):
+        if not periods:
             return None
         newest = {}
         for e in events:
@@ -210,7 +230,7 @@ class Gate:
             newest[endpoint] = max(newest.get(endpoint, ""), e["ingested_at"])
         held = []
         for endpoint, arrived in newest.items():
-            found = next((p for p in self.periods.get(endpoint, ()) if p["started_at"] <= arrived < p["end"]), None)
+            found = next((p for p in periods.get(endpoint, ()) if p["started_at"] <= arrived < p["end"]), None)
             if found is None:
                 return None
             held.append((arrived, found["id"], found))
@@ -538,7 +558,7 @@ def overview(conn):
     found, unassigned = _inventory(conn, now)
     periods = _by_host(_periods(conn))
     pending = _counts(conn, "learning_findings", "status = 'pending' AND learning_id IN"
-                      " (SELECT MAX(id) FROM endpoint_learning GROUP BY host COLLATE NOCASE)")
+                      " (SELECT MAX(id) FROM endpoint_learning WHERE category = 'findings' GROUP BY host COLLATE NOCASE)")
     exceptions = _counts(conn, "endpoint_exceptions", "revoked_at IS NULL AND expires_at > ?", (now,))
     rows = [{**_summary(k, item, periods.get(k, []), now), "exceptions": exceptions.get(k, 0)}
             for k, item in found.items()]
@@ -636,23 +656,26 @@ def _reason(value):
     return value.strip()
 
 
-def start_learning(conn, host, days, actor):
+def start_learning(conn, host, days, actor, category="findings"):
     """Hold this endpoint's findings in the learning pool, from events received now until the period ends."""
     days = _days(days, DEFAULT_LEARN_DAYS, MAX_LEARN_DAYS, "days")
+    if category not in ("findings", "process"):
+        raise EndpointError("category must be findings or process")
     with transaction(conn):
         host, now = _known_host(conn, host), now_iso()
-        last = (_by_host(_periods(conn)).get(fold(host)) or [None])[-1]
+        last = (_by_host(_periods(conn, category)).get(fold(host)) or [None])[-1]
         if _stage(last, now) == "learning":
             raise EndpointError(f"{host} is already learning", 409)
         ends = iso(parse_iso(now) + timedelta(days=days))
-        learning_id = conn.execute("INSERT INTO endpoint_learning(host, started_at, started_by, ends_at) VALUES (?,?,?,?)",
-                                   (host, now, actor, ends)).lastrowid
-        audit(conn, actor, "endpoint_learning_started", host, {"id": learning_id, "ends_at": ends})
+        learning_id = conn.execute("INSERT INTO endpoint_learning(host, started_at, started_by, ends_at, category)"
+                                   " VALUES (?,?,?,?,?)", (host, now, actor, ends, category)).lastrowid
+        audit(conn, actor, "endpoint_learning_started", host,
+              {"id": learning_id, "ends_at": ends, "category": category})
     return {"id": learning_id, "host": host, "stage": "learning", "ends_at": ends}
 
 
-def _period(conn, learning_id):
-    row = next((p for p in _periods(conn) if p["id"] == learning_id), None)
+def _period(conn, learning_id, category="findings"):
+    row = next((p for p in _periods(conn, category) if p["id"] == learning_id), None)
     if row is None:
         raise EndpointError("learning period not found", 404)
     return row
@@ -661,7 +684,7 @@ def _period(conn, learning_id):
 def finish_learning(conn, learning_id, actor):
     """End learning now. Activity received from here on alerts again; the pool is ready to review."""
     with transaction(conn):
-        period, now = _period(conn, learning_id), now_iso()
+        period, now = _period(conn, learning_id, None), now_iso()
         if _stage(period, now) != "learning":
             raise EndpointError("learning has already ended", 409)
         conn.execute("UPDATE endpoint_learning SET finished_at = ?, finished_by = ? WHERE id = ?", (now, actor, learning_id))

@@ -53,6 +53,7 @@ buttons, fields and menu items as rendered by the code.
 | Sigma import and promoting saved searches | `detection/importing-detections.md` |
 | Ingest (upload, replay, batches) | `operations/ingest.md` |
 | Endpoints & learning mode | `operations/endpoints.md` |
+| Process behaviour learning and suppression | `operations/endpoints.md` |
 | Health & log source health | `operations/health.md` |
 | Attack storyline | `operations/attack-storyline.md` |
 | Account security (two-factor, sessions) | `administration/account-security.md` |

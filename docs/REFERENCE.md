@@ -524,6 +524,39 @@ What decides is when Watchpost received the evidence, so rescans give the same r
 - `server_egress_new_dest` treats an address contacted during learning as known for its history span (7 days by default). Raise an unwanted address as an alert instead of removing it.
 - Evidence of pool entries is kept by tiered retention, like alert evidence.
 
+### Process behaviour learning and suppression
+
+A server runs the same programs all day (health checks, cron, agents). On its endpoint page, **Process behaviour** learns them from the audit log and, once approved, stops storing them. It needs `auditd` uploads that include process executions (`install.sh -execve`). The code is `watchpost/process_learning.py`.
+
+1. **Start process learning** (admin). It runs apart from finding learning, for 7 days unless finished earlier. Every log is stored as before. Findings that rest only on ordinary successful executions (from Sigma rules or saved searches) are held on the card instead of alerting, with **Raise as alert**.
+2. **Finish**, then review each pattern: command, user, number of runs, first and last seen, parent program when known, and what would have to match.
+3. **Approve** or **Reject**. Nothing is dropped until a pattern is approved. An approved one is a process exception for that server and the API token that sent it. It expires after at most 90 days and can be disabled or removed. A manual exception can apply to every server, when that is ticked.
+
+From the next batch on, a matching event is counted and not stored: no row, no detection, no alert. The response to the upload has `suppressed`. Counters are kept per exception and server.
+
+An exception compares the program path, the whole argument list, uid, euid, auid, working folder and security label, all exactly. A manual one needs the path and arguments at least.
+
+**Always stored**, whatever the exceptions say:
+
+- failed or incomplete executions, and events on a threat list;
+- events with a key other than `wp_exec` alone, and `sudo` and `su`;
+- programs or path arguments under `/tmp`, `/var/tmp`, `/dev/shm`, `/home`, `/run/user` or `/proc`, deleted programs, and program files not owned by root alone (a symbolic link such as `/bin/sh` is judged by its owner);
+- anything run from a terminal, holding a redacted secret, or with arguments too long or too broken to compare;
+- events an enabled Sigma rule or saved search matches;
+- console uploads, synthetic data, syslog-wrapped audit lines, and lines whose `node=` names another host.
+
+**Limits**
+
+- **A suppressed execution cannot be found later.** Hunt, backtests, reports and rules added afterwards never see it.
+- The records hold no file hash, so a replaced root-owned program at the same path still matches. An interpreter (`sh`, `python`, `curl`) can do different things with the same arguments, so approving one needs a confirmation.
+- The records do not name the parent program or the container. The same command in any container with the same security label matches.
+- Host names come from the source name, and an API token is not tied to a host. An exception is tied to the token's name, so keep one token per server.
+- An event that arrives split over two uploads is stored until the second part arrives, then removed. After a restart, a resent part of a dropped event can be stored as a fragment.
+- A resent dropped event is counted again.
+- The dashboard and endpoint counts include stored events only. A server whose audit log holds nothing but suppressed executions would stop showing new events.
+- At most 2,000 patterns are kept per server.
+- `docker exec`, and so every container health check, also runs `runc` with a new temporary file name each time. Those executions never match and stay stored.
+
 ### Continuous improvement (what it actually does)
 
 1. When analysts resolve an alert, they record a verdict: `true_positive`, `false_positive`, or `benign`. ASCII case folds onto that spelling (`False_Positive` stores `false_positive`). A blank, a missing verdict, and a non-ASCII lookalike are rejected. Incidents have no verdict.

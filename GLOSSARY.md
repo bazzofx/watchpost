@@ -21,6 +21,17 @@ _Avoid_: actor, account
 **Effective user**:
 The account an operation actually ran as, such as `root` after `sudo`.
 
+**Process pattern**:
+One distinct execution (program, arguments, user, folder, security label) counted while a server learns processes.
+
+**Process exception**:
+An approved pattern. Matching events are dropped before they are stored.
+_Avoid_: whitelist
+
+**Suppressed**:
+Counted and not stored. A suppressed event cannot be searched or detected later.
+_Avoid_: hidden, muted
+
 **Process cluster**:
 A visual grouping of the audit events of one process. It is not an event itself.
 _Avoid_: action, combined event
