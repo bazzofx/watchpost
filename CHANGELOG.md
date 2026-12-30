@@ -6,6 +6,10 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 
 ### Changed
 
+- **Removing from learning** (endpoint page): the findings pool can remove several or all undecided entries at once. The Process behaviour card can remove chosen commands, one group, or everything learned for the server. Events and exceptions stay, and approved commands are not removed. Restart Watchpost for the process part.
+
+- **Process classification.** Each command now has descriptive tags. Account, sudo-policy and scheduling commands (`gpasswd`, `groupmod`, `visudo`, `chage`, `crontab`, `at` and others) are now Keep. Candidate now needs the program itself and routine arguments, so `find`, `logger`, `date -s` or `mysqladmin ping shutdown` are Review. A PostgreSQL healthcheck (`pg_isready` with its shell and Perl wrapper, run by Docker) can be approved although shells and Perl are otherwise always kept; the audit log cannot show whether it succeeded or which container ran it. To use it, restart Watchpost and learn processes again.
+
 - **Behaviour groups** (Process behaviour card): learned executions that differ only in generated values, such as the temporary file and PID file of `runc exec`, now count as one group, with the changing values marked in each original command. Grouping never drops or approves anything. Restart Watchpost for this; patterns already learned are grouped at that start.
 
 - **Process behaviour learning** (endpoint page): learns a server's routine process executions from its audit log. Approved ones are dropped before they are stored, and counted. Each is tagged Keep, Review or Candidate, and Keep commands (shells, interpreters, `runc`, network tools and others) are always stored. Learning alone drops nothing. See `docs/REFERENCE.md`. Restart Watchpost for this.

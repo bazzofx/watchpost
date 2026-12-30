@@ -6,6 +6,7 @@ import uuid
 from datetime import timedelta
 
 from . import assets as assets_mod
+from . import aggcache
 from . import auditd
 from . import correlate as correlate_mod
 from . import endpoints as endpoints_mod
@@ -128,6 +129,7 @@ def store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic=F
              json.dumps(rejections[:REJECTION_LIMIT]), int(synthetic), submitted_by, "pending", screen.suppressed),
         )
     screen.committed()
+    aggcache.clear_all()  # freshly stored events must not sit behind a stale dashboard/metrics
     return batch_id
 
 

@@ -18,7 +18,7 @@ import json
 import posixpath
 import re
 
-from . import config, recommendations
+from . import config, health_checks, recommendations
 
 WEIGHTS = {"executable": 25, "operation": 20, "runtime": 15, "flags": 10, "user": 10, "arguments": 10,
            "parent": 5, "security": 5}
@@ -214,6 +214,9 @@ def assign(conn, host, sender, learning_id, items):
         group["count"] += item["count"]
         group["first"], group["last"] = min(group["first"], item["first"]), max(group["last"], item["last"])
         group["blocked"] = group["blocked"] or item["blocked"]
+        # A parent that was not seen says nothing about the group (process_learning.UNSEEN_PARENT).
+        if group["blocked"] and group["blocked"].startswith("the parent program was not seen"):
+            group["blocked"] = None
         _merge_variables(group["seen"], d["variables"])
         order.append(key)
 
@@ -237,12 +240,18 @@ def assign(conn, host, sender, learning_id, items):
                 for value in entry["values"]:
                     _merge_variables(variables, {name: value})
                 variables[name]["more"] = variables[name]["more"] or entry["more"]
+            # A group learned before health checks were recognised was blocked by the general rule alone.
+            step = health_checks.step(group["exe"], group["sample_args"])
+            cleared = bool(step and not group["blocked"] and group["parent_exe"] in step[1]
+                           and (found["blocked"] or "").endswith("is always kept"))
             conn.execute(
                 "UPDATE process_groups SET count = count + ?, first_seen = MIN(first_seen, ?),"
-                " last_seen = MAX(last_seen, ?), learning_id = ?, blocked = COALESCE(?, blocked),"
+                " last_seen = MAX(last_seen, ?), learning_id = ?,"
+                " blocked = CASE WHEN ? THEN NULL ELSE COALESCE(?, blocked) END,"
                 " parent_exe = COALESCE(parent_exe, ?), similarity = MIN(similarity, ?), variables = ?"
                 " WHERE id = ?",
-                (group["count"], group["first"], group["last"], learning_id, group["blocked"], group["parent_exe"],
+                (group["count"], group["first"], group["last"], learning_id, cleared, group["blocked"],
+                 group["parent_exe"],
                  score, json.dumps(variables), found["id"]))
             out[key] = {"id": found["id"], "variable": bool(variables)}
         elif room > 0:
@@ -316,8 +325,8 @@ def listing(conn, host):
         unusual = any(o["args"] == group["args"] and (o["subject"] != group["subject"] or _parents_contradict(
             o["parent_exe"], group["parent_exe"])) for o in same_program[group["exe"]])
         if advice["decision"] == "Candidate" and unusual:
-            advice = {"decision": "Review", "reason": f"{advice['reason']}, but the same program also ran with "
-                                                      "another parent or security context"}
+            advice = {**advice, "decision": "Review", "reason": f"{advice['reason']}, but the same program also ran "
+                                                                "with another parent or security context"}
         observations, statuses = [], {}
         for r in conn.execute("SELECT id, args, cwd, count, first_seen, last_seen, status FROM process_patterns"
                               " WHERE group_id = ? ORDER BY last_seen DESC, id DESC LIMIT ?",

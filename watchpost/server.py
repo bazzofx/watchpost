@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
+from . import (__version__, aggcache, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
                live_feed, masking, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -145,6 +145,8 @@ class App:
                              if config.public_demo else None)
         self.health_snapshot = HealthSnapshot(self.conn, config.db_path)
         self.storyline = storyline.Runner(self.conn)
+        # Process-wide TTL cache for the expensive dashboard/metrics aggregates (aggcache.py).
+        self.agg_cache = aggcache.store
 
     def conn(self):
         return connect(self.config.db_path, self.config.audit_key)
@@ -446,6 +448,13 @@ def process_approve(req):
 def process_reject(req):
     data = body_json(req)
     return process_learning.reject(req.conn, data.get("host"), data.get("pattern_ids"), req.user["username"])
+
+
+@route("POST", "/api/endpoints/process/remove", role="admin")
+def process_remove(req):
+    data = body_json(req)
+    return process_learning.remove(req.conn, data.get("host"), req.user["username"], data.get("pattern_ids"),
+                                   data.get("group_ids"), data.get("everything") is True)
 
 
 @route("POST", "/api/endpoints/process/exceptions", role="admin")
@@ -969,7 +978,9 @@ def incident_case(req, incident_id, fmt):
 
 @route("GET", "/api/metrics")
 def metrics(req):
-    return queries.metrics(req.conn, req.query.get("hours"))
+    hours = req.query.get("hours")
+    key = (req.app.config.db_path, "metrics", hours)
+    return req.app.agg_cache.get(key, lambda: queries.metrics(req.conn, hours))
 
 
 @route("GET", "/api/metrics/triage")
@@ -1008,16 +1019,19 @@ def dashboard_view_delete(req, view_id):
 
 @route("GET", "/api/dashboard")
 def dashboard(req):
-    # The entity list already drops false positives. Keep that score, and say how many
-    # scored entities sit past the eight shown.
-    ranked = entities.list_entities(req.conn, {"limit": DASHBOARD_ENTITIES})
-    summary = queries.dashboard(req.conn)
-    for attacker in summary["attackers"]:
-        attacker["country"] = alert_map.name_of(attacker["ip"])
-    return {**summary,
-            "map": alert_map.snapshot(req.conn, req.app.config),
-            "risky_entities": ranked["entities"],
-            "risky_entities_omitted": ranked["entities_omitted"]}
+    # The expensive part (queries.dashboard + entities.list_entities + alert_map.snapshot) is
+    # cached for a few seconds; a fresh ingest/detection clears it so the board stays live.
+    def compute():
+        ranked = entities.list_entities(req.conn, {"limit": DASHBOARD_ENTITIES})
+        summary = queries.dashboard(req.conn)
+        for attacker in summary["attackers"]:
+            attacker["country"] = alert_map.name_of(attacker["ip"])
+        return {**summary,
+                "map": alert_map.snapshot(req.conn, req.app.config),
+                "risky_entities": ranked["entities"],
+                "risky_entities_omitted": ranked["entities_omitted"]}
+    key = (req.app.config.db_path, "dashboard")
+    return req.app.agg_cache.get(key, compute)
 
 
 @route("GET", "/api/dashboard/investigation")

@@ -544,6 +544,25 @@ An exception compares the program path, the whole argument list, uid, euid, auid
 - A group whose values change keeps 20 original commands; later runs are only counted. The events themselves are all stored, as before.
 - Groups do not change what is suppressed: exceptions still match exact arguments.
 
+**Health checks and tags** (`watchpost/health_checks.py`). Tags (Health check event, Security event, Authentication event and others, listed per rule in `process_recommendations.json`) describe an execution and never change its decision. One Keep rule has a contextual exception, for a Docker PostgreSQL healthcheck:
+
+| Step | Required form | Required parent |
+|---|---|---|
+| shell | `/usr/bin/dash`, `/bin/sh -c "pg_isready …"` | `runc` |
+| wrapper | `/usr/bin/perl /usr/bin/pg_isready …` | that shell |
+| program | `/usr/lib/postgresql/<version>/bin/pg_isready …` | that shell |
+
+- Only `-U`, `-d`, `-h localhost` or `127.0.0.1`, `-p` and `-q` are accepted, once each, with single spaces. All three need the same user and effective user, no login user, no terminal, the `docker-default` label and a successful start.
+- The third step, the program itself, was never a Keep command: it is an ordinary Candidate. Its exception holds the parent only when learning saw that parent; otherwise it matches whoever starts that exact command.
+- For the shell and the wrapper, only an exception approved from what that server learned applies, and it holds the parent. A manual or all-server exception never drops a kept program.
+- "Parent `runc`" for the shell: Docker's `runc exec` usually ends first and leaves the shell to `containerd-shim`, which has no record. A Docker-form `runc exec` earlier in the same upload, with the shell as its child or under the same parent process, counts, once.
+- The parent is known only when it arrives in the same upload. Otherwise the execution is stored, so some health checks are still stored after approval.
+- **Not checked, because the audit log does not hold it:** whether the check succeeded (auditd records that the program started, not its exit status), the container or image, the environment (such as `LD_PRELOAD`), and who asked Docker to run it. Once approved, such executions are not stored, including ones that differ only in these.
+- `runc` itself stays Keep.
+- Patterns learned before this change keep their old reason until the server learns processes again.
+
+**Removing what was learned.** An admin can remove chosen commands, a behaviour group or everything learned on a server (`POST /api/endpoints/process/remove`), also while learning. Events and exceptions are not touched, approved commands stay, and a removed command is learned again if it runs during a learning period. The action is in the audit log.
+
 **Advice.** Each pattern is tagged **Keep**, **Review** or **Candidate** from `watchpost/process_recommendations.json` (`recommendations.py`). Keep wins over Review, which wins over Candidate; an unlisted program is Review. Names are matched on the program and on the name it was called by, without version numbers. Only Keep is enforced.
 
 **Always stored**, whatever the exceptions say:

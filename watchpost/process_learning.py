@@ -12,6 +12,8 @@ An event is dropped only when all of these hold. Anything unclear is stored.
 - The audit event is complete and successful, has the key `wp_exec` alone, and is not on a threat list.
 - `never_reason` finds nothing against it.
 - An active exception matches the executable, every argument and the rest of its conditions.
+- For a command the table always keeps: it is a recognised health check (health_checks.py), and the exception was
+  learned on this server and names the same parent.
 - No enabled Sigma rule or promoted search matches it.
 """
 
@@ -22,13 +24,15 @@ import threading
 from collections import OrderedDict
 from datetime import timedelta
 
-from . import auditd, endpoints, process_groups, recommendations, search_rules, sigma
+from . import auditd, endpoints, health_checks, process_groups, recommendations, search_rules, sigma
 from .db import audit, iso, now_iso, parse_iso, transaction
 from .endpoints import EndpointError, fold
 
 CATEGORY = "process"
 # Exact values an exception compares. exe and args are always required.
-FIELDS = ("exe", "args", "uid", "euid", "auid", "cwd", "subject", "comm")
+FIELDS = ("exe", "args", "uid", "euid", "auid", "cwd", "subject", "comm", "parent")
+UNSEEN_PARENT = "the parent program was not seen, so it cannot be recognised as a health check"
+OTHER_PARENT = "it was also started by a parent that a health check does not have"
 NUMBERS = ("uid", "euid", "auid")
 PATTERN_LIMIT = 2000       # patterns kept per server: arguments that change every run must not grow the table
 SHOWN = 300
@@ -101,7 +105,12 @@ def never_reason(event, f):
         return "sudo and su are always kept"
     kept = recommendations.keep_reason(f["exe"], f["args"])
     if kept:
-        return kept
+        step = health_checks.step(f["exe"], f["args"])
+        if not step or not health_checks.context_ok(f["uid"], f["euid"], f["auid"], f["subject"], f["tty"],
+                                                    event.get("outcome")):
+            return kept
+        if f.get("parent") not in step[1]:
+            return OTHER_PARENT if f.get("parent") else UNSEEN_PARENT
     if event.get("threat"):
         return "it is on a threat list"
     exe = f["exe"] or ""
@@ -128,6 +137,50 @@ def never_reason(event, f):
         if owner != "0" or bits is None or (bits & 0o022 and not link):
             return "the program file is not owned by root alone"
     return None
+
+
+def _merge_blocked(old, new):
+    """Why a pattern is blocked after another sighting. Another parent is remembered; a missing one says nothing."""
+    if OTHER_PARENT in (old, new):
+        return OTHER_PARENT
+    return old if new == UNSEEN_PARENT else new
+
+
+def _health_command(event):
+    return (event.get("cmdline") or "").startswith(("/bin/sh -c pg_isready", '/bin/sh -c "pg_isready'))
+
+
+def _docker_exec(event):
+    """A successful `runc exec` as Docker's containerd runs it."""
+    command = f"{event.get('cmdline') or ''} "
+    return (event.get("outcome") == "success" and event.get("exe") in ("/usr/sbin/runc", "/usr/bin/runc")
+            and event.get("pid") is not None and event.get("ppid") is not None
+            and all(part in command for part in (" --root /var/run/docker/runtime-runc/moby ", " exec ",
+                                                 " --process /tmp/runc-process", " --detach ")))
+
+
+def _health_shell(event, parent):
+    """Whether this execution is the shell of a health check, started as one is."""
+    if not _health_command(event):
+        return False
+    f = facts(event)
+    return f is not None and health_checks.recognised(
+        f["exe"], f["args"], parent, f["uid"], f["euid"], f["auid"], f["subject"], f["tty"], event.get("outcome"))
+
+
+def _inner_step(event):
+    """Whether this is pg_isready or its wrapper, which a health check's shell starts."""
+    exe = event.get("exe") or ""
+    return exe.endswith("/pg_isready") or (exe == "/usr/bin/perl"
+                                           and "/usr/bin/pg_isready" in (event.get("cmdline") or ""))
+
+
+def _health_parent(pattern):
+    """The parent a learned health check must keep having, or None when the pattern is not one."""
+    parent = pattern.get("parent_exe")
+    return parent if health_checks.recognised(
+        pattern["exe"], pattern["args"], parent, pattern["uid"], pattern["euid"], pattern["auid"],
+        pattern["subject"], False, pattern["outcome"]) else None
 
 
 def _is_execution(event):
@@ -174,7 +227,7 @@ class Screen:
         self.host = auditd.source_host(source or "")
         self.on = bool(fmt == "auditd" and not synthetic and self.host and self.sender.startswith("token:"))
         self.learning, self.exceptions, self.hits, self.seen = None, {}, {}, {}
-        self.store, self.parents, self._matchers = "", {}, None
+        self.store, self.parents, self.vouchers, self._matchers = "", {}, {}, None
 
     def load(self):
         """Read the learning period and the active exceptions once."""
@@ -191,7 +244,9 @@ class Screen:
                 continue
             conditions = json.loads(row["conditions"])
             key = (conditions["exe"], _command(conditions["args"]))
-            self.exceptions.setdefault(key, []).append((row["id"], conditions))
+            # Only what was learned on one server may reach a command the table otherwise keeps.
+            learned = row["origin"] == "learned" and row["host"] is not None
+            self.exceptions.setdefault(key, []).append((row["id"], conditions, learned))
         self.store = conn.execute("PRAGMA database_list").fetchone()[2]
         return self
 
@@ -202,7 +257,7 @@ class Screen:
         with _recent_lock:
             return (self.store, self.sender, key) in _recent
 
-    def suppresses(self, event):
+    def suppresses(self, event, parent=None):
         """Whether to drop this event, counting it for the exception when so."""
         if not self.on:
             return False
@@ -213,9 +268,14 @@ class Screen:
         if not options or not _is_execution(event) or fold(event.get("host")) != fold(self.host):
             return False
         f = facts(event)
-        if f is None or never_reason(event, f):
+        if f is None:
             return False
-        found = next((i for i, c in options if all(f[k] == v for k, v in c.items())), None)
+        f["parent"] = parent
+        if never_reason(event, f):
+            return False
+        if recommendations.keep_reason(f["exe"], f["args"]):
+            options = [o for o in options if o[2] and o[1].get("parent")]
+        found = next((i for i, c, _ in options if all(f[k] == v for k, v in c.items())), None)
         if found is None:
             return False
         if self._matchers is None:
@@ -227,25 +287,59 @@ class Screen:
         self.dropped_keys.add(event["dedup_key"])
         return True
 
-    def observe(self, event):
+    def observe(self, event, parent=None):
         """Count an execution towards the server's baseline while it is learning."""
         if not self.learning or not _is_execution(event) or fold(event.get("host")) != fold(self.host):
             return
         f = facts(event)
         if f is None:
             return
-        parent = self.parents.get(event.get("ppid"))
-        if event.get("pid") is not None:
-            self.parents[event["pid"]] = f["exe"]
+        f["parent"] = parent
+        blocked = never_reason(event, f)
         key = _signature(self.sender, f, event.get("outcome"))
         item = self.seen.get(key)
         if item:
             item["count"] += 1
             item["first"], item["last"] = min(item["first"], event["ts"]), max(item["last"], event["ts"])
+            item["blocked"] = _merge_blocked(item["blocked"], blocked)
+            item["parent"] = parent or item["parent"]
             return
         self.seen[key] = {"facts": f, "count": 1, "first": event["ts"], "last": event["ts"], "parent": parent,
-                          "outcome": event.get("outcome"), "blocked": never_reason(event, f),
-                          "message": event.get("message")}
+                          "outcome": event.get("outcome"), "blocked": blocked, "message": event.get("message")}
+
+    def _parent(self, event):
+        """The program that started this execution, when it is in the same batch. Also remembers this one.
+
+        The two programs inside a health check count their parent only when that shell was itself one, so that
+        the same command under a shell started some other way is stored whole.
+        """
+        if not _is_execution(event) or fold(event.get("host")) != fold(self.host):
+            return None
+        parent, checking = self.parents.get(event.get("ppid"), (None, False))
+        if parent is None and _health_command(event):
+            parent = self._vouched(event.get("ppid"))
+        if _docker_exec(event):
+            voucher = {"exe": event.get("exe"), "used": False}
+            self.vouchers[event.get("pid")] = self.vouchers[event.get("ppid")] = voucher
+        if event.get("pid") is not None and event.get("outcome") == "success":
+            self.parents[event["pid"]] = (event.get("exe"), _health_shell(event, parent))
+        # Only a shell is withheld: a web server that starts pg_isready must still be seen to.
+        if parent in ("/usr/bin/dash", "/bin/dash") and not checking and _inner_step(event):
+            return None
+        return parent
+
+    def _vouched(self, ppid):
+        """runc, for a health check's shell whose parent the audit log never showed.
+
+        Docker's `runc exec` usually ends before the shell starts, which leaves the shell to the containerd shim
+        that ran runc. The shim started long ago and has no record. So a `runc exec` earlier in this upload with
+        that parent stands for it, once.
+        """
+        voucher = self.vouchers.get(ppid)
+        if ppid is None or voucher is None or voucher["used"]:
+            return None
+        voucher["used"] = True
+        return voucher["exe"]
 
     def apply(self, events):
         """The events to store."""
@@ -253,9 +347,11 @@ class Screen:
             return events
         kept = []
         for event in events:
-            if self.suppresses(event):
+            # Before anything is dropped, so that a dropped execution is still known as a parent.
+            parent = self._parent(event)
+            if self.suppresses(event, parent):
                 continue
-            self.observe(event)
+            self.observe(event, parent)
             kept.append(event)
         return kept
 
@@ -279,14 +375,15 @@ class Screen:
         for (key, item), group in zip(self.seen.items(), groups):
             f = item["facts"]
             group_id = group and group["id"]
-            found = conn.execute("SELECT id FROM process_patterns WHERE host = ? COLLATE NOCASE AND signature = ?",
+            found = conn.execute("SELECT id, blocked FROM process_patterns WHERE host = ? COLLATE NOCASE AND signature = ?",
                                  (host, key)).fetchone()
             if found:
                 conn.execute(
                     "UPDATE process_patterns SET count = count + ?, first_seen = MIN(first_seen, ?),"
                     " last_seen = MAX(last_seen, ?), learning_id = ?, blocked = ?, message = ?,"
                     " parent_exe = COALESCE(?, parent_exe), group_id = ? WHERE id = ?",
-                    (item["count"], item["first"], item["last"], self.learning["id"], item["blocked"],
+                    (item["count"], item["first"], item["last"], self.learning["id"],
+                     _merge_blocked(found["blocked"], item["blocked"]),
                      item["message"], item["parent"], group_id, found["id"]))
                 continue
             if group and group["variable"]:
@@ -370,6 +467,7 @@ def detail(conn, host):
         # Judged when read, so a changed table also applies to patterns learned before.
         item["recommendation"] = recommendations.recommend(item["exe"], item["args"], item["count"],
                                                            item["parent_exe"], item["blocked"])
+        item["health"] = item["recommendation"]["health"]
         if item["recommendation"]["decision"] == "Keep":
             item["blocked"] = item["recommendation"]["reason"]
         judged.append(item)
@@ -397,7 +495,12 @@ def detail(conn, host):
             (host, host, SHOWN)):
         item = dict(r)
         item["conditions"] = json.loads(item["conditions"])
-        kept = recommendations.keep_reason(item["conditions"]["exe"], item["conditions"]["args"])
+        c = item["conditions"]
+        kept = recommendations.keep_reason(c["exe"], c["args"])
+        if kept and item["origin"] == "learned" and item["host"] is not None:
+            step = health_checks.step(c["exe"], c["args"])
+            if step and c.get("parent") in step[1]:
+                kept = None
         item["state"] = ("removed" if item["revoked_at"] else "expired" if item["expires_at"] <= now
                          else "disabled" if item["disabled_at"] else "not applied" if kept else "active")
         exceptions.append(item)
@@ -420,6 +523,9 @@ def _conditions_of(pattern):
     """What a learned exception compares: everything known about the execution except the context."""
     out = {"exe": pattern["exe"], "args": pattern["args"]}
     out.update({k: pattern[k] for k in ("uid", "euid", "auid", "cwd", "subject")})
+    parent = _health_parent(pattern)
+    if parent:
+        out["parent"] = parent
     return out
 
 
@@ -487,7 +593,9 @@ def approve(conn, host, pattern_ids, reason, days, actor, acknowledge=False):
                                (pattern_id, host)).fetchone()
             if row is None or row["status"] == "approved":
                 raise EndpointError("a chosen pattern is gone or already approved; reload the page", 409)
-            kept = row["blocked"] or recommendations.keep_reason(row["exe"], json.loads(row["args"]))
+            args = json.loads(row["args"])
+            kept = row["blocked"] or (None if _health_parent({**dict(row), "args": args})
+                                      else recommendations.keep_reason(row["exe"], args))
             if kept:
                 raise EndpointError(f"{row['exe']} cannot be suppressed: {kept}")
             if _interpreter(row["exe"]) and acknowledge is not True:
@@ -513,6 +621,59 @@ def reject(conn, host, pattern_ids, actor):
             raise EndpointError("these patterns are no longer waiting for a decision", 409)
         audit(conn, actor, "process_patterns_rejected", host, {"count": n, "ids": pattern_ids[:50]})
     return {"host": host, "rejected": n}
+
+
+def _id_list(value, what):
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > endpoints.MAX_REMOVED_PER_REQUEST \
+            or any(isinstance(i, bool) or not isinstance(i, int) for i in value):
+        raise EndpointError(f"{what} must be a list of at most {endpoints.MAX_REMOVED_PER_REQUEST} ids")
+    return sorted(set(value))
+
+
+def remove(conn, host, actor, pattern_ids=None, group_ids=None, everything=False):
+    """Forget learned commands. Stored events and exceptions stay; a command seen while learning returns.
+
+    An approved pattern is not removed: its exception would be left with nothing to show what it was learned from.
+    """
+    pattern_ids, group_ids = _id_list(pattern_ids, "pattern_ids"), _id_list(group_ids, "group_ids")
+    if everything is not True and not pattern_ids and not group_ids:
+        raise EndpointError("choose what to remove")
+    with transaction(conn):
+        host = endpoints._known_host(conn, host)
+        mine = "host = ? COLLATE NOCASE"
+        if everything is True:
+            group_ids = [r[0] for r in conn.execute(f"SELECT id FROM process_groups WHERE {mine}", (host,))]
+            pattern_ids = [r[0] for r in conn.execute(f"SELECT id FROM process_patterns WHERE {mine}", (host,))]
+        chosen, groups = set(pattern_ids), set()
+        for group_id in group_ids:
+            if conn.execute(f"SELECT 1 FROM process_groups WHERE id = ? AND {mine}", (group_id, host)).fetchone():
+                groups.add(group_id)
+                chosen.update(r[0] for r in conn.execute("SELECT id FROM process_patterns WHERE group_id = ?",
+                                                         (group_id,)))
+        removed, runs = 0, {}
+        for pattern_id in sorted(chosen):
+            row = conn.execute(f"SELECT group_id, count, status FROM process_patterns WHERE id = ? AND {mine}",
+                               (pattern_id, host)).fetchone()
+            if row is None or row["status"] == "approved":
+                continue
+            conn.execute("DELETE FROM process_patterns WHERE id = ?", (pattern_id,))
+            removed += 1
+            if row["group_id"] is not None:
+                runs[row["group_id"]] = runs.get(row["group_id"], 0) + row["count"]
+        dropped = 0
+        for group_id in groups | set(runs):
+            if conn.execute("SELECT 1 FROM process_patterns WHERE group_id = ?", (group_id,)).fetchone():
+                conn.execute("UPDATE process_groups SET count = MAX(count - ?, 0) WHERE id = ?",
+                             (runs.get(group_id, 0), group_id))
+            else:   # runs counted past the cap of a changing group go with it
+                dropped += conn.execute("DELETE FROM process_groups WHERE id = ?", (group_id,)).rowcount
+        if not removed and not dropped:
+            raise EndpointError("nothing to remove: approved commands stay until their exception is removed", 409)
+        audit(conn, actor, "process_learning_removed", host,
+              {"patterns": removed, "groups": dropped, "everything": everything is True})
+    return {"host": host, "removed": removed, "groups": dropped}
 
 
 def add_exception(conn, host, conditions, reason, days, actor, acknowledge=False):
