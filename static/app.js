@@ -621,7 +621,7 @@ async function overview() {
   const empty = m.events_total === 0 ? el("div", { class: "card" },
     el("h2", {}, "No events yet"),
     el("p", {}, "Upload a log in Ingest, POST to /api/ingest, or load demo data in Admin."),
-    can("admin") ? el("button", { onclick: () => go("admin") }, "Go to demo data") : null) : null;
+    can("admin") ? el("button", { onclick: () => { adminTab = "system"; go("admin"); } }, "Go to demo data") : null) : null;
 
   render(
     el("h1", {}, "Metrics overview"),
@@ -1456,9 +1456,9 @@ async function entityDetail(kind, value) {
         e.incidents.map((i) => ({ id: i.id, cells: [sev(i.severity), i.title, { num: i.alert_count }, status(i.status), fmtTime(i.last_seen)] })),
         (r) => go("incidents", r.id))),
     el("div", { class: "card" }, el("h2", {}, `Recent events (latest ${e.recent_events.length} of ${e.event_count.toLocaleString()})`),
-      table(["Time", "Severity", "Type", "User", "Source IP", "Host", "Source", "Message"],
+      tagColumns(table(["Time", "Severity", "Type", "User", "Source IP", "Host", "Source", "Message"],
         e.recent_events.map((x) => ({ cells: [stamp(x.ts), sev(x.severity), x.event_type, entityLink("user", x.user), el("code", {}, entityLink("src_ip", x.src_ip)), entityLink("host", x.host), x.source, eventMessage(x)] })),
-        null, "event-log")),
+        null, "event-log"), DEFAULT_COLUMNS)),
   );
 }
 
@@ -1623,6 +1623,8 @@ async function events(offset = 0) {
   const query = new URLSearchParams(saved);
   if (query.get("severity")) query.set("severity_mode", "min");
   query.set("limit", "100"); query.set("offset", String(offset));
+  addViewParams(query);
+  state.reloadResults = (at = offset) => events(at);
   const result = await readView("events", () => Promise.all([api(`/api/events?${query}`).catch((e) => e), api("/api/retention")]));
   if (!result) return;
   const [data, kept] = result;
@@ -1635,14 +1637,122 @@ async function events(offset = 0) {
     eventResults(data, saved.size > 0)), archiveCard(kept));
 }
 
+// The search results table. Keys are event fields; the +/− buttons in the event dialog choose which show.
+const DEFAULT_COLUMNS = ["ts", "severity", "event_type", "user", "src_ip", "host", "source", "message"];
+const COLUMN_TITLES = { ts: "Time", severity: "Severity", event_type: "Type", user: "User", src_ip: "Source IP",
+  host: "Host", source: "Source", message: "Message", dest_ip: "Dest IP", batch_id: "Batch ID", pid: "PID", ppid: "PPID", tty: "TTY" };
+// Host telemetry is not part of a list row unless the search asks for it (queries.TELEMETRY_COLUMNS).
+const TELEMETRY_COLUMNS = ["operation", "category", "audit_key", "effective_user", "comm", "exe", "cmdline",
+  "file_path", "related_paths", "cwd", "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol"];
+const OPTIONAL_COLUMNS = ["ingested_at", "outcome", "dest_ip", "batch_id", ...TELEMETRY_COLUMNS];
+const WIDE_COLUMNS = ["exe", "cmdline", "file_path", "related_paths", "cwd"];
+const columnTitle = (key) => COLUMN_TITLES[key] || (key[0].toUpperCase() + key.slice(1)).replaceAll("_", " ");
+const DEFAULT_SORT = { key: "ts", dir: "desc" };
+let eventSort = DEFAULT_SORT;
+
+// Time and Message are always shown: they order the log and hold the row's "View details" button.
+function shownColumns() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem("eventColumns")); } catch { /* use the defaults */ }
+  const keys = Array.isArray(saved) ? saved.filter((k) => DEFAULT_COLUMNS.includes(k) || OPTIONAL_COLUMNS.includes(k)) : DEFAULT_COLUMNS;
+  return ["ts", ...keys.filter((k) => k !== "ts" && k !== "message"), "message"];
+}
+
+function toggleColumn(key) {
+  const keys = shownColumns();
+  const next = keys.includes(key) ? keys.filter((k) => k !== key) : [...keys.slice(0, -1), key, "message"];
+  try { localStorage.setItem("eventColumns", JSON.stringify(next)); } catch { toast("This browser does not allow saving columns", true); }
+}
+
+// What a search has to send for the chosen columns and order. Nothing extra for the default table.
+function addViewParams(params) {
+  const extra = shownColumns().filter((k) => TELEMETRY_COLUMNS.includes(k));
+  if (extra.length) params.set("columns", extra.join(","));
+  if (eventSort.key !== DEFAULT_SORT.key || eventSort.dir !== DEFAULT_SORT.dir) {
+    params.set("sort", eventSort.key);
+    params.set("dir", eventSort.dir);
+  }
+  return params;
+}
+
+// Sorting runs on the server over every match, so it goes back to the first page.
+async function sortEvents(key) {
+  const flip = eventSort.dir === "asc" ? "desc" : "asc";
+  eventSort = { key, dir: eventSort.key === key ? flip : key === "ts" || key === "severity" ? "desc" : "asc" };
+  await state.reloadResults(0);
+  document.querySelector(`#view .event-results th[data-col="${key}"] button`)?.focus({ preventScroll: true });
+}
+
+// Column widths and colours in views.css go by field name, so they survive columns being added or removed.
+function tagColumns(wrap, keys) {
+  for (const row of wrap.querySelectorAll("tr")) [...row.cells].forEach((cell, i) => { if (keys[i]) cell.dataset.col = keys[i]; });
+  return wrap;
+}
+
+function eventCell(key, e) {
+  if (key === "ts" || key === "ingested_at") return e[key] ? stamp(e[key]) : "—";
+  if (key === "severity") return sev(e.severity);
+  if (key === "event_type") return e.event_type;
+  if (key === "src_ip") return el("span", {}, el("code", {}, e.src_ip ?? "—"), " ", threatMark(e.threat));
+  if (key === "host") return el("span", { class: "event-host", title: e.host }, e.host ?? "—");
+  if (key === "message") {
+    return el("div", {}, el("span", {}, eventMessage(e)), el("button", { type: "button", class: "event-details ghost",
+      "aria-haspopup": "dialog", "aria-label": `View details for event #${e.id}` }, "View details"));
+  }
+  const value = e[key] ?? "—";
+  return OPTIONAL_COLUMNS.includes(key) ? el("span", { class: "event-value", title: String(value) }, String(value)) : value;
+}
+
 function eventResults(data, filtered) {
   const empty = data.total ? "No events on this page." : filtered ? "No events match this search." : "No events have been collected.";
-  return table(["Time", "Severity", "Type", "User", "Source IP", "Host", "Source", "Message"],
-    data.events.map((e) => ({ id: e.id, cells: [stamp(e.ts), sev(e.severity), e.event_type, e.user ?? "—",
-      el("span", {}, el("code", {}, e.src_ip ?? "—"), " ", threatMark(e.threat)), el("span", { class: "event-host", title: e.host }, e.host ?? "—"), e.source,
-      el("div", {}, el("span", {}, eventMessage(e)), el("button", { type: "button", class: "event-details ghost",
-        "aria-haspopup": "dialog", "aria-label": `View details for event #${e.id}` }, "View details"))] })),
-    (r, row) => guarded(() => eventDialog(r.id, row)), "event-log event-results", empty);
+  const keys = shownColumns();
+  const headers = keys.map((key) => el("button", { type: "button", class: "sort", title: `Sort by ${columnTitle(key)}`,
+    onclick: () => guarded(() => sortEvents(key)) }, columnTitle(key),
+  eventSort.key === key ? el("span", { class: "sort-arrow", "aria-hidden": "true" }, eventSort.dir === "asc" ? "▲" : "▼") : null));
+  const wrap = tagColumns(table(headers, data.events.map((e) => ({ id: e.id, cells: keys.map((key) => eventCell(key, e)) })),
+    (r, row) => guarded(() => eventDialog(r.id, row)), "event-log event-results", empty), keys);
+  for (const th of wrap.querySelectorAll("th")) {
+    if (th.dataset.col === eventSort.key) th.setAttribute("aria-sort", eventSort.dir === "asc" ? "ascending" : "descending");
+  }
+  for (const cell of wrap.querySelectorAll("td[data-col]")) {
+    if (!OPTIONAL_COLUMNS.includes(cell.dataset.col)) continue;
+    cell.classList.add("extra");
+    cell.dataset.label = columnTitle(cell.dataset.col);
+  }
+  const added = keys.filter((k) => OPTIONAL_COLUMNS.includes(k));
+  const grid = wrap.querySelector("table");
+  if (grid && added.length) {
+    grid.classList.add("event-columns");
+    grid.style.setProperty("--columns-width", `${added.reduce((w, k) => w + (WIDE_COLUMNS.includes(k) ? 220 : 140), 980)}px`);
+  }
+  // A server started before this page was updated ignores both parameters: say so instead of showing blanks.
+  const stale = data.events.length && ((eventSort !== DEFAULT_SORT && (eventSort.key !== "ts" || eventSort.dir !== "desc") && !data.sort)
+    || added.some((k) => TELEMETRY_COLUMNS.includes(k) && !(k in data.events[0])));
+  return stale ? el("div", {}, el("p", { class: "error", role: "alert" }, "Restart Watchpost to sort and to fill the added columns."), wrap) : wrap;
+}
+
+// A field name in the event dialog, with the button that puts it in the results table or takes it out.
+function fieldName(key) {
+  if (!DEFAULT_COLUMNS.includes(key) && !OPTIONAL_COLUMNS.includes(key)) return key;
+  if (key === "ts" || key === "message") return key;
+  const button = el("button", { type: "button", class: "col-toggle ghost", "data-field": key });
+  const paint = () => {
+    const on = shownColumns().includes(key);
+    button.textContent = on ? "−" : "+";
+    button.title = on ? `Remove the ${key} column from the table` : `Add ${key} as a table column`;
+    button.setAttribute("aria-label", button.title);
+  };
+  button.paint = paint;
+  paint();
+  button.addEventListener("click", () => guarded(async () => {
+    toggleColumn(key);
+    for (const b of $("#modal").querySelectorAll(".col-toggle")) b.paint();  // "user" is listed twice
+    if (state.view !== "events" && state.view !== "hunt") return toast("Saved. The column shows in the Hunt table.");
+    const id = Number($("#modal").dataset.eventId);
+    await state.reloadResults();
+    modalReturn = document.querySelector(`#view .event-results tr[data-id="${id}"]`) || modalReturn;
+  }));
+  return [button, key];
 }
 
 let detailRevision = 0;
@@ -1657,17 +1767,18 @@ async function eventDialog(id, row) {
     return;
   }
   if (!current()) return;
+  $("#modal").dataset.eventId = e.id;
   $("#modal-body").replaceChildren(
     el("h2", {}, `Event #${e.id}`),
     el("p", { class: "event-message" }, eventMessage(e)),
     el("dl", { class: "kv" }, ...["ts", "ingested_at", "source", "host", "event_type", "outcome", "severity", "user", "src_ip", "dest_ip", "batch_id"]
-      .flatMap((k) => [el("dt", {}, k), el("dd", {}, e[k] ?? "—",
+      .flatMap((k) => [el("dt", {}, fieldName(k)), el("dd", {}, e[k] ?? "—",
         HUNT_PIVOTS.includes(k) && e[k] !== null ? [" ", huntLink(k, e[k], "Hunt", () => $("#modal").close())] : null)]), el("dt", {}, "synthetic"), el("dd", {}, e.synthetic ? "yes" : "no")),
     ...(e.operation ? [el("h3", {}, "Host telemetry"), el("dl", { class: "kv" },
       ...["operation", "category", "audit_key", "user", "effective_user", "comm", "exe", "cmdline", "file_path", "related_paths", "cwd",
         "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol"]
         .filter((k) => e[k] !== null && e[k] !== undefined)
-        .flatMap((k) => [el("dt", {}, k), el("dd", {}, String(e[k]))]))] : []),
+        .flatMap((k) => [el("dt", {}, fieldName(k)), el("dd", {}, String(e[k]))]))] : []),
     el("h3", {}, "Linked alerts"),
     e.alerts.length ? el("div", {}, e.alerts.map((a) => el("div", {}, el("a", { href: `#alerts/${a.id}`, onclick: () => $("#modal").close() }, `#${a.id} ${a.title}`), " ", status(a.status))))
       : el("p", { class: "muted" }, "None."),
@@ -1738,7 +1849,8 @@ async function huntView(query = "", offset = 0) {
     ev.preventDefault();
     openHunt(input.value.trim());
   });
-  const params = new URLSearchParams({ q: query, limit: "100", offset: String(offset) });
+  const params = addViewParams(new URLSearchParams({ q: query, limit: "100", offset: String(offset) }));
+  state.reloadResults = (at = offset) => huntView(query, at);
   const result = await readView("hunt", () => Promise.all([api("/api/hunt/saved"), api(`/api/hunt?${params}`).catch((e) => e)]));
   if (!result) return;
   const [saved, data] = result;
@@ -3287,6 +3399,9 @@ async function endpointDetail(host) {
 }
 
 // ---------- admin ----------
+// Every action on the page redraws it, so the open tab is kept here.
+let adminTab = "agents";
+
 async function admin() {
   if (viewerRedirect()) return;
   if (!can("admin")) return render(el("p", {}, "Admins only."), el("p", {}, el("a", { href: "#dashboard" }, "← Dashboard")));
@@ -3336,38 +3451,44 @@ async function admin() {
   let inventoryCard = assetsCard(inventory);
   render(
     el("h1", {}, "Administration"),
-    feed ? liveFeedCard(feed) : null,
-    el("div", { class: "card" }, el("h2", {}, "Demo data"),
-      el("p", {}, "Loads office activity and attack scenarios dated on the latest weekday. Filter by source ", el("code", {}, "demo:*"), "."),
-      el("button", { onclick: () => guarded(async () => {
-        let r;
-        try { r = await api("/api/demo/load", { method: "POST", body: {} }); }
-        catch (e) {
-          if (e.status !== 409 || !confirm(`${e.message}. Load another copy?`)) throw e;
-          r = await api("/api/demo/load", { method: "POST", body: { force: true } });
-        }
-        demoOut.replaceChildren(table(["Scenario", "Accepted", "Detection", "Alerts created"], Object.entries(r).map(([n, x]) => ({ cells: [n, { num: x.accepted }, x.detection.status, { num: x.detection.alerts_created ?? 0 }] }))));
-        refreshBanner();
-        // The load seeds the demo inventory: redraw the card in place so the results above stay visible.
-        const fresh = assetsCard(await api("/api/assets"));
-        inventoryCard.replaceWith(fresh);
-        inventoryCard = fresh;
-      }) }, "Load demo data"), demoOut),
-    storyCard(),
-    inventoryCard,
-    el("div", { class: "card" }, el("h2", {}, "Role-scoped API tokens"),
-      el("p", { class: "muted" }, "Viewer tokens are read-only. Analyst tokens receive only the checked capabilities; bearer tokens can never use admin endpoints."), tokenForm, tokenOut,
-      table(["Name", "Role / capabilities", "Prefix", "Created", "Expires", "Last used", "Status", ""], tokens.map((t) => ({ cells: [t.name, `${t.role}: ${t.capabilities.join(", ")}`, el("code", {}, `${t.prefix}…`), `${fmtTime(t.created_at)} by ${t.created_by}`, fmtTime(t.expires_at), fmtTime(t.last_used_at),
-        t.revoked_at ? pill("revoked", "st-rejected") : t.expires_at && new Date(t.expires_at) <= new Date() ? pill("expired", "st-rejected") : pill("active", "st-ok"),
-        t.revoked_at ? "" : el("button", { class: "danger", onclick: () => confirm(`Revoke token "${t.name}"?`) && guarded(async () => { await api(`/api/tokens/${t.id}/revoke`, { method: "POST" }); admin(); }) }, "Revoke")] })))),
-    agents ? agentsCard(agents) : null,
-    el("div", { class: "card" }, el("h2", {}, "Sign-in sessions"),
-      el("p", { class: "muted" }, "Revoking a session signs that browser out on its next request. Reset two-factor access if someone loses their authenticator."),
-      sessionsTable(sessions, "/api/sessions", admin, true), resetForm),
-    threatCard(intel),
-    retentionCard(kept),
-    el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
-      table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] })))),
+    tabs([
+      { id: "agents", label: "Agents & tokens", content: [
+        el("div", { class: "card" }, el("h2", {}, "Role-scoped API tokens"),
+          el("p", { class: "muted" }, "Viewer tokens are read-only. Analyst tokens receive only the checked capabilities; bearer tokens can never use admin endpoints."), tokenForm, tokenOut,
+          table(["Name", "Role / capabilities", "Prefix", "Created", "Expires", "Last used", "Status", ""], tokens.map((t) => ({ cells: [t.name, `${t.role}: ${t.capabilities.join(", ")}`, el("code", {}, `${t.prefix}…`), `${fmtTime(t.created_at)} by ${t.created_by}`, fmtTime(t.expires_at), fmtTime(t.last_used_at),
+            t.revoked_at ? pill("revoked", "st-rejected") : t.expires_at && new Date(t.expires_at) <= new Date() ? pill("expired", "st-rejected") : pill("active", "st-ok"),
+            t.revoked_at ? "" : el("button", { class: "danger", onclick: () => confirm(`Revoke token "${t.name}"?`) && guarded(async () => { await api(`/api/tokens/${t.id}/revoke`, { method: "POST" }); admin(); }) }, "Revoke")] })))),
+        agents ? agentsCard(agents) : null] },
+      { id: "assets", label: "Assets & threat intel", content: [
+        inventoryCard,
+        threatCard(intel)] },
+      { id: "access", label: "Access & audit", content: [
+        el("div", { class: "card" }, el("h2", {}, "Sign-in sessions"),
+          el("p", { class: "muted" }, "Revoking a session signs that browser out on its next request. Reset two-factor access if someone loses their authenticator."),
+          sessionsTable(sessions, "/api/sessions", admin, true), resetForm),
+        el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
+          table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] }))))] },
+      { id: "system", label: "System", content: [
+        feed ? liveFeedCard(feed) : null,
+        retentionCard(kept),
+        el("div", { class: "card" }, el("h2", {}, "Demo data"),
+          el("p", {}, "Loads office activity and attack scenarios dated on the latest weekday. Filter by source ", el("code", {}, "demo:*"), "."),
+          el("button", { onclick: () => guarded(async () => {
+            let r;
+            try { r = await api("/api/demo/load", { method: "POST", body: {} }); }
+            catch (e) {
+              if (e.status !== 409 || !confirm(`${e.message}. Load another copy?`)) throw e;
+              r = await api("/api/demo/load", { method: "POST", body: { force: true } });
+            }
+            demoOut.replaceChildren(table(["Scenario", "Accepted", "Detection", "Alerts created"], Object.entries(r).map(([n, x]) => ({ cells: [n, { num: x.accepted }, x.detection.status, { num: x.detection.alerts_created ?? 0 }] }))));
+            refreshBanner();
+            // The load seeds the demo inventory: redraw the card in place so the results above stay visible.
+            const fresh = assetsCard(await api("/api/assets"));
+            inventoryCard.replaceWith(fresh);
+            inventoryCard = fresh;
+          }) }, "Load demo data"), demoOut),
+        storyCard()] },
+    ], { active: adminTab, onSelect: (id) => { adminTab = id; }, label: "Administration sections", base: "admin-tab" }),
   );
 }
 

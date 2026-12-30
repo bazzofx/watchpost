@@ -888,13 +888,20 @@ const Dash = {
       const radius = 2.5 + Math.min(3, Math.log2(1 + c.events) * 0.4);
       const label = placed.every(p => Math.hypot(p.x - x, p.y - y) > 42);
       if (label) placed.push({ x, y });
-      arcs += `<path class="arc ${c.live ? "live-arc" : `s-${c.sev}`}" stroke-width="${1 + Math.log2(1 + c.events) / 4}" pathLength="100" d="${WPMap.arcPath([c.lon, c.lat], [hq.lon, hq.lat], w, h)}"/>`;
+      const d = WPMap.arcPath([c.lon, c.lat], [hq.lon, hq.lat], w, h);
+      arcs += `<path class="arc" stroke-width="${1.4 + Math.log2(1 + c.events) / 4}" d="${d}"/><path class="flow" pathLength="100" d="${d}"/>`;
+      const end = x > w - 130, tx = x + (end ? -11 : 11), ty = Math.max(14, y - 8);
+      const pill = WPMap.labelPill(tx, ty, `${c.city} ${c.events}`.length, end);
       marks += `<g class="mk ${c.live ? "live-mk" : `sev-${c.sev}`}" data-city="${esc(c.city)}"><title>${esc(c.city)} · ${c.events} events</title>` +
-        `<circle class="halo" cx="${x}" cy="${y}" r="${radius * 2.4}"/><circle class="core" cx="${x}" cy="${y}" r="${radius}"/>` +
-        (label ? `<text class="ml" x="${x + (x > w - 76 ? -7 : 7)}" y="${Math.max(13, y - 6)}" text-anchor="${x > w - 76 ? "end" : "start"}">${esc(c.city)}</text>` : "") + "</g>";
+        `<circle class="halo" cx="${x}" cy="${y}" r="${radius * 2.4}"/><circle class="ripple" cx="${x}" cy="${y}" r="${radius + 1}"/>` +
+        `<circle class="core" cx="${x}" cy="${y}" r="${radius}"/>` +
+        (label ? `<rect class="pill" x="${pill.x}" y="${pill.y}" width="${pill.width}" height="${pill.height}" rx="8"/>` +
+          `<text class="ml" x="${tx}" y="${ty}" text-anchor="${end ? "end" : "start"}">${esc(c.city)}<tspan class="mc" dx="6">${c.events}</tspan></text>` : "") + "</g>";
     }
+    const site = WPMap.labelPill(hx + 12, hy + 16, 2);
     marks += `<g class="hq"><title>${esc(hq.city)}</title><circle class="ring" cx="${hx}" cy="${hy}" r="8"/>` +
-      `<circle class="core" cx="${hx}" cy="${hy}" r="2.5"/><text class="ml" x="${hx + 10}" y="${hy - 6}">HQ</text></g>`;
+      `<circle class="core" cx="${hx}" cy="${hy}" r="3"/><rect class="pill" x="${site.x}" y="${site.y}" width="${site.width}" height="${site.height}" rx="8"/>` +
+      `<text class="ml" x="${hx + 12}" y="${hy + 16}">HQ</text></g>`;
     setSvgChildren(svg.querySelector("g.arcs"), arcs);
     setSvgChildren(svg.querySelector("g.marks"), marks);
     // With the feed on, a real address counts as unknown only when no country is known for it.

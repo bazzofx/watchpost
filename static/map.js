@@ -1,6 +1,6 @@
 "use strict";
 // Watchpost attacker map: hand-drawn, simplified continent outlines ([lon, lat] rings),
-// equirectangular projection, rendered as a dot matrix. No tiles, no network, no library.
+// equirectangular projection, filled with a carbon weave. No tiles, no network, no library.
 // Positions for attackers come from the server's synthetic geo table (/api/geo), never
 // from a real geo lookup; addresses outside that table are listed as "unknown".
 
@@ -126,13 +126,42 @@ function landDots(step = 2.4) {
 
 const r2 = (v) => Math.round(v * 10) / 10;
 
-// Static layer: graticule, faint coastlines, land dots. Returns an SVG string.
+// Muted light clusters on large metro areas, so the geography reads without clutter.
+const METROS = [
+  [-122, 37.6], [-118, 34], [-96, 33], [-87.6, 41.8], [-80, 26], [-74, 40.7], [-79.4, 43.7], [-99, 19.4], [-74, 4.6],
+  [-77, -12], [-46.6, -23.5], [-58.4, -34.6], [-70.6, -33.4], [-0.1, 51.5], [2.3, 48.8], [-3.7, 40.4], [12.5, 41.9],
+  [13.4, 52.5], [4.9, 52.3], [21, 52.2], [30.5, 50.4], [37.6, 55.7], [29, 41], [31.2, 30], [3.4, 6.5], [36.8, -1.3],
+  [28, -26.2], [46.7, 24.7], [55.3, 25.2], [51.4, 35.7], [67, 24.9], [72.9, 19], [77.2, 28.6], [80.3, 13], [90.4, 23.7],
+  [100.5, 13.7], [103.8, 1.4], [106.8, -6.2], [121, 14.6], [114.2, 22.3], [121.5, 31.2], [116.4, 39.9], [127, 37.5],
+  [139.7, 35.7], [151.2, -33.9], [145, -37.8],
+];
+const SPREAD = [[0, 0, 1.3], [3.1, -1.4, .8], [-2.6, 1.8, .7], [1.2, 3, .6], [-3.4, -2.1, .55]];
+
+// Label pill behind an 11px monospace label of `chars` characters.
+function labelPill(x, y, chars, end) {
+  const width = chars * 6 + 12;
+  return { x: end ? x - width + 6 : x - 6, y: y - 11.5, width, height: 16 };
+}
+
+let maps = 0;  // gradient, pattern and filter ids stay unique when two maps are mounted
+
+// Static layer: ocean, graticule, carbon continents, light clusters. Returns an SVG string.
 function baseMap(w, h, { step = 2.4 } = {}) {
+  const id = ++maps;
   let out = `<svg xmlns="http://www.w3.org/2000/svg" class="worldmap" width="${r2(w)}" height="${r2(h)}" viewBox="0 0 ${r2(w)} ${r2(h)}" role="img" aria-label="Attacker map">`;
-  // Keep city labels readable when a bright arc or land dot passes underneath.
-  out += `<defs><filter id="map-label-plate" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-    <feFlood flood-color="#191919" flood-opacity=".88"/><feComposite in="SourceGraphic" operator="over"/>
-  </filter></defs><g class="graticule">`;
+  out += `<defs>
+    <radialGradient id="map-ocean-${id}" cx=".4" cy=".35" r=".75">
+      <stop offset="0" stop-color="#0e1014"/><stop offset="1" stop-color="#07080a"/></radialGradient>
+    <radialGradient id="map-shade-${id}" cx=".42" cy=".4" r=".72">
+      <stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+    <pattern id="map-carbon-${id}" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#252a32"/>
+      <path d="M0 .75h3M0 2.25h3M3 3.75h3M3 5.25h3" stroke="#3a404a" stroke-width=".9"/>
+      <path d="M3.75 0v3M5.25 0v3M.75 3v3M2.25 3v3" stroke="#2f343d" stroke-width=".9"/></pattern>
+    <filter id="map-bloom-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${r2(w)}" height="${r2(h)}" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs><rect class="sea" width="${r2(w)}" height="${r2(h)}" rx="10" fill="url(#map-ocean-${id})"/><g class="graticule">`;
   for (let lon = -150; lon < 180; lon += 30) {
     const [x] = project(lon, 0, w, h);
     out += `<line x1="${r2(x)}" x2="${r2(x)}" y1="0" y2="${r2(h)}"/>`;
@@ -141,8 +170,12 @@ function baseMap(w, h, { step = 2.4 } = {}) {
     const [, y] = project(0, lat, w, h);
     out += `<line class="${lat === 0 ? "equator" : ""}" x1="0" x2="${r2(w)}" y1="${r2(y)}" y2="${r2(y)}"/>`;
   }
-  out += `</g><g class="coast">`;
+  out += `</g><g class="coast" fill="url(#map-carbon-${id})">`;
   for (const ring of LAND) {
+    out += `<path d="${ring.map(([lon, lat], i) => { const [x, y] = project(lon, lat, w, h); return `${i ? "L" : "M"}${r2(x)} ${r2(y)}`; }).join("")}Z"/>`;
+  }
+  out += `</g><g class="water">`;
+  for (const ring of WATER) {
     out += `<path d="${ring.map(([lon, lat], i) => { const [x, y] = project(lon, lat, w, h); return `${i ? "L" : "M"}${r2(x)} ${r2(y)}`; }).join("")}Z"/>`;
   }
   out += `</g><g class="land">`;
@@ -151,7 +184,13 @@ function baseMap(w, h, { step = 2.4 } = {}) {
     const [x, y] = project(lon, lat, w, h);
     out += `<circle cx="${r2(x)}" cy="${r2(y)}" r="${r2(rad)}"/>`;
   }
-  return out + `</g><g class="arcs"></g><g class="marks"></g><g class="fx"></g></svg>`;
+  out += `</g><g class="lights">`;
+  for (const [lon, lat] of METROS) {
+    const [x, y] = project(lon, lat, w, h);
+    for (const [dx, dy, size] of SPREAD) out += `<circle cx="${r2(x + dx)}" cy="${r2(y + dy)}" r="${size}"/>`;
+  }
+  return out + `</g><rect class="shade" width="${r2(w)}" height="${r2(h)}" rx="10" fill="url(#map-shade-${id})"/>` +
+    `<g class="arcs" filter="url(#map-bloom-${id})"></g><g class="marks"></g><g class="fx"></g></svg>`;
 }
 
 // Curved path from a to b ([lon, lat]), bowed toward the pole for a flight-path look.
@@ -163,4 +202,4 @@ function arcPath(a, b, w, h) {
   return `M${r2(x1)} ${r2(y1)}Q${r2(cx)} ${r2(cy)} ${r2(x2)} ${r2(y2)}`;
 }
 
-globalThis.WPMap = Object.freeze({ LAND, WATER, project, inside, landDots, baseMap, arcPath });
+globalThis.WPMap = Object.freeze({ LAND, WATER, project, inside, landDots, baseMap, arcPath, labelPill });

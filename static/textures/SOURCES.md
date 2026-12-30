@@ -12,4 +12,4 @@ The surface maps encode east and north terrain slopes and an ocean mask derived 
 
 `orbit-sky.webp` is an original procedural starfield for Watchpost, generated from seeded point stars and multiscale noise. It is distributed under the [repository MIT license](../../LICENSE).
 
-The three `earth-atlas` sizes combine the existing day, night, terrain slope, ocean and cloud maps under the fixed illustrative sun. The globe samples this single WebP and adds the view-dependent atmosphere in its shader.
+The three `earth-atlas` sizes combine the existing day, night, terrain slope, ocean and cloud maps under the fixed illustrative sun. The console globe no longer loads them: it builds its titanium and carbon surface in the shader from the `earth-surface` maps (terrain slopes and ocean mask) and takes city lights from the `earth-night` maps.

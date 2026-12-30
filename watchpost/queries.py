@@ -70,6 +70,11 @@ _ATTACKER_FROM = (
     " JOIN events e ON e.id = ae.event_id WHERE e.src_ip IS NOT NULL")
 EVENT_FIELDS = "id, ts, ingested_at, source, host, event_type, outcome, severity, user, src_ip, dest_ip, dest_port, " \
                "bytes, message, synthetic, batch_id, threat"
+# Host telemetry a search may add to its rows (`columns=`), and every field it may order by (`sort=`, `dir=`).
+TELEMETRY_COLUMNS = ("operation", "category", "audit_key", "effective_user", "comm", "exe", "cmdline", "file_path",
+                     "related_paths", "cwd", "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol")
+SORT_COLUMNS = ("ts", "ingested_at", "source", "host", "event_type", "outcome", "severity", "user", "src_ip",
+                "dest_ip", "batch_id", "message") + TELEMETRY_COLUMNS
 
 
 class QueryError(ValueError):
@@ -237,18 +242,43 @@ def event_offset(params):
     return _int(params.get("offset"), "offset", 0, 0, MAX_EVENT_OFFSET)
 
 
+def _page_columns(params):
+    """The extra telemetry columns asked for. Names come from the fixed list only: they go into the SQL."""
+    names = [n.strip() for n in (params.get("columns") or "").split(",") if n.strip()]
+    if any(n not in TELEMETRY_COLUMNS for n in names):
+        raise QueryError(f"columns must be from {', '.join(TELEMETRY_COLUMNS)}")
+    return list(dict.fromkeys(names))
+
+
+def _page_order(params):
+    """(ORDER BY, sort, dir) for a chosen column, or None. Empty values sort last in both directions."""
+    sort, direction = params.get("sort"), params.get("dir") or "desc"
+    if not sort:
+        return None
+    if sort not in SORT_COLUMNS:
+        raise QueryError(f"sort must be one of {', '.join(SORT_COLUMNS)}")
+    if direction not in ("asc", "desc"):
+        raise QueryError("dir must be asc or desc")
+    if sort == "ts":
+        return f"ts {direction}, id {direction}", sort, direction
+    value = SEVERITY_RANK_SQL.format(col=sort) if sort == "severity" else f"{sort} COLLATE NOCASE"
+    return f"{sort} IS NULL, {value} {direction}, ts DESC, id DESC", sort, direction
+
+
 def page_events(conn, where, args, params, newest_stored_first=False):
     """One page of events matching parameterized WHERE fragments (shared by event search and hunting)."""
     limit = _int(params.get("limit"), "limit", 100, 1, 1000)
     offset = event_offset(params)
+    fields = ", ".join([EVENT_FIELDS, *_page_columns(params)])
+    chosen = _page_order(params)
+    order = chosen[0] if chosen else "id DESC" if newest_stored_first else "ts DESC, id DESC"
     clause = (" WHERE " + " AND ".join(where)) if where else ""
     total = conn.execute(f"SELECT COUNT(*) FROM events{clause}", args).fetchone()[0]
-    rows = conn.execute(
-        f"SELECT {EVENT_FIELDS} FROM events{clause} ORDER BY "
-        f"{'id DESC' if newest_stored_first else 'ts DESC, id DESC'} LIMIT ? OFFSET ?",
-        args + [limit, offset],
-    )
-    return {"total": total, "limit": limit, "offset": offset, "events": [dict(r) for r in rows]}
+    rows = conn.execute(f"SELECT {fields} FROM events{clause} ORDER BY {order} LIMIT ? OFFSET ?", args + [limit, offset])
+    page = {"total": total, "limit": limit, "offset": offset, "events": [dict(r) for r in rows]}
+    if chosen:
+        page["sort"], page["dir"] = chosen[1], chosen[2]
+    return page
 
 
 def _escape_like(text):

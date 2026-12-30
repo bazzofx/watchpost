@@ -6,6 +6,10 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 
 ### Changed
 
+- The Administration page is split into tabs: **Agents & tokens**, **Assets & threat intel**, **Access & audit** and **System** (live feed, retention, demo data and storyline). The open tab is kept while you work on the page.
+
+- Hunt results can show more columns and be sorted. In an event's details, **+** next to a field adds it to the table and **−** removes it; the choice is kept in the browser. Click a column header to sort all matches by it, again to reverse. `/api/events` and `/api/hunt` take `columns`, `sort` and `dir`. Restart Watchpost for this.
+
 - Hunt and Events are one page, **Hunt**. It opens on the query search; the **Field filters** switch at the top right shows the former Events search and back. `#events` links still open the field filters. The **Events** menu entry is gone.
 
 - The shipped auditd watches use the syscall form (`-F path=` or `-F dir=` with `-F perm=wa`, for b64 and b32) instead of `-w`, which auditd reports as slower. Paths and keys are unchanged. The installer now stops when only part of the rules loads. To get the new rules, download the agent bundle again and run `install.sh`.

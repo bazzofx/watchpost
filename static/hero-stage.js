@@ -1,12 +1,9 @@
 // The dashboard's investigation stage: the attack globe and its arcs. Until the globe is ready the stage
 // shows only its dark background; the flat map is drawn only when WebGL is unavailable or the context is lost.
-// It reads the investigation pulse: incidents, their alerts and the fictional source cities. Each arc
-// takes its incident's hue from the Graph page's clusters, so a route and its cluster share a colour.
+// It reads the investigation pulse: incidents, their alerts and the fictional source cities.
 // The graph itself lives only on the Graph page; nothing is drawn over the globe.
-import { galaxyGroups } from "./graph-galaxy.js";
-
-const SEV = { critical: "#ff6b60", high: "#ffb55a", medium: "#e4d7ac", low: "#95abb9", info: "#95abb9" };
-const LIVE = "#6fb7ff";  // Live Feed UI streams, as in orbit.js
+const SEVERITIES = ["critical", "high", "medium", "low", "info"];
+const CRIMSON = "#ff2e3b", CRIMSON_MID = "#dc2626";  // as in orbit.js
 const GLOBE_ZOOM = { phone: .8, wide: .86 };
 // A globe load that makes no progress (script or first earth images) for this long falls back to the flat
 // map. The clock restarts at each finished step, so a slow load that keeps progressing still ends on the globe.
@@ -21,7 +18,7 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
   const globeBox = root.querySelector(".stage-globe");
   const flatBox = root.querySelector(".stage-flat");
 
-  let pulse = null, graph = null, graphKey = "";
+  let pulse = null;
   let live = [];  // source countries of recent logs, drawn beside the incident routes
   let severity = null, incident = null, city = null;
   let orbit = null, loading = false, failed = false;
@@ -30,26 +27,11 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
   root.dataset.render = "loading";
 
   // ---------- data ----------
-  // Only the incident hues are kept: the clusters are drawn on the Graph page.
-  function incidentHues(data) {
-    const nodes = data.nodes.map((n, id) => ({ id, type: n.type, incident: n.incident ?? null,
-      ref: n.type === "incident" ? n.incident : undefined }));
-    const edges = data.edges.map(([s, t, type]) => ({ a: nodes[s], b: nodes[t], type })).filter(e => e.a && e.b);
-    const hue = new Map();
-    for (const g of galaxyGroups(nodes, edges)) if (g.root.type === "incident") hue.set(g.root.ref, g.hue);
-    return { hue };
-  }
-
-  const arcColor = (arc) => {
-    if (arc.live) return LIVE;
-    const h = graph?.hue.get(arc.incident);
-    return h === undefined ? SEV[arc.severity] || SEV.info : `hsl(${h} 92% 66%)`;
-  };
   const sources = () => [...(pulse?.arcs || []), ...live];
   const source = (name) => sources().find(a => a.city === name);
   const visibleArcs = () => sources().filter(a => !severity || a.severity === severity);
   const rows = () => visibleArcs().map(a => ({ city: a.city, lat: a.lat, lon: a.lon, events: a.count, ips: a.ips || 1, live: !!a.live,
-    sev: a.severity in SEV ? a.severity : "info", color: arcColor(a) }));
+    sev: SEVERITIES.includes(a.severity) ? a.severity : "info" }));
   const hq = () => (pulse?.hq ? { city: pulse.hq.name, lat: pulse.hq.lat, lon: pulse.hq.lon } : null);
 
   // ---------- geometry ----------
@@ -59,7 +41,7 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
     // Measure in SVG coordinates after mounting the text, so each name uses its actual font.
     const sizes = labels.map(({ label }) => label.getBBox());
     labels.forEach(({ label, x, y }, i) => {
-      const box = sizes[i], gap = 4;
+      const box = sizes[i], gap = 9;  // room for the pill around the text
       const clamp = (value, max) => Math.max(gap, Math.min(value, max - gap));
       const sides = [x + 11, x - 11 - box.width].map(left => clamp(left, mw - box.width));
       let best, leastOverlap = Infinity;
@@ -80,6 +62,10 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
       }
       label.setAttribute("x", best.left - box.x);
       label.setAttribute("y", best.top - box.y);
+      const pill = document.createElementNS(svgNs, "rect");
+      for (const [k, v] of Object.entries({ class: "pill", x: best.left - 6, y: best.top - 2,
+        width: box.width + 12, height: box.height + 4, rx: (box.height + 4) / 2 })) pill.setAttribute(k, v);
+      label.before(pill);
       occupied.push(best);
     });
   }
@@ -106,14 +92,19 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
     const reserveMarker = (x, y) => occupied.push({ left: x - 7, right: x + 7, top: y - 7, bottom: y + 7 });
     reserveMarker(hx, hy);
     for (const a of visibleArcs()) {
-      const [x, y] = WPMap.project(a.lon, a.lat, mw, mh), color = arcColor(a), dim = city && a.city !== city;
-      arcs.append(make("path", { ...(a.live ? { class: "live-arc", pathLength: 100 } : {}), d: WPMap.arcPath([a.lon, a.lat], [site.lon, site.lat], mw, mh), fill: "none",
-        stroke: color, "stroke-width": 1 + Math.log2(1 + a.count) / 4, opacity: dim ? .25 : .9 }));
+      const [x, y] = WPMap.project(a.lon, a.lat, mw, mh), dim = city && a.city !== city;
+      const d = WPMap.arcPath([a.lon, a.lat], [site.lon, site.lat], mw, mh);
+      arcs.append(make("path", { class: "arc", d, fill: "none", stroke: CRIMSON_MID,
+        "stroke-width": 1.4 + Math.log2(1 + a.count) / 4, opacity: dim ? .25 : .95 }),
+      make("path", { class: "flow", d, fill: "none", stroke: CRIMSON, pathLength: 100, opacity: dim ? .25 : 1 }));
       const g = make("g", { class: `mk${a.city === city ? " is-selected" : ""}`, "data-city": a.city });
-      g.style.color = color;  // CSSOM, not a style attribute: the CSP has no 'unsafe-inline'
-      g.append(make("circle", { class: "halo", cx: x, cy: y, r: 7 }), make("circle", { class: "core", cx: x, cy: y, r: 3 }));
+      g.append(make("circle", { class: "halo", cx: x, cy: y, r: 7 }), make("circle", { class: "ripple", cx: x, cy: y, r: 4 }),
+        make("circle", { class: "core", cx: x, cy: y, r: 3 }));
       const label = make("text", { class: "ml" });
+      const count = make("tspan", { class: "mc", dx: 6 });
       label.textContent = a.city;
+      count.textContent = a.count;
+      label.append(count);
       g.append(label);
       marks.append(g);
       labels.push({ label, x, y });
@@ -252,8 +243,6 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
   const api = {
     data(next) {
       pulse = next;
-      const key = JSON.stringify(next.graph);
-      if (key !== graphKey) { graph = incidentHues(next.graph); graphKey = key; }
       if (city) {
         const arc = source(city);
         city = arc?.city ?? null;

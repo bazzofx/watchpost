@@ -29,7 +29,7 @@ body { margin: 0; min-height: 100vh; font: 14px/1.5 var(--sans); color: var(--in
 body.authed { padding: var(--gutter); column-gap: var(--gutter); display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
 body.authed .rail { grid-row: 1 / 4; }
 code, .mono { font-family: var(--sans); font-size: 11.5px; }
-time, .route code, .event-log td:nth-child(5) code, a[href^="#entity/src_ip/"] { font-family: var(--mono); }
+time, .route code, .event-log td[data-col="src_ip"] code, a[href^="#entity/src_ip/"] { font-family: var(--mono); }
 h1 { font-size: 18px; font-weight: 600; margin: 0 0 12px; letter-spacing: -.01em; }
 h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; letter-spacing: -.005em; }
 h3 { font-size: 12.5px; font-weight: 500; margin: 16px 0 8px; color: var(--ink-2); }
@@ -331,27 +331,36 @@ dialog::backdrop { background: rgb(8 8 8 / .72); }
 #p-map .pb { padding: 0; }
 .mapwrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .worldmap { display: block; }
-.worldmap .graticule line { stroke: rgb(255 255 255 / .023); stroke-width: 1; }
-.worldmap .graticule line.equator { stroke: rgb(255 255 255 / .054); stroke-dasharray: 2 4; }
-.worldmap .coast path { fill: rgb(201 201 201 / .06); stroke: rgb(220 220 220 / .24); stroke-width: 1; }
-.worldmap .land circle { fill: rgb(219 219 219 / .36); }
-.worldmap .arc { fill: none; stroke: var(--ink); stroke-dasharray: 2 2.2; opacity: .8; animation: flow 2.2s linear infinite; }
-.worldmap .mk .core { stroke: #000000; stroke-width: 1; }
+.worldmap .graticule line { stroke: rgb(148 163 184 / .09); stroke-width: 1; }
+.worldmap .graticule line.equator { stroke: rgb(148 163 184 / .14); stroke-dasharray: 2 4; }
+.worldmap .coast path { stroke: rgb(107 114 128 / .75); stroke-width: .8; }
+.worldmap .water path { fill: #0a0b0e; stroke: rgb(107 114 128 / .55); stroke-width: .8; }
+.worldmap .land circle { fill: rgb(107 114 128 / .2); }
+.worldmap .lights circle { fill: rgb(206 201 192 / .45); }
+.worldmap .shade { pointer-events: none; }
+.worldmap .arc { fill: none; stroke: #dc2626; stroke-linecap: round; }
+.worldmap .flow { fill: none; stroke: #ff5a64; stroke-width: 1.3; stroke-linecap: round; stroke-dasharray: 5 9; animation: arcflow .9s linear infinite; }
+.worldmap .mk { color: #ff2e3b; }
+.worldmap .mk .core { stroke: #07080a; stroke-width: 1; }
 .worldmap .mk .halo { opacity: .22; transform-box: fill-box; transform-origin: center; animation: breathe 2.4s ease-in-out infinite; }
 .worldmap .mk.sev-critical .halo { animation-duration: 1.2s; opacity: .35; }
 .worldmap .mk circle { fill: currentColor; }
-.worldmap .ml { fill: var(--ink); font: 500 11px var(--sans); filter: url(#map-label-plate); }
-.worldmap .hq { color: var(--ink-2); }
-.worldmap .hq .core { fill: var(--ink-2); }
-.worldmap .hq .ring { fill: none; stroke: var(--ink-2); stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: radar 2.6s ease-out infinite; }
+.worldmap .mk .ripple { fill: none; stroke: currentColor; stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: radar 2.2s ease-out infinite; }
+.worldmap .pill { fill: rgb(13 14 18 / .86); stroke: rgb(220 38 38 / .6); stroke-width: 1; }
+.worldmap .mk.is-selected .pill, .worldmap .hq .pill { stroke: #ff2e3b; }
+.worldmap .ml { fill: #f5f6f8; font: 500 10.5px var(--mono); }
+.worldmap .ml .mc { fill: #b6bdc8; }
+.worldmap .hq { color: #ff2e3b; }
+.worldmap .hq .core { fill: #ff2e3b; stroke: #fff; stroke-width: 1; }
+.worldmap .hq .ring { fill: none; stroke: #e5e7eb; stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: radar 2.6s ease-out infinite; }
 .worldmap .hq .ml { font-weight: 600; }
-.worldmap .ping { fill: none; stroke: currentColor; stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: ping 1.4s ease-out forwards; }
+.worldmap .ping { fill: none; stroke: #ff2e3b; stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: ping 1.4s ease-out forwards; }
 .worldmap .shot { fill: none; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 14 100; stroke-dashoffset: 114;
-  animation: shot 1.3s cubic-bezier(.3, .1, .3, 1) forwards; stroke: var(--ink); }
+  animation: shot 1.3s cubic-bezier(.3, .1, .3, 1) forwards; stroke: #ff8a90; }
 /* Keep map markers and chart legends on the same severity scale. */
-.worldmap .mk.sev-high, .worldmap .ping.sev-high, .map-legend .dot.sev-high, .ms-row .dot.sev-high, .legend .dot.sev-high { color: var(--high); }
-.worldmap .mk.sev-medium, .worldmap .ping.sev-medium, .map-legend .dot.sev-medium, .ms-row .dot.sev-medium, .legend .dot.sev-medium { color: var(--g-med); }
-.worldmap .mk.sev-low, .worldmap .mk.sev-info, .worldmap .ping.sev-low, .worldmap .ping.sev-info, .map-legend .dot.sev-low, .ms-row .dot.sev-low, .legend .dot.sev-low { color: var(--g-low); }
+.map-legend .dot.sev-high, .ms-row .dot.sev-high, .legend .dot.sev-high { color: var(--high); }
+.map-legend .dot.sev-medium, .ms-row .dot.sev-medium, .legend .dot.sev-medium { color: var(--g-med); }
+.map-legend .dot.sev-low, .ms-row .dot.sev-low, .legend .dot.sev-low { color: var(--g-low); }
 .map-side { position: absolute; left: 8px; bottom: 28px; width: 216px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 12px; padding: 8px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
 .ms-h { font: 600 11px var(--sans); white-space: nowrap; color: var(--muted); margin-top: 4px; }
 .ms-h:first-child { margin-top: 0; }
@@ -523,6 +532,7 @@ dialog::backdrop { background: rgb(8 8 8 / .72); }
 
 /* motion */
 @keyframes blink { 50% { opacity: .45; } }
+@keyframes arcflow { from { stroke-dashoffset: 14; } to { stroke-dashoffset: 0; } }
 @keyframes flow { from { stroke-dashoffset: 8.4; } to { stroke-dashoffset: 0; } }
 @keyframes breathe { 50% { transform: scale(1.6); opacity: .06; } }
 @keyframes radar { from { transform: scale(.4); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }

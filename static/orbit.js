@@ -1,4 +1,4 @@
-// Orthographic Earth with photographic textures. Bearings are geographic degrees.
+// Orthographic Earth in titanium and carbon, with crimson telemetry. Bearings are geographic degrees.
 // The overlay uses the same world vectors and camera basis as the WebGL sphere.
 import { observeCanvasSize } from "./canvas-size.js";
 
@@ -17,7 +17,8 @@ class Vector3 {
   crossVectors(a, b) { return this.set(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x); }
 }
 const RAD = Math.PI / 180;
-const colors = { critical: "#ff6b60", high: "#ffb55a", medium: "#e4d7ac", low: "#95abb9", info: "#95abb9", live: "#6fb7ff" };
+// Every route is crimson; severity stays on the side list.
+const CRIMSON = "#ff2e3b", CRIMSON_MID = "#dc2626";
 
 export function position({ lon, lat }) {
   const c = Math.cos(lat * RAD);
@@ -57,7 +58,7 @@ const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 // Orthographic projection. The fragment and route overlay share the camera basis.
 // A four-vertex quad covers the Earth; each pixel resolves its own latitude and longitude.
-function earthSurface(gl, image) {
+function earthSurface(gl, maps) {
   const program = gl.createProgram();
   function attach(type, source) {
     const shader = gl.createShader(type);
@@ -69,65 +70,134 @@ function earthSurface(gl, image) {
   const atmosphereRadius = 1.035;
   attach(gl.VERTEX_SHADER, `#version 300 es
     uniform vec2 extent;
-    uniform mat3 basis;
     out vec2 disc;
-    out float sunlight;
     void main() {
       disc = ${atmosphereRadius} * vec2((gl_VertexID % 2) * 2 - 1, (gl_VertexID / 2) * 2 - 1);
-      // Project the atlas's fixed sun onto the limb as the camera rotates.
-      sunlight = dot(basis * vec3(disc, 0.), vec3(.49, .26, -.83));
       gl_Position = vec4(disc * extent, 0., 1.);
     }`);
+  // The surface map holds east and north terrain slopes (red, green) and an ocean mask (blue).
+  // The night map supplies city lights. Everything else is procedural.
   attach(gl.FRAGMENT_SHADER, `#version 300 es
     precision highp float;
     uniform mat3 basis;
-    uniform sampler2D atlas;
+    uniform sampler2D surfaceMap;
+    uniform sampler2D nightMap;
+    uniform float weave;  // carbon cells per globe radius
     in vec2 disc;
-    in float sunlight;
     out vec4 pixel;
+
+    // The key light is fixed to the camera, so the shadowed side stays put while the globe turns.
+    const vec3 KEY = vec3(-.46, .50, .733);
+
+    float hash(vec3 p) {
+      p = fract(p * .3183099 + .1);
+      p *= 17.;
+      return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+    }
+    // One 2x2 twill: neighbouring cells run their fibres at right angles.
+    float twill(vec2 p) {
+      vec2 cell = floor(p), f = fract(p);
+      return sin(3.14159265 * (mod(cell.x + cell.y, 2.) < .5 ? f.y : f.x));
+    }
+    float carbon(vec3 n) {
+      vec3 w = pow(abs(n), vec3(8.));
+      w /= w.x + w.y + w.z;
+      vec3 p = n * weave;
+      float v = dot(w, vec3(twill(p.yz), twill(p.xz), twill(p.xy)));
+      vec3 step = fwidth(p);
+      // Fade to the mean before the cells get smaller than a few pixels.
+      return mix(.637, v, 1. - smoothstep(.3, .7, max(step.x, max(step.y, step.z))));
+    }
+
     void main() {
       const float outer2 = ${atmosphereRadius} * ${atmosphereRadius};
-      const vec3 air = vec3(.30, .61, .96);
       float d = dot(disc, disc);
       if (d >= outer2) discard;
-      float strength = mix(.13, .55, smoothstep(-.35, .45, sunlight));
       float z = sqrt(max(0., 1. - d));
-      vec3 n = basis * vec3(disc, z);
+      vec3 view = vec3(disc, z);
+      vec3 n = basis * view;
       vec2 uv = vec2(atan(-n.z, n.x) / 6.2831853 + .5, asin(clamp(n.y,-1.,1.)) / 3.14159265 + .5);
       vec2 dx = dFdx(uv), dy = dFdy(uv);
       float coverage = clamp((1. - d) / max(fwidth(d), .00001), 0., 1.);
-      if (d >= 1.) {
-        float fade = (outer2 - d) / (outer2 - 1.);
-        float alpha = strength * fade * fade;
-        pixel = vec4(air * alpha, alpha);
-        return;
-      }
+
+      // Cool grey atmosphere outside the limb, stronger on the lit side.
+      float side = dot(disc / max(sqrt(d), .0001), normalize(KEY.xy)) * .5 + .5;
+      float fade = clamp((outer2 - d) / (outer2 - 1.), 0., 1.);
+      float air = mix(.07, .26, side) * fade * fade;
+      vec4 halo = vec4(vec3(.56, .60, .67) * air, air);
+      if (d >= 1.) { pixel = halo; return; }
+
       dx.x -= round(dx.x); dy.x -= round(dy.x);
-      vec3 terrain = textureGrad(atlas, uv, dx, dy).rgb;
-      float grazing = 1. - z;
-      float alpha = strength * (grazing * grazing) * (grazing * grazing);
-      pixel = vec4(air * alpha, alpha) + (1. - alpha) * vec4(terrain, 1.) * coverage;
+      vec3 terrain = textureGrad(surfaceMap, uv, dx, dy).rgb;
+      float ocean = terrain.b;
+      float aa = max(fwidth(ocean), .0001);
+      float land = 1. - smoothstep(.5 - aa, .5 + aa, ocean);
+      float coast = 1. - smoothstep(.5, 1.6, abs(ocean - .5) / aa);
+
+      float lambert = max(dot(view, KEY), 0.);
+
+      // Matte obsidian ocean: #07080a to #0e1014.
+      vec3 sea = mix(vec3(.027, .031, .039), vec3(.055, .063, .078), lambert * lambert);
+
+      // Gunmetal continents: #1e2229 to #3a404a, lifted by relief.
+      vec2 slope = terrain.rg * 2. - 1.;
+      float c = max(length(n.xz), .0001);
+      vec3 east = vec3(n.z, 0., -n.x) / c, north = cross(n, east), key = basis * KEY;
+      float relief = -(slope.x * dot(key, east) + slope.y * dot(key, north));
+      float height = clamp(lambert * .78 + relief * 1.8 + length(slope) * .9, 0., 1.);
+      vec3 metal = mix(vec3(.118, .133, .161), vec3(.227, .251, .290), height);
+      float fine = 1. - smoothstep(.2, .6, length(fwidth(n * weave * 2.)));
+      float grain = (hash(floor(n * weave * 2.)) - .5) * fine;
+      metal *= 1. + (carbon(n) - .637) * .42 + grain * .16;
+      metal += vec3(.42, .447, .502) * clamp(relief * 1.4, 0., .22);
+
+      vec3 color = mix(sea, metal, land);
+
+      // City light speckles: desaturated warm silver, no bloom.
+      float city = smoothstep(.20, .80, textureGrad(nightMap, uv, dx, dy).r);
+      color += vec3(.72, .70, .66) * city * land * (.78 + grain * .6);
+
+      color = mix(color, vec3(.42, .447, .502), coast * .55);                    // #6b7280 coastline
+
+      // Soft vignette over the shadowed hemisphere, then the titanium Fresnel rim.
+      float lit = dot(view, KEY);
+      color *= mix(.48, 1., smoothstep(-.15, .8, lit));
+      float rim = pow(1. - z, 3.);
+      color += vec3(.47, .51, .58) * rim * mix(.20, .62, smoothstep(-.35, .75, lit));
+
+      pixel = vec4(color, 1.) * coverage + halo * (1. - coverage);
     }`);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error("Earth shader unavailable");
   gl.useProgram(program);
   const extent = gl.getUniformLocation(program, "extent"), basis = gl.getUniformLocation(program, "basis");
+  const weave = gl.getUniformLocation(program, "weave");
   const axes = new Float32Array(9);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  function upload(img) {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
-    gl.generateMipmap(gl.TEXTURE_2D);
+  const textures = ["surfaceMap", "nightMap"].map((name, unit) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.uniform1i(gl.getUniformLocation(program, name), unit);
+    return unit;
+  });
+  function upload(images) {
+    for (const unit of textures) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, images[unit]);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
   }
-  upload(image);
+  upload(maps);
   return {
     upload,
     draw(radius, width, height, right, up, forward) {
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(extent, 2 * radius / width, 2 * radius / height);
+      // Cells stay about four pixels wide; steps of two keep the pattern still while zooming.
+      gl.uniform1f(weave, 80 * 2 ** Math.round(Math.log2(Math.max(1, radius) / 320)));
       axes.set([right.x, right.y, right.z, up.x, up.y, up.z, forward.x, forward.y, forward.z]);
       gl.uniformMatrix3fv(basis, false, axes);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -143,9 +213,9 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
   overlay.title = "Drag to rotate · Ctrl or ⌘ + scroll, or pinch, to zoom · Double-click to fit";
   for (const c of [surface, overlay]) c.setAttribute("aria-hidden", "true");
   // An abort (unmount or a stalled load) rejects the wait instead of leaving it pending.
-  function loadImage(size) {
+  function loadImage(name) {
     const img = new Image();
-    img.src = `/textures/earth-atlas-${size}.webp`;
+    img.src = `/textures/${name}.webp`;
     return new Promise((resolve, reject) => {
       const stop = () => reject(signal.reason);
       if (signal.aborted) return stop();
@@ -154,11 +224,14 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
         .finally(() => signal.removeEventListener("abort", stop));
     });
   }
+  // Terrain stops at 2048 pixels; the lights have a 4096 level for close views.
+  const loadMaps = size => Promise.all([
+    loadImage(`earth-surface-${Math.min(size, 2048)}`), loadImage(`earth-night-${size}`)]);
   try {
-    const image = await loadImage(1024);
+    const maps = await loadMaps(1024);
     signal.throwIfAborted();
     if (gl.isContextLost()) throw Error("WebGL context lost");
-    return build(earthSurface(gl, image));
+    return build(earthSurface(gl, maps));
   } catch (error) {
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     throw error;
@@ -192,12 +265,12 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       refining = true;
       atlasSize = size;
       try {
-        const image = await loadImage(size);
+        const maps = await loadMaps(size);
         if (!signal.aborted && !listeners.signal.aborted) {
-          earth.upload(image);
+          earth.upload(maps);
           invalidate();
         }
-      } catch { /* Keep the available atlas when optional detail fails. */ }
+      } catch { /* Keep the available maps when optional detail fails. */ }
       finally { refining = false; }
     }
 
@@ -243,17 +316,17 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       ctx.lineWidth = 1;
       const boost = tactical ? 1.6 : 1;
       for (const g of graticule) {
-        ctx.strokeStyle = `rgba(150,214,222,${[.05, .11, .2][g.rank] * boost})`;
+        ctx.strokeStyle = `rgba(148,163,184,${[.08, .11, .14][g.rank] * boost})`;
         surfaceLine(g.line);
       }
       if (!tactical || !hq) return;
       // Range rings around the protected site, as on an overhead tactical display.
       ctx.setLineDash([3, 4]);
-      ctx.strokeStyle = "rgba(155,230,229,.42)";
+      ctx.strokeStyle = "rgba(203,213,225,.38)";
       rings.forEach(r => surfaceLine(r.line));
       ctx.setLineDash([]);
       ctx.font = "500 10px ui-monospace, Menlo, monospace";
-      ctx.fillStyle = "rgba(178,237,235,.75)";
+      ctx.fillStyle = "rgba(214,221,230,.78)";
       for (const r of rings) {
         if (r.label.dot(forward) <= .05) continue;
         const p = project(r.label);
@@ -262,7 +335,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
     }
     // Compass bezel around the limb and a faint aim reticle at the view center.
     function drawHud() {
-      ctx.strokeStyle = "rgba(160,205,215,.30)";
+      ctx.strokeStyle = "rgba(148,163,184,.26)";
       ctx.lineWidth = 1;
       if (radius * 2 < Math.min(width, height) * 1.02) {
         ctx.beginPath();
@@ -274,11 +347,11 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
         }
         ctx.stroke();
         ctx.font = "600 9px ui-monospace, Menlo, monospace";
-        ctx.fillStyle = "rgba(190,225,230,.55)";
+        ctx.fillStyle = "rgba(203,213,225,.6)";
         ctx.fillText("N", cx - 3, cy - radius - 18);
       }
       const g = 5, l = 13;
-      ctx.strokeStyle = tactical ? "rgba(155,230,229,.65)" : "rgba(190,225,230,.30)";
+      ctx.strokeStyle = tactical ? "rgba(203,213,225,.6)" : "rgba(148,163,184,.28)";
       ctx.beginPath();
       for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
         ctx.moveTo(cx + dx*g, cy + dy*g); ctx.lineTo(cx + dx*l, cy + dy*l);
@@ -288,11 +361,10 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
         ctx.beginPath(); ctx.arc(cx, cy, 22, 0, 2*Math.PI); ctx.stroke();
       }
     }
-    const routeColor = r => r.color || (r.live ? colors.live : colors[r.sev]);
     function beam(route, index, progress) {
       const points = route.path.map(project);
-      const color = routeColor(route);
       const dim = selected && route.city !== selected;
+      const strength = dim ? .25 : 1;
       ctx.beginPath();
       let pen = false;
       for (const p of points) {
@@ -302,32 +374,55 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
         pen = p.visible;
       }
       ctx.lineCap = "round";
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = dim ? .25 : route.live ? .42 : .84;
-      ctx.lineWidth = route.weight; ctx.stroke();
+      const stroke = (color, width, alpha) => {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.globalAlpha = alpha * strength; ctx.stroke();
+      };
+      // Soft additive glow, the mid-tone body, then a tight bright core.
+      ctx.globalCompositeOperation = "lighter";
+      stroke(CRIMSON_MID, route.weight + 9, .08);
+      stroke(CRIMSON_MID, route.weight + 4, .17);
+      ctx.globalCompositeOperation = "source-over";
+      stroke(CRIMSON_MID, route.weight + .7, route.live ? .7 : .92);
+      stroke(CRIMSON, Math.max(.9, route.weight * .6), 1);
+      // Dashes drift from the source to the target.
+      ctx.globalCompositeOperation = "lighter";
+      ctx.setLineDash([9, 19]);
+      ctx.lineDashOffset = -((phase * 36 + index * 11) % 28);
+      stroke("#ff6b73", Math.max(1, route.weight * .7), .7);
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
       // A comet runs from the source toward the target. A live country is a stream of them, denser with volume.
       const comets = route.live ? Math.min(6, 2 + Math.floor(Math.log10(1 + route.events))) : 1;
       for (let n = 0; n < comets; n++)
-        comet(points, route, color, dim, progress ?? ((phase * .36 + index * .21 + n / comets) % 1));
+        comet(points, route, dim, progress ?? ((phase * .36 + index * .21 + n / comets) % 1));
+      ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
     }
-    function comet(points, route, color, dim, t) {
+    function comet(points, route, dim, t) {
       const head = Math.min(64, Math.floor(t * 64));
       for (let k = Math.max(1, head - 9); k <= head; k++) {
         const a = points[k - 1], b = points[k];
         if (!a.visible || !b.visible) continue;
         ctx.globalAlpha = (dim ? .25 : .85) * (1 - (head - k) / 10);
         ctx.lineWidth = route.weight + 1.2;
-        ctx.strokeStyle = "#ffe9d2";
+        ctx.strokeStyle = "#ff8a90";
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       }
       const pulse = points[head];
       if (pulse.visible) {
-        ctx.globalAlpha = dim ? .12 : .3;
-        dot(pulse.x, pulse.y, 4.2, color);
+        glow(pulse.x, pulse.y, 8, dim ? .2 : .75);
         ctx.globalAlpha = dim ? .35 : 1;
-        dot(pulse.x, pulse.y, 1.7, "#fff4e6");
+        dot(pulse.x, pulse.y, 1.7, "#ffe1e3");
       }
+    }
+    // Radial bloom around a point; the caller sets the composite mode.
+    function glow(x, y, r, alpha) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(255,46,59,.85)");
+      g.addColorStop(.45, "rgba(220,38,38,.32)");
+      g.addColorStop(1, "rgba(220,38,38,0)");
+      ctx.globalAlpha = alpha;
+      dot(x, y, r, g);
     }
 
     function draw() {
@@ -351,30 +446,38 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       const labels = [...stage.parentElement.querySelectorAll(".orbit-zoom")]
         .map(n => n.getBoundingClientRect()).filter(r => r.width && r.top < base.bottom && r.bottom > base.top)
         .map(r => ({ x: r.left - base.left - 4, y: r.top - base.top - 4, w: r.width + 8, h: r.height + 8 }));
-      function label(p, name, color, city, count) {
+      function label(p, name, city, count) {
         ctx.font = "500 11px ui-monospace, Menlo, monospace";
         const extra = count ? ctx.measureText(`  ${count}`).width : 0;
-        const w = ctx.measureText(name).width + extra + 13;
+        const w = ctx.measureText(name).width + extra + 18;
         const x = p.x + w + 13 < width ? p.x + 10 : p.x - w - 10;
-        const y = [p.y - 15, p.y + 4, p.y - 30].find(y =>
-          y > 24 && y+16 < height-23 && !labels.some(b => x < b.x + b.w + 2 && x+w+2 > b.x && y < b.y + (b.h || 17) && y+17 > b.y));
+        const y = [p.y - 17, p.y + 5, p.y - 37].find(y =>
+          y > 24 && y+18 < height-23 && !labels.some(b => x < b.x + b.w + 2 && x+w+2 > b.x && y < b.y + (b.h || 19) && y+19 > b.y));
         if (y === undefined || x < 2 || x + w > width - 2) return;
         const box = { x, y, w };
         labels.push(box);
         if (city) hits.push({ box, city });
         const strong = !selected || city === selected || !city;
         ctx.globalAlpha = strong ? 1 : .55;
-        ctx.fillStyle = "rgba(5,13,19,.82)"; ctx.beginPath(); ctx.roundRect(x,y,w,16,3); ctx.fill();
-        ctx.fillStyle = color; ctx.fillRect(x, y + 3, 2, 10);
-        ctx.fillStyle = "#eef4f5"; ctx.fillText(name, x+7, y+11.5);
-        if (count) { ctx.fillStyle = "rgba(190,210,216,.8)"; ctx.fillText(`  ${count}`, x + 7 + w - extra - 13, y + 11.5); }
+        // Dark glass pill with a thin crimson border.
+        ctx.beginPath(); ctx.roundRect(x, y, w, 18, 9);
+        ctx.fillStyle = "rgba(13,14,18,.86)"; ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = !city || city === selected ? CRIMSON : "rgba(220,38,38,.6)"; ctx.stroke();
+        ctx.fillStyle = "#f5f6f8"; ctx.fillText(name, x+9, y+12.5);
+        if (count) { ctx.fillStyle = "#b6bdc8"; ctx.fillText(`  ${count}`, x + w - extra - 9, y + 12.5); }
         ctx.globalAlpha = 1;
       }
       if (target) {
         const p = project(target);
         if (p.visible) {
           const { x, y } = p;
-          ctx.strokeStyle = "#9be6e5"; ctx.lineWidth = 1.2; ctx.beginPath();
+          ctx.globalCompositeOperation = "lighter"; glow(x, y, 17, .7); ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 1;
+          const beat = (phase * .55) % 1;
+          ctx.strokeStyle = CRIMSON; ctx.lineWidth = 1.1; ctx.globalAlpha = (1 - beat) * .7;
+          ctx.beginPath(); ctx.arc(x, y, 6 + beat * 18, 0, 2*Math.PI); ctx.stroke();
+          ctx.globalAlpha = 1; ctx.strokeStyle = "#e5e7eb"; ctx.lineWidth = 1.2; ctx.beginPath();
           ctx.arc(x, y, 6.4, 0, 2*Math.PI); ctx.stroke();
           ctx.beginPath();
           for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
@@ -389,28 +492,32 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
             ctx.arc(x, y, 15, a0, a0 + .7);
           }
           ctx.stroke(); ctx.globalAlpha = 1;
-          dot(x,y,1.8,"#d7ffff"); label(p, "HQ", "#9be6e5");
+          dot(x, y, 3, CRIMSON); dot(x, y, 1.1, "#fff"); label(p, "HQ");
         }
       }
       const sorted = selected ? [...routes].sort((a,b) => Number(b.city === selected) - Number(a.city === selected)) : routes;
       sorted.forEach((r, i) => {
         const p = project(r.source);
         if (!p.visible) return;
-        const color = routeColor(r);
         const size = 1 + .25 * Math.log2(1 + r.events);
-        // Expanding ripple from each origin, staggered so they do not beat together.
-        const f = (phase * .55 + i * .37) % 1;
-        ctx.strokeStyle = color; ctx.lineWidth = 1.1;
-        ctx.globalAlpha = (1 - f) * (selected && r.city !== selected ? .2 : .6);
-        ctx.beginPath(); ctx.arc(p.x, p.y, 3 + f * 13 * size, 0, 2*Math.PI); ctx.stroke();
-        ctx.globalAlpha = .22; dot(p.x, p.y, 4.5 + size, color);
-        ctx.globalAlpha = 1; dot(p.x, p.y, 3, color);
-        dot(p.x, p.y, 1.1, "#fff2dc");
+        const faint = selected && r.city !== selected;
+        ctx.globalCompositeOperation = "lighter";
+        glow(p.x, p.y, 8 + size * 2, faint ? .18 : .7);
+        ctx.globalCompositeOperation = "source-over";
+        // Two concentric ripples from each origin, staggered so sources do not beat together.
+        for (let ring = 0; ring < 2; ring++) {
+          const f = (phase * .55 + i * .37 + ring * .5) % 1;
+          ctx.strokeStyle = CRIMSON; ctx.lineWidth = 1.1;
+          ctx.globalAlpha = (1 - f) * (faint ? .2 : .65);
+          ctx.beginPath(); ctx.arc(p.x, p.y, 3 + f * 13 * size, 0, 2*Math.PI); ctx.stroke();
+        }
+        ctx.globalAlpha = 1; dot(p.x, p.y, 3.2, CRIMSON);
+        dot(p.x, p.y, 1.2, "#ffe1e3");
         if (r.city === selected) {
           ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.2;
           ctx.beginPath(); ctx.arc(p.x, p.y, 9 + size * 2, 0, 2*Math.PI); ctx.stroke();
         }
-        label(p, r.city, color, r.city, r.events);
+        label(p, r.city, r.city, r.events);
         hits.push({ ...p, city: r.city });
       });
     }
@@ -518,7 +625,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       if (!pointers.delete(e.pointerId)) return;
       if (e.type === "pointerup" && gesture && !gesture.moved) {
         const hit = hits.find(p => p.box
-          ? e.offsetX >= p.box.x && e.offsetX <= p.box.x+p.box.w && e.offsetY >= p.box.y && e.offsetY <= p.box.y+16
+          ? e.offsetX >= p.box.x && e.offsetX <= p.box.x+p.box.w && e.offsetY >= p.box.y && e.offsetY <= p.box.y+18
           : Math.hypot(p.x - e.offsetX, p.y - e.offsetY) < 13);
         if (hit) select(hit.city);
       }

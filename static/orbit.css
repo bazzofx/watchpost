@@ -31,7 +31,7 @@
 .orbit-beams:active { cursor: grabbing; }
 .orbit-zoom, .orbit-caption, #map-side h3, .orbit-metrics dt,
 .orbit-swatches, .orbit-key summary, #map-unknown { font-family: var(--mono); }
-.orbit-hq { display: inline-block; height: 7px; width: 7px; border: 1px solid var(--ink-2); transform: rotate(45deg); }
+.orbit-hq { display: inline-block; height: 7px; width: 7px; border: 1px solid #ff2e3b; transform: rotate(45deg); }
 .orbit-zoom { position: absolute; left: 10px; bottom: 8px; display: flex; overflow: hidden;
   border: 1px solid var(--line-3); border-radius: 5px; background: var(--panel); }
 .orbit-zoom[hidden] { display: none; }
@@ -71,18 +71,9 @@
 #p-map .sev-low, #p-map .sev-info { color: #95abb9; }
 .orbit-key summary, #map-unknown { color: var(--muted); font-size: 9px; }
 .orbit-key summary { cursor: pointer; }
-#map .worldmap .arc { stroke-dasharray: none; animation: none; }
-#map .worldmap .s-critical { stroke: #ff6b60; }
-#map .worldmap .s-high { stroke: #ffb55a; }
-#map .worldmap .s-medium { stroke: #e4d7ac; }
-#map .worldmap :is(.s-info, .s-low) { stroke: #95abb9; }
-#map .worldmap .live-arc, .stage-flat .live-arc { stroke: #6fb7ff; stroke-dasharray: 2 2.2; animation: flow 1.4s linear infinite; }
-#map .worldmap .live-mk { color: #6fb7ff; }
-.orbit-swatches .orbit-live { background: #6fb7ff; }
+.orbit-swatches .orbit-live { background: #ff2e3b; }
 #map .mk { cursor: pointer; }
 #map .mk.is-selected .core { stroke: #fff; stroke-width: 2; }
-#map .worldmap .hq .ring { color: #9be6e5; stroke: #9be6e5; }
-#map .worldmap .hq .core { fill: #9be6e5; }
 #p-map :focus-visible { outline-offset: -2px; }
 @media (min-width: 761px) { .orbit-key summary { display: none; } }
 @media (min-width: 1101px) { #p-feed { height: calc(var(--orbit-height) + 232px); } }
