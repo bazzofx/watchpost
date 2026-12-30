@@ -102,7 +102,7 @@ Read **How rules change** before any rule card. A rule change, a tuning exceptio
 
 Each built-in rule is a card: plain-language description, ATT&CK techniques, alert-grouping fields (deduplication only), parameters, analyst feedback (true positive, false positive, benign, precision), and the latest scenario evaluation (detected, missed, false positives, recall, precision). The pill on the card is the noise-lab verdict. **History** opens the parameter history. **Propose change** is absent.
 
-The fifteen built-in rules are `brute_force_ip`, `password_spray`, `account_repeated_failures`, `success_after_failures`, `off_hours_privileged_login`, `web_scanner`, `firewall_port_sweep`, `impossible_geo_login`, `privilege_escalation_after_login`, `cloud_iam_change_by_new_principal`, `data_exfil_volume`, `unsanctioned_cloud_service`, `cloud_logging_disabled`, `admin_action_from_new_source`, and `log_source_silent`.
+The eighteen built-in rules are `brute_force_ip`, `password_spray`, `account_repeated_failures`, `success_after_failures`, `off_hours_privileged_login`, `web_scanner`, `firewall_port_sweep`, `impossible_geo_login`, `privilege_escalation_after_login`, `cloud_iam_change_by_new_principal`, `data_exfil_volume`, `unsanctioned_cloud_service`, `cloud_logging_disabled`, `admin_action_from_new_source`, `server_egress_new_dest`, `local_account_created`, `privileged_account_creation`, and `log_source_silent`.
 
 This view proves detections are pure functions with visible parameters, and that tuning is a reviewed change with a backtest, not an edit in production.
 

@@ -33,6 +33,7 @@ TECHNIQUES = {
     "T1078.003": ("Valid Accounts: Local Accounts", "Initial Access"),
     "T1078.004": ("Valid Accounts: Cloud Accounts", "Initial Access"),
     "T1098.001": ("Account Manipulation: Additional Cloud Credentials", "Persistence"),
+    "T1136.001": ("Create Account: Local Account", "Persistence"),
     "T1136.003": ("Create Account: Cloud Account", "Persistence"),
     "T1548.003": ("Abuse Elevation Control Mechanism: Sudo and Sudo Caching", "Privilege Escalation"),
     "T1685": ("Disable or Modify Tools", "Defense Impairment"),

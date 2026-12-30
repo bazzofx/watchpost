@@ -12,7 +12,7 @@ The database is one SQLite file. The default path is `data/watchpost.db` (`SIEM_
 | Config | `config.py` | Environment variables only. No hard-coded secrets |
 | Parse | `normalize.py` | Turn a payload into events or rejections |
 | Ingest and detection | `engine.py` | Store a batch, run rules, open or extend alerts, correlate |
-| Rules | `rules.py` | Fifteen built-in pure functions. Each returns findings |
+| Rules | `rules.py` | Seventeen built-in pure functions. Each returns findings |
 | Extra rules | `sigma.py`, `search_rules.py` | Imported Sigma rules and promoted hunts. Same finding shape |
 | Grouping | `grouping.py` | Optional reviewed fields that replace an alert's dedup key |
 | Correlation | `correlate.py` | Pure grouping of alerts into incidents |

@@ -194,7 +194,7 @@ class ScenarioTechniqueTests(unittest.TestCase):
         layer = {t["techniqueID"]: t for t in attack.navigator_layer(result)["techniques"]}
         self.assertIn(by_id["T1190"]["why"], layer["T1190"]["comment"])
         self.assertNotIn("never exploits", layer["T1110"]["comment"])
-        self.assertEqual(len(attack.TECHNIQUES), 20)  # cloud-log and log-source rules, now T1685.002 and T1685
+        self.assertEqual(len(attack.TECHNIQUES), 21)  # T1136.001 came with the local account rules
         self.assertEqual(result["summary"]["levels"],
                          {"validated": len(attack.TECHNIQUES) - 2, "mapped": 2, "disabled": 0, "gap": 0})
         # Each of those rules proves its technique with its own scenario, not by borrowing another rule's.

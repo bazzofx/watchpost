@@ -10,6 +10,7 @@ Rules are deliberately simple, threshold-based, and explainable. No machine lear
 """
 
 import ipaddress
+import re
 from collections import Counter, defaultdict, deque
 
 from . import geo
@@ -212,6 +213,29 @@ DEFAULT_RULES = [
         "severity": "high",
         "params": {"history_seconds": 604800, "min_prior_egress": 3, "window_seconds": 3600,
                    "internal_cidrs": [], "ignore_dest": [], "ignore_ips": [], "ignore_users": []},
+    },
+    {
+        "id": "local_account_created",
+        "name": "Local account created",
+        "description": "Fires when useradd or adduser records a new local account on a Linux host, whoever ran it and "
+                       "however they got root. Service accounts are skipped: a UID from 1 to 999 with a nologin or "
+                       "false shell, which is what package installs create. UID 0 is never skipped. Add expected "
+                       "account names to `ignore_users`.",
+        "techniques": techniques("T1136.001"),
+        "severity": "medium",
+        "params": {"ignore_ips": [], "ignore_users": []},
+    },
+    {
+        "id": "privileged_account_creation",
+        "name": "Account created through sudo",
+        "description": "Fires when a sudo command runs useradd or adduser and the account it names is created on the "
+                       "same host within `window_seconds`. The alert holds the command, the root session it opened, "
+                       "and the new account. It shares its host with the 'Local account created' alert for the same "
+                       "account, so the two open one incident. Commands typed inside a root shell are not in the sudo "
+                       "log and do not match. `ignore_users` covers the account that ran sudo and the new account.",
+        "techniques": techniques("T1136.001", "T1548.003"),
+        "severity": "high",
+        "params": {"window_seconds": 180, "ignore_ips": [], "ignore_users": []},
     },
     {
         "id": "log_source_silent",
@@ -1062,6 +1086,86 @@ def server_egress_new_dest(events, params):
     return findings
 
 
+# The line useradd writes: "new user: name=bob, UID=1004, GID=1004, home=/home/bob, shell=/bin/sh, from=/dev/pts/4".
+# Other user_created events (Windows 4720, cloud) do not have it and are not local Linux accounts.
+_NEW_USER = re.compile(r"\bnew user: name=")
+_NEW_USER_FIELD = re.compile(r"\b(UID|shell|from)=([^,\s]*)")
+_NO_LOGIN_SHELLS = ("nologin", "false")
+_USERADD_COMMAND = re.compile(r"\bCOMMAND=(?:.*?[\s/;&|\"'])?(?:useradd|adduser)\s(?P<args>.*)", re.S)
+_COMMAND_WORDS = re.compile(r"[\s;&|\"']+")
+_SESSION_BY = re.compile(r"\bby (?P<user>[^\s(]+)\(uid=")
+
+
+def _new_accounts(events, params):
+    """[(event, {"UID", "shell", "from"})] for local accounts created with a host and a name."""
+    return [(e, dict(_NEW_USER_FIELD.findall(e["message"]))) for e in _filtered(events, params, "user_created")
+            if e.get("user") and e.get("host") and _NEW_USER.search(e.get("message") or "")]
+
+
+def _is_service_account(fields):
+    uid = fields.get("UID", "")
+    return (uid.isascii() and uid.isdigit() and 0 < int(uid) < 1000
+            and fields.get("shell", "").rsplit("/", 1)[-1] in _NO_LOGIN_SHELLS)
+
+
+def _account_details(fields):
+    return (f"UID {fields.get('UID') or 'unknown'}, shell {fields.get('shell') or 'unknown'}, "
+            f"terminal {fields.get('from') or 'unknown'}")
+
+
+def local_account_created(events, params):
+    findings = []
+    for event, fields in _new_accounts(events, params):
+        if _is_service_account(fields):
+            continue
+        findings.append(_finding(
+            f"{_ascii_fold(event['host'])}|{_ascii_fold(event['user'])}", [event],
+            f"Local account {event['user']} created on {event['host']}",
+            f"The account {event['user']} was created on {event['host']} at {event['ts']} "
+            f"({_account_details(fields)}). Confirm who asked for it.",
+        ))
+    return findings
+
+
+def privileged_account_creation(events, params):
+    window = params["window_seconds"]
+    commands, sessions = defaultdict(list), defaultdict(list)
+    for event in _filtered(events, params, "privilege_escalation"):
+        found = _USERADD_COMMAND.search(event.get("message") or "")
+        if found and event.get("host"):
+            commands[_ascii_fold(event["host"])].append((event, set(_COMMAND_WORDS.split(found["args"]))))
+    if not commands:
+        return []
+    for event in _filtered(events, params, "privilege_use"):
+        if event.get("host"):
+            sessions[_ascii_fold(event["host"])].append(event)
+    findings = []
+    for event, fields in _new_accounts(events, params):
+        host, created = _ascii_fold(event["host"]), _epoch(event)
+        # The terminal cannot join the lines: sudo gives the command a terminal of its own. The name can.
+        command = next((c for c, words in reversed(commands[host])
+                        if event["user"] in words and 0 <= created - _epoch(c) <= window), None)
+        if command is None:
+            continue
+        actor = command.get("user") or "an unknown account"
+        for session in sessions[host]:
+            opened_by = _SESSION_BY.search(session.get("message") or "")
+            if (_epoch(command) <= _epoch(session) <= created
+                    and opened_by and _ascii_fold(opened_by["user"]) == _ascii_fold(actor)):
+                evidence = [command, session, event]
+                break
+        else:
+            evidence = [command, event]
+        findings.append(_finding(
+            f"{host}|{_ascii_fold(event['user'])}", evidence,
+            f"{actor} used sudo to create account {event['user']} on {event['host']}",
+            f"{actor} ran an account creation command as root on {event['host']} at {command['ts']}, and the account "
+            f"{event['user']} was created {created - _epoch(command):,.0f}s later ({_account_details(fields)}; "
+            f"window {window}s). Confirm that {actor} was meant to do this.",
+        ))
+    return findings
+
+
 RULE_FUNCTIONS = {
     "brute_force_ip": brute_force_ip,
     "password_spray": password_spray,
@@ -1078,6 +1182,8 @@ RULE_FUNCTIONS = {
     "cloud_logging_disabled": cloud_logging_disabled,
     "admin_action_from_new_source": admin_action_from_new_source,
     "server_egress_new_dest": server_egress_new_dest,
+    "local_account_created": local_account_created,
+    "privileged_account_creation": privileged_account_creation,
     "log_source_silent": log_source_silent,
 }
 

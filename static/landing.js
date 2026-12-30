@@ -25,6 +25,7 @@ const RULE_WORDS = {
   cloud_iam_change_by_new_principal: "Cloud IAM change by a new account", data_exfil_volume: "Large data transfer out",
   unsanctioned_cloud_service: "Unsanctioned cloud service", cloud_logging_disabled: "Cloud audit logging stopped",
   admin_action_from_new_source: "Admin action from a new address", log_source_silent: "Log source went silent",
+  local_account_created: "Local account created", privileged_account_creation: "Account created through sudo",
 };
 const ruleName = (id) => RULE_WORDS[id] || String(id || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const KEY = { composite: "Globe: where attacks come from", graph: "Graph: how alerts link into incidents" };

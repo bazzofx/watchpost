@@ -13,11 +13,12 @@ from .helpers import ServerTestCase
 
 WITHDRAWN = ("credential_stuffing", "lateral_movement", "dns_exfil", "ransomware_precursors")
 FIXED_NOW = datetime(2026, 11, 18, 12, 0, tzinfo=timezone.utc)
-DEMO_HASH = "a751f0544fbb62499ca26c5f39433ec208fc85cbeb99f47bc873ac370154e004"
+DEMO_HASH = "3b1471cc70010fffc860969c2f7d1c3a26ecbef6291dfbc7af49d601f524c927"
 ATTACKS = (
     "brute_force", "password_spray", "compromise", "off_hours_admin", "web_scan", "port_sweep",
     "impossible_travel", "privilege_escalation", "cloud_new_principal", "exfiltration", "shadow_it",
     "logging_disabled", "log_source_stops", "admin_new_source", "server_egress_c2",
+    "account_creation",
 )
 BENIGN_FIRES = (
     "noisy_scanner", "noisy_scanner_repeat", "stale_password_device", "password_expiry_nat",
@@ -53,6 +54,8 @@ DEMO_EVIDENCE = (
     ("cloud_logging_disabled", "svc-deploy-tmp", [219, 220]),
     ("admin_action_from_new_source", "ops-admin|198.51.100.77", [392, 393]),
     ("server_egress_new_dest", "web01|198.51.100.222", [400, 401]),
+    ("local_account_created", "app01|support2", [404]),
+    ("privileged_account_creation", "app01|support2", [402, 403, 404]),
 )
 
 
@@ -70,7 +73,7 @@ class WithdrawnScenarioTests(unittest.TestCase):
         digest = hashlib.sha256(json.dumps(built, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         self.assertEqual(digest, DEMO_HASH)
         self.assertEqual(list(built), list(simulate.DEMO_SCENARIOS))
-        self.assertEqual(sum(len(events) for events in built.values()), 401)
+        self.assertEqual(sum(len(events) for events in built.values()), 404)
 
         conn = connect(":memory:")
         self.addCleanup(conn.close)
@@ -87,9 +90,9 @@ class WithdrawnScenarioTests(unittest.TestCase):
             rows.append((alert["rule_id"], alert["group_key"], ids))
         self.assertEqual(tuple(rows), DEMO_EVIDENCE)
 
-    def test_the_lab_recovers_fifteen_attacks_and_eight_benign_fires(self):
+    def test_the_lab_recovers_sixteen_attacks_and_eight_benign_fires(self):
         self.assertEqual([name for name, spec in simulate.SCENARIOS.items() if spec["malicious"]], list(ATTACKS))
-        self.assertEqual(len(simulate.SCENARIOS), 33)
+        self.assertEqual(len(simulate.SCENARIOS), 36)
         conn = connect(":memory:")
         self.addCleanup(conn.close)
         init_schema(conn)
@@ -99,13 +102,13 @@ class WithdrawnScenarioTests(unittest.TestCase):
         scenarios = [{"name": name, "malicious": spec["malicious"], "expected_rules": list(spec["expected"])}
                      for name, spec in simulate.SCENARIOS.items()]
         strip = improve.lab_strip(lab["rules"], scenarios)
-        self.assertEqual(strip["scenarios"], 33)
-        self.assertEqual(strip["attacks"], 15)
-        self.assertEqual(strip["detected_attacks"], 15)
+        self.assertEqual(strip["scenarios"], 36)
+        self.assertEqual(strip["attacks"], 16)
+        self.assertEqual(strip["detected_attacks"], 16)
         self.assertEqual(strip["missed"], [])
         self.assertEqual(strip["false_positives"], 8)
         self.assertEqual(tuple(strip["false_positive_scenarios"]), BENIGN_FIRES)
-        self.assertEqual(coverage["summary"]["levels"]["validated"], 18)
+        self.assertEqual(coverage["summary"]["levels"]["validated"], 19)
         self.assertEqual(coverage["summary"]["levels"]["mapped"], 2)
 
         layer = attack.navigator_layer(coverage)

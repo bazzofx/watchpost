@@ -433,6 +433,45 @@ def server_egress_known_dest(day, rng):
     return [{**e, "source": "demo:server_egress_known_dest"} for e in events]
 
 
+
+def _sudo(ts, scenario, user, ip, command, host="app01"):
+    """The two lines sudo logs for a command. Real ones carry no address; the rules do not read it."""
+    return [
+        _event(ts, scenario, "privilege_escalation", user, ip, host=host,
+               message=f"[SYNTHETIC] {user} : TTY=pts/3 ; PWD=/home/{user} ; USER=root ; COMMAND={command}"),
+        _event(ts, scenario, "privilege_use", "root(uid=0)", ip, host=host,
+               message=f"[SYNTHETIC] pam_unix(sudo:session): session opened for user root(uid=0) by {user}(uid=1000)"),
+    ]
+
+
+def _new_user(ts, scenario, name, ip, uid, shell, terminal, host="app01"):
+    return _event(ts, scenario, "user_created", name, ip, host=host,
+                  message=f"[SYNTHETIC] new user: name={name}, UID={uid}, GID={uid}, home=/home/{name}, "
+                          f"shell={shell}, from={terminal}")
+
+
+def account_creation(day, rng):
+    """ivan's account runs useradd through sudo on app01, and a login account that nobody asked for appears."""
+    start = _at(day, 21, 15)
+    return [*_sudo(start, "account_creation", "ivan", "10.0.1.28", "/usr/sbin/useradd support2"),
+            _new_user(start, "account_creation", "support2", "10.0.1.28", 1004, "/bin/sh",
+                      "/dev/pts/4")]
+
+
+def package_service_account(day, rng):
+    """An administrator installs a database, and the package creates the account its service runs as."""
+    start = _at(day, 11, 0)
+    return [*_sudo(start, "package_service_account", "grace", "10.0.1.26", "/usr/bin/apt install postgresql"),
+            _new_user(start + timedelta(seconds=20), "package_service_account", "postgres", "10.0.1.26", 120,
+                      "/usr/sbin/nologin", "none")]
+
+
+def useradd_existing_account(day, rng):
+    """An administrator runs useradd for an account that already exists. useradd refuses and nothing is created."""
+    return _sudo(_at(day, 11, 30), "useradd_existing_account", "grace", "10.0.1.26",
+                 "/usr/sbin/useradd deploy")
+
+
 # expected: rule_id -> group_key the alert should be keyed on. Anything else firing is a false positive.
 SCENARIOS = {
     "baseline": {"build": baseline, "malicious": False, "expected": {},
@@ -490,6 +529,11 @@ SCENARIOS = {
                          "expected": {"server_egress_new_dest": "web01|198.51.100.222"},
                          "description": "web01 fetches from one package mirror each morning; at 19:10 the "
                                         "compromised app beacons out on 443 to an address it has never reached."},
+    "account_creation": {"build": account_creation, "malicious": True,
+                         "expected": {"local_account_created": "app01|support2",
+                                      "privileged_account_creation": "app01|support2"},
+                         "description": "ivan runs useradd through sudo on app01 and the login account support2 is "
+                                        "created. Two alerts, one incident."},
 }
 
 # ATT&CK techniques each labeled attack's events actually exercise, for the coverage view. A rule that
@@ -516,6 +560,7 @@ SCENARIO_TECHNIQUES = {
     "admin_new_source": ["T1078.004"],
     # A server beaconing out to a never-seen address: the C2 / reverse-shell channel of a web-app compromise.
     "server_egress_c2": ["T1048"],
+    "account_creation": ["T1136.001", "T1548.003"],
 }
 for _name, _techniques in SCENARIO_TECHNIQUES.items():
     SCENARIOS[_name]["techniques"] = _techniques
@@ -588,6 +633,16 @@ SCENARIOS.update({
         "lookalike_of": "server_egress_new_dest",
         "description": "web01 reaches its usual package mirror each morning, tonight included. A beacon to a "
                        "never-seen external address would alert."},
+    "package_service_account": {
+        "build": package_service_account, "malicious": False, "expected": {},
+        "lookalike_of": "local_account_created",
+        "description": "An administrator installs a database package, which creates its own service account without a "
+                       "login shell."},
+    "useradd_existing_account": {
+        "build": useradd_existing_account, "malicious": False, "expected": {},
+        "lookalike_of": "privileged_account_creation",
+        "description": "An administrator runs useradd through sudo for an account that already exists, so no account "
+                       "is created."},
 })
 
 
