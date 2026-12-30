@@ -6,15 +6,23 @@ import unittest
 import urllib.error
 import urllib.request
 from http.cookiejar import CookieJar
+from pathlib import Path
 
 os.environ.setdefault("SIEM_PBKDF2_ITERATIONS", "1000")  # fast hashing for tests only
 
 from watchpost.config import Config  # noqa: E402
 from watchpost.server import make_server  # noqa: E402
+from watchpost.static_assets import CONSOLE_SCRIPTS  # noqa: E402
 
 ADMIN_PW = "admin-test-password-1"
 ANALYST_PW = "analyst-test-password-1"
 VIEWER_PW = "viewer-test-password-1"
+
+
+def app_source():
+    """The console script as the browser gets it from /app.js."""
+    static = Path(__file__).resolve().parent.parent / "static"
+    return "\n".join((static / name).read_text(encoding="utf-8") for name in CONSOLE_SCRIPTS)
 
 
 class Client:

@@ -226,7 +226,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
   // An abort (unmount or a stalled load) rejects the wait instead of leaving it pending.
   function loadImage(name) {
     const img = new Image();
-    img.src = `/textures/${name}.webp`;
+    img.src = `/images/textures/${name}.webp`;
     return new Promise((resolve, reject) => {
       const stop = () => reject(signal.reason);
       if (signal.aborted) return stop();

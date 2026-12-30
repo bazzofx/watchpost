@@ -4,6 +4,7 @@ from pathlib import Path
 
 from unittest import mock
 
+from tests.helpers import app_source
 from watchpost import attack, engine, geo, improve, incidents, rules, sigma, simulate
 from watchpost.db import connect, init_schema, now_iso
 
@@ -281,7 +282,7 @@ class NavigatorLayerTests(unittest.TestCase):
 
 class CoverageDetailUiTests(unittest.TestCase):
     def test_mapped_reason_is_on_the_detail_and_the_gap_list(self):
-        app = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text()
+        app = app_source()
         detail = app.split("function coverageDetail", 1)[1].split("\nasync function coverageView", 1)[0]
         view = app.split("async function coverageView", 1)[1].split("\n// ---------- health", 1)[0]
         self.assertIn('t.level === "mapped" && t.why', detail)

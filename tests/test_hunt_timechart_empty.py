@@ -8,6 +8,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
+from tests.helpers import app_source
 from watchpost import hunt
 
 from tests.test_hunt_stats import memory_db
@@ -92,7 +93,7 @@ class TimechartEmptyNoteTests(unittest.TestCase):
         self.node = shutil.which("node")
         if self.node is None:
             self.skipTest("node is not installed")
-        self.app = read("app.js")
+        self.app = app_source()
 
     def note(self, data):
         const_line = re.search(r"^const HUNT_TIMECHART_SPANS = \[.*\];$", self.app, re.M)

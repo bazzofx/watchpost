@@ -7,6 +7,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.helpers import app_source
+
 STATIC = Path(__file__).resolve().parent.parent / "static"
 PUBLIC = "Watchpost: an open-source SIEM and SOC console in Python"
 
@@ -69,7 +71,7 @@ process.stdout.write(JSON.stringify(consoleTitle(input.signedIn, input.criticalO
         start = self.dash.index("renderStrip() {")
         strip = self.dash[start:self.dash.index("async pollStory()", start)]
         self.assertIn("document.title = consoleTitle(!!state.user, d ? d.alerts_critical_open : undefined)", strip)
-        login = function_body(read("app.js"), "showLogin")
+        login = function_body(app_source(), "showLogin")
         self.assertLess(login.index("state.user = null"), login.index("document.title = consoleTitle(false)"))
         self.assertIn("document.title = consoleTitle(false)", login)
 

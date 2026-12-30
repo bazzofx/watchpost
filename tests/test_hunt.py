@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-from tests.helpers import ServerTestCase
+from tests.helpers import app_source, ServerTestCase
 from watchpost import hunt
 from watchpost.db import connect, init_schema
 
@@ -373,7 +373,7 @@ class HuntExampleTests(unittest.TestCase):
 
     def test_examples_are_links_on_the_hunt_page(self):
         static = Path(__file__).resolve().parent.parent / "static"
-        app = (static / "app.js").read_text()
+        app = app_source()
         css = (static / "style.css").read_text()
         self.assertIn('id: "hunt-examples"', app)
         self.assertIn("HUNT_EXAMPLES.map(([label, q])", app)
@@ -389,7 +389,7 @@ class HuntUiTests(unittest.TestCase):
 
     def test_hunt_view_is_linked_and_encoded(self):
         static = Path(__file__).resolve().parent.parent / "static"
-        app = (static / "app.js").read_text()
+        app = app_source()
         self.assertIn('<button data-view="hunt">', (static / "index.html").read_text())
         self.assertIn("const huntHref = (q) => `#hunt/${encodeURIComponent(q)}`;", app)
         self.assertIn("hunt: () => huntView(huntQueryFromHash(", app)

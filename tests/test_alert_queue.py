@@ -7,6 +7,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.helpers import app_source
 from watchpost.db import connect, init_schema
 from watchpost.queries import QueryError, list_alerts
 
@@ -70,7 +71,7 @@ class AlertQueueLabelTests(unittest.TestCase):
         self.node = shutil.which("node")
         if self.node is None:
             self.skipTest("node is not installed")
-        self.app = read("app.js")
+        self.app = app_source()
 
     def run_js(self, payload):
         words = re.search(r"^const ALERT_STATUS_WORDS = \{.*?^\};$", self.app, re.S | re.M)
@@ -123,7 +124,7 @@ process.stdout.write(JSON.stringify({
 
 class AlertQueueViewTests(unittest.TestCase):
     def test_the_page_paints_the_label_and_a_reset_before_the_table(self):
-        app = read("app.js")
+        app = app_source()
         body = function_body(app, "alerts")
         self.assertIn("alertQueueParams(alertQueueSaved())", body)
         self.assertIn("alertQueueLabel(params)", body)

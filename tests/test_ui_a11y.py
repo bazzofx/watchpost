@@ -10,6 +10,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.helpers import app_source
+
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
@@ -72,7 +74,7 @@ class IndexLandmarkTests(unittest.TestCase):
 class PanelReadTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_late_success_and_failure_cannot_commit(self):
-        helper = function_body(read("app.js"), "readView")
+        helper = function_body(app_source(), "readView")
         script = r"""
 const assert = require("node:assert/strict");
 const state = { user: {}, view: "events" };
@@ -96,7 +98,7 @@ check().catch(error => { console.error(error); process.exitCode = 1; });
 
 class ShortcutHandlerTests(unittest.TestCase):
     def setUp(self):
-        self.app = read("app.js")
+        self.app = app_source()
 
     def test_typing_targets_are_ignored(self):
         typing = re.search(r"const isTyping = .*", self.app).group(0)
@@ -140,7 +142,7 @@ class ShortcutHandlerTests(unittest.TestCase):
         # Inputs built in JS are wrapped in el("label", ...) on the same line, carry aria-label, or are
         # assigned to a variable that a label wraps later.
         for path in ("app.js", "dashboard.js"):
-            src = read(path)
+            src = app_source() if path == "app.js" else read(path)
             lines = src.splitlines()
             for n, line in enumerate(lines):
                 if not re.search(r'el\("(input|select|textarea)"', line) or 'el("label"' in line or "aria-label" in line:

@@ -2061,7 +2061,7 @@ class Handler(BaseHTTPRequestHandler):
             name = "overview.html"
         if name == "sitemap.xml":
             return self._send(410, b"gone", "text/plain", {"Cache-Control": "no-store"})
-        names = static_assets.CONSOLE_STYLES if path == "/console.css" else (name,)
+        names = static_assets.BUNDLES.get(path, (name,))
         root = STATIC_DIR.resolve()
         paths = tuple(static_assets.public_file(root, filename) for filename in names)
         if None in paths:

@@ -254,7 +254,7 @@ def check_dependencies(db_path):
     details = {
         "python": sys.version.split()[0],
         "sqlite": sqlite3.sqlite_version,
-        "static_assets": (STATIC_DIR / "index.html").exists() and (STATIC_DIR / "app.js").exists(),
+        "static_assets": (STATIC_DIR / "index.html").exists() and (STATIC_DIR / "app" / "main.js").exists(),
     }
     problems = []
     if sys.version_info < (3, 10):

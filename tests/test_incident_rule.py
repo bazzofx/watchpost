@@ -7,6 +7,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.helpers import app_source
 from watchpost import correlate, incidents
 from watchpost.db import connect, init_schema
 
@@ -83,7 +84,7 @@ class CorrelationRulePageTests(unittest.TestCase):
         self.node = shutil.which("node")
         if self.node is None:
             self.skipTest("node is not installed")
-        self.app = read("app.js")
+        self.app = app_source()
 
     def rule(self, incident):
         script = function_body(self.app, "correlationRule") + """

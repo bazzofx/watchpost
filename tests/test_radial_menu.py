@@ -6,6 +6,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.helpers import app_source
+
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 # The console helpers the action lists call, reduced to what decides a label or a greyed wedge.
@@ -36,7 +38,7 @@ class RadialMenuTests(unittest.TestCase):
 
     def test_app_js_can_reach_the_menu_through_the_global_object(self):
         # app.js asks for globalThis.Radial, so a page without radial.js still draws its tables.
-        self.assertIn("globalThis.Radial?.attach", (STATIC / "app.js").read_text(encoding="utf-8"))
+        self.assertIn("globalThis.Radial?.attach", app_source())
         self.assertEqual(self.js("return typeof globalThis.Radial?.attach;"), "function")
 
     def test_the_wheel_runs_clockwise_from_north(self):

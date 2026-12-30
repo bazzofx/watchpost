@@ -10,7 +10,7 @@ from watchpost import attack, engine, improve, rules, simulate, sources, storyli
 from watchpost.db import connect, init_schema, iso, utcnow
 from watchpost.normalize import parse_payload
 
-from .helpers import ServerTestCase
+from .helpers import app_source, ServerTestCase
 
 T0 = datetime(2026, 9, 15, 0, 0, tzinfo=timezone.utc).timestamp()
 DEFAULTS = {r["id"]: r["params"] for r in rules.DEFAULT_RULES}
@@ -427,5 +427,5 @@ class NestedChildrenTests(unittest.TestCase):
         # el() flattens one level, so `.map(x => [el(...), " "])` renders "[object HTMLSpanElement]"; use flatMap.
         import re
         from pathlib import Path
-        app = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text()
+        app = app_source()
         self.assertEqual(re.findall(r"\.map\(\([^)]*\) => \[el\(", app), [])

@@ -102,7 +102,7 @@ class StaticCacheTests(ServerTestCase):
         source = root / "style.css"
         source.write_bytes(b"body { color: black }")
         with patch("watchpost.server.STATIC_DIR", root), patch(
-                "watchpost.static_assets.CONSOLE_STYLES", ("style.css",)):
+                "watchpost.static_assets.BUNDLES", {"/console.css": ("style.css",)}):
             _, _, first = self._open("/console.css")
             source.write_bytes(b"body { color: white }")
             status, body, second = self._open("/console.css", headers={"If-None-Match": first["ETag"]})
@@ -110,7 +110,7 @@ class StaticCacheTests(ServerTestCase):
         self.assertNotEqual(first["ETag"], second["ETag"])
 
     def test_texture_revalidation_skips_the_body(self):
-        path = "/textures/earth-night-1024.webp"
+        path = "/images/textures/earth-night-1024.webp"
         _, _, headers = self._open(path, headers={"Accept-Encoding": "gzip"})
         self.assertIsNone(headers["Content-Encoding"])
         status, body, _ = self._open(path, headers={"If-None-Match": headers["ETag"]})

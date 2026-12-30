@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.helpers import ServerTestCase
+from tests.helpers import app_source, ServerTestCase
 from watchpost.db import connect, init_schema
 from watchpost.engine import seed_rules
 from watchpost.health import (
@@ -106,7 +106,7 @@ class HealthMeansPageTests(unittest.TestCase):
         self.node = shutil.which("node")
         if self.node is None:
             self.skipTest("node is not installed")
-        self.app = read("app.js")
+        self.app = app_source()
 
     def means(self, check):
         script = function_body(self.app, "checkMeans") + """

@@ -12,7 +12,7 @@ from pathlib import Path
 from tests.helpers import ServerTestCase
 from watchpost import geo, stream
 from watchpost.db import iso, utcnow
-from watchpost.static_assets import CONSOLE_STYLES
+from watchpost.static_assets import BUNDLES, CONSOLE_SCRIPTS
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -302,12 +302,13 @@ class StaticAssetTests(unittest.TestCase):
         for attrs, body in scripts:
             self.assertEqual(body.strip(), "", "inline script body")
             src = re.search(r'src="/([^"]+)"', attrs).group(1)
-            self.assertTrue((STATIC / src).is_file(), src)
+            for source in BUNDLES.get(f"/{src}", (src,)):
+                self.assertTrue((STATIC / source).is_file(), source)
         self.assertNotRegex(html, r"\sstyle=", "inline style attribute")
         self.assertNotRegex(html, r"\son[a-z]+=", "inline event handler")
         self.assertNotIn("<style", html)
         for sheet in re.findall(r'href="/([^"]+\.css)"', html):
-            sources = CONSOLE_STYLES if sheet == "console.css" else (sheet,)
+            sources = BUNDLES.get(f"/{sheet}", (sheet,))
             for source in sources:
                 self.assertTrue((STATIC / source).is_file(), source)
 
@@ -320,7 +321,9 @@ class StaticAssetTests(unittest.TestCase):
         self.assertIn("disabled", button[1].split())
 
     def test_js_never_uses_html_injection_or_eval(self):
-        for path in STATIC.glob("*.js"):
+        scripts = [p for p in STATIC.rglob("*.js") if "vendor" not in p.parts]
+        self.assertLessEqual({STATIC / name for name in CONSOLE_SCRIPTS}, set(scripts))
+        for path in scripts:
             text = path.read_text()
             for bad in (".innerHTML", ".outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
                 with self.subTest(file=path.name, pattern=bad):

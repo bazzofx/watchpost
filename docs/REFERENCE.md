@@ -793,7 +793,7 @@ Send `{"value": 0}` the same way to turn it off. A viewer with masking on gets `
 - Pseudonyms over a small username space can be brute-forced by anyone holding the key. The key never leaves the server, but anyone who can read the database file (or the environment) can reverse them.
 - Context still identifies people: timestamps, host names, counts, and patterns in the data remain visible, and a viewer who already knows a username can confirm it by pivoting on it.
 - Text that splits a name or address in unusual ways (escaped, encoded, or broken across tokens) can slip past exact matching.
-- Static UI text (help strings in `app.js`) is not data and is not masked.
+- Static UI text (help strings in `static/app/`) is not data and is not masked.
 
 ### Hunting
 
@@ -1021,7 +1021,7 @@ time window; changing an alert grouping key does not change that incident logic.
 labs/siem/
 ├── main.py, start.sh, run_tests.sh, .replit
 ├── watchpost/          application package
-├── static/             UI: SOC dashboard (dashboard.js, charts.js, map.js) and views (app.js); no inline scripts
+├── static/             UI: SOC dashboard (dashboard.js, charts.js, map.js) and views (app/, served as /app.js); images/; no inline scripts
 ├── samples/            synthetic log files for upload
 ├── scripts/smoke.py    end-to-end smoke check against a real server process
 ├── scripts/loadtest.py seeded load test: ingest, detection, and read-path latency (stdlib only)

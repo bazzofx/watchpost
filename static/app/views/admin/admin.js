@@ -1,0 +1,228 @@
+// static/app/views/admin/admin.js
+// ---------- admin ----------
+// Most actions on the page redraw it, so the open tab is kept here.
+let adminTab = "tokens";
+
+// Admin user management: add an account with one of the existing roles, and set any account's password.
+function setPasswordDialog(user, redraw) {
+  const password = el("input", { name: "new_password", type: "password", required: true, minlength: 12, maxlength: 256, autocomplete: "new-password" });
+  const form = el("form", { class: "row" }, el("label", {}, `New password for ${user.username}`, password), el("button", { type: "submit" }, "Set password"));
+  const body = $("#modal-body");
+  body.replaceChildren(el("h2", {}, "Change password"),
+    el("p", { class: "muted" }, "At least 12 characters. Setting the password signs that account out of every active session."),
+    form);
+  openModal();
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    guarded(async () => {
+      await api(`/api/users/${encodeURIComponent(user.username)}/password`, { method: "POST", body: { new_password: password.value } });
+      $("#modal").close();
+      toast(`Password changed for ${user.username}`);
+      redraw();
+    });
+  });
+  password.focus();
+}
+
+function usersCard(users, redraw) {
+  const me = state.user?.username;
+  const addOut = el("div");
+  const addForm = el("form", { class: "row" },
+    el("label", {}, "Username", el("input", { name: "username", required: true, minlength: 3, maxlength: 32, pattern: "[A-Za-z0-9_]+", autocomplete: "off", placeholder: "letters, digits, underscores" })),
+    el("label", {}, "Role", el("select", { name: "role" },
+      el("option", { value: "analyst" }, "Analyst"), el("option", { value: "viewer" }, "Viewer"), el("option", { value: "admin" }, "Admin"))),
+    el("label", {}, "Password", el("input", { name: "password", type: "password", required: true, minlength: 12, maxlength: 256, autocomplete: "new-password" })),
+    el("button", { type: "submit" }, "Create user"));
+  addForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(addForm);
+    guarded(async () => {
+      await api("/api/users", { method: "POST", body: { username: f.get("username").trim(), role: f.get("role"), password: f.get("password") } });
+      toast(`User ${f.get("username").trim()} created`);
+      addForm.reset();
+      redraw();
+    });
+  });
+  const rows = users.map((u) => ({ cells: [
+    u.username,
+    el("span", {}, u.role),
+    u.disabled ? pill("disabled", "st-rejected") : pill("active", "st-ok"),
+    u.created_at ? stamp(u.created_at) : "—",
+    u.username === me ? el("span", { class: "muted" }, "your account")
+      : el("button", { class: "ghost", onclick: () => confirm(`Set a new password for "${u.username}"? This signs that account out everywhere.`) && setPasswordDialog(u, redraw) }, "Change password")] }));
+  return el("div", { class: "card" }, el("h2", {}, "Users"),
+    el("p", { class: "muted" }, "Add an account with one of the existing roles (viewer, analyst, admin). Setting a password signs that account out of every session."),
+    addForm,
+    table(["Username", "Role", "Status", "Created", ""], rows));
+}
+
+async function admin() {
+  if (viewerRedirect()) return;
+  if (!can("admin")) return render(el("p", {}, "Admins only."), el("p", {}, el("a", { href: "#dashboard" }, "← Dashboard")));
+  const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"), api("/api/users"),
+    ...["/api/agents", "/api/live-feed/settings"].map((path) =>
+      api(path).catch((e) => { if (e.status === 404) return null; throw e; }))]));  // 404: the server was not restarted after an update
+  if (!result) return;
+  const [tokens, audit, inventory, chain, sessions, kept, intel, users, agents, feed] = result;
+  const tokenOut = el("div");
+  const tokenExpired = (t) => Boolean(t.expires_at) && new Date(t.expires_at) <= new Date();
+  const tokenForm = el("form", { class: "row token-form" },
+    el("label", {}, "Token name", el("input", { name: "name", required: true, maxlength: 64, placeholder: "e.g. web01-forwarder" })),
+    el("label", {}, "Role", el("select", { name: "role" },
+      el("option", { value: "analyst" }, "Analyst"), el("option", { value: "viewer" }, "Viewer"))),
+    el("fieldset", { class: "token-caps" }, el("legend", {}, "Capabilities"),
+      el("div", {}, ["read", "ingest", "triage"].map((name) => el("label", {}, el("input", { type: "checkbox", name: "capability", value: name, checked: name === "ingest" }), ` ${name}`)))),
+    el("label", {}, "Expires after (days, optional)", el("input", { name: "expires", type: "number", min: 1, max: 365 })),
+    el("button", { type: "submit" }, "Create token"));
+  tokenForm.elements.role.addEventListener("change", () => {
+    const viewer = tokenForm.elements.role.value === "viewer";
+    for (const box of tokenForm.querySelectorAll('[name="capability"]')) {
+      box.checked = viewer ? box.value === "read" : box.value === "ingest";
+      box.disabled = viewer && box.value !== "read";
+    }
+  });
+  tokenForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    guarded(async () => {
+      const f = new FormData(tokenForm);
+      const body = { name: f.get("name"), role: f.get("role"), capabilities: f.getAll("capability") };
+      if (f.get("expires")) body.expires_in_days = Number(f.get("expires"));
+      const r = await api("/api/tokens", { method: "POST", body });
+      tokenOut.replaceChildren(el("div", { class: "explain" }, el("strong", {}, "Copy this now; it will not be shown again: "), el("code", {}, r.token)));
+      tokenForm.reset();
+      tokenForm.elements.role.dispatchEvent(new Event("change"));
+    });
+  });
+  const resetForm = el("form", { class: "row" },
+    el("label", {}, "Username", el("input", { name: "username", required: true, maxlength: 32, autocomplete: "off" })),
+    el("button", { type: "submit", class: "danger" }, "Reset two-factor"));
+  resetForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const username = new FormData(resetForm).get("username").trim();
+    if (!confirm(`Turn off two-factor sign-in for "${username}"? They sign in with the password alone until they enroll again.`)) return;
+    guarded(async () => { await api(`/api/users/${encodeURIComponent(username)}/mfa/reset`, { method: "POST" }); toast(`Two-factor reset for ${username}`); admin(); });
+  });
+  const demoOut = el("div");
+  let inventoryCard = assetsCard(inventory);
+  render(
+    el("h1", {}, "Administration"),
+    tabs([
+      { id: "tokens", label: "API tokens", content: [
+        el("div", { class: "card" }, el("h2", {}, "Role-scoped API tokens"),
+          el("p", { class: "muted" }, "Viewer tokens are read-only. Analyst tokens receive only the checked capabilities; bearer tokens can never use admin endpoints."), tokenForm, tokenOut,
+          table(["Name", "Role / capabilities", "Prefix", "Created", "Expires", "Last used", "Status", ""], tokens.map((t) => ({ cells: [t.name, `${t.role}: ${t.capabilities.join(", ")}`, el("code", {}, `${t.prefix}…`), `${fmtTime(t.created_at)} by ${t.created_by}`, fmtTime(t.expires_at), fmtTime(t.last_used_at),
+            t.revoked_at ? pill("revoked", "st-rejected") : tokenExpired(t) ? pill("expired", "st-rejected") : pill("active", "st-ok"),
+            t.revoked_at || tokenExpired(t)
+              ? el("button", { "aria-label": `Remove token ${t.name} from the list`, onclick: () => confirm(`Remove token "${t.name}" from this list? It stays in the database and the audit log.`) && guarded(async () => { await api(`/api/tokens/${t.id}/remove`, { method: "POST" }); toast("Token removed from the list"); admin(); }) }, "Remove")
+              : el("button", { class: "danger", onclick: () => confirm(`Revoke token "${t.name}"?`) && guarded(async () => { await api(`/api/tokens/${t.id}/revoke`, { method: "POST" }); admin(); }) }, "Revoke")] })))),
+      ] },
+      ...(agents ? [{ id: "installers", label: "Agent installers", content: [agentsCard(agents)] }] : []),
+      { id: "assets", label: "Assets & threat intel", content: [
+        inventoryCard,
+        threatCard(intel)] },
+      { id: "access", label: "Access & audit", content: [
+        usersCard(users, admin),
+        el("div", { class: "card" }, el("h2", {}, "Sign-in sessions"),
+          el("p", { class: "muted" }, "Revoking a session signs that browser out on its next request. Reset two-factor access if someone loses their authenticator."),
+          sessionsTable(sessions, "/api/sessions", admin, true), resetForm),
+        el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
+          table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] }))))] },
+      ...(feed ? [{ id: "ui", label: "UI", content: [liveFeedCard(feed)] }] : []),
+      { id: "system", label: "System", content: [
+        storyCard(),
+        retentionCard(kept),
+        el("div", { class: "card" }, el("h2", {}, "Demo data"),
+          el("p", {}, "Loads office activity and attack scenarios dated on the latest weekday. Filter by source ", el("code", {}, "demo:*"), "."),
+          el("button", { onclick: () => guarded(async () => {
+            let r;
+            try { r = await api("/api/demo/load", { method: "POST", body: {} }); }
+            catch (e) {
+              if (e.status !== 409 || !confirm(`${e.message}. Load another copy?`)) throw e;
+              r = await api("/api/demo/load", { method: "POST", body: { force: true } });
+            }
+            demoOut.replaceChildren(table(["Scenario", "Accepted", "Detection", "Alerts created"], Object.entries(r).map(([n, x]) => ({ cells: [n, { num: x.accepted }, x.detection.status, { num: x.detection.alerts_created ?? 0 }] }))));
+            refreshBanner();
+            // The load seeds the demo inventory: redraw the card in place so the results above stay visible.
+            const fresh = assetsCard(await api("/api/assets"));
+            inventoryCard.replaceWith(fresh);
+            inventoryCard = fresh;
+          }) }, "Load demo data"), demoOut)] },
+    ], { active: adminTab, onSelect: (id) => { adminTab = id; }, label: "Administration sections", base: "admin-tab" }),
+  );
+}
+
+// The dashboard globe: whether it turns, HQ's place, and the streams of log traffic that flow to it.
+function liveFeedCard(feed) {
+  const card = el("div", { class: "card", id: "live-feed-card" });
+  const hq = el("select", { name: "hq" }, el("option", { value: "" }, `Demo site (${feed.default_hq})`),
+    ...feed.countries.map((c) => el("option", { value: c.code }, c.name)));
+  hq.value = feed.hq;
+  const shown = el("select", { name: "enabled" }, el("option", { value: "on" }, "On"), el("option", { value: "off" }, "Off"));
+  shown.value = feed.enabled ? "on" : "off";
+  // Absent until the server has been restarted after the update.
+  const spin = feed.spin === undefined ? null : el("select", { name: "spin" }, el("option", { value: "on" }, "On"), el("option", { value: "off" }, "Off"));
+  if (spin) spin.value = feed.spin ? "on" : "off";
+  const form = el("form", { class: "row" },
+    spin ? el("label", {}, "Globe spin", spin) : null,
+    el("label", {}, "HQ location", hq),
+    el("label", {}, "Live Feed UI", shown),
+    el("button", { type: "submit" }, "Save"));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    guarded(async () => {
+      const next = await api("/api/live-feed/settings", { method: "POST", body: { enabled: shown.value === "on", hq: hq.value, ...(spin ? { spin: spin.value === "on" } : {}) } });
+      if (spin) globalThis.WPSpin = next.spin;
+      card.replaceWith(liveFeedCard(next));
+      toast("Globe settings saved");
+    });
+  });
+  card.append(el("h2", {}, "Dashboard globe"),
+    el("p", { class: "muted" }, "Globe spin turns the globe on its own. Live Feed UI shows logs received in the last hour as streams from each source country to HQ on the dashboard globe. Countries come from public source IPs."),
+    form,
+    el("p", {}, pill(feed.enabled ? "on" : "off", feed.enabled ? "st-ok" : "st-degraded"),
+      ` Country lookup uses a list stored on this server, dated ${feed.data_date}. No address is sent anywhere.`));
+  return card;
+}
+
+// The saved values go into install.sh. The API key never does: the installer asks for it.
+function agentsCard(a) {
+  const card = el("div", { class: "card" });
+  const redraw = (next) => card.replaceWith(agentsCard(next));
+  const names = a.check.names.join(", ");
+  const [label, cls, note] = {
+    ok: ["TLS ready", "st-ok", `The server certificate is from this CA and is valid for ${a.fqdn}.`],
+    wrong_name: ["wrong name", "st-failing", `The server certificate is valid for ${names || "no name"}, not for ${a.fqdn}. If you made a new one, restart Watchpost to load it.`],
+    untrusted: ["wrong CA", "st-failing", "The running server certificate was not signed by this CA. If you made new certificates, restart Watchpost to load them."],
+    offline: ["not listening", "st-degraded", `Nothing answers over TLS on port ${a.port} of this server. Start Watchpost with start_live.ps1 -Shipper before installing agents.`],
+    not_set_up: ["not set up", "st-degraded", a.ca_found ? "Enter the name in the server certificate to create the installers." : `No CA certificate was found at ${a.ca_path}.`],
+  }[a.check.status];
+  const form = el("form", { class: "row" },
+    el("label", {}, "Fully qualified domain name", el("input", { name: "fqdn", required: true, maxlength: 253, size: 28, value: a.fqdn, placeholder: "siem.example.internal", autocomplete: "off", spellcheck: "false" })),
+    el("label", {}, "TLS port", el("input", { name: "port", type: "number", required: true, min: 1, max: 65535, value: a.port })),
+    el("label", {}, "Server IP (optional)", el("input", { name: "ip", maxlength: 45, size: 16, value: a.ip, placeholder: "192.168.1.10", autocomplete: "off" })),
+    el("button", { type: "submit" }, "Save"));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    guarded(async () => {
+      redraw(await api("/api/agents/settings", { method: "POST", body: { fqdn: f.get("fqdn"), port: Number(f.get("port")), ip: f.get("ip") } }));
+      toast("Agent settings saved");
+    });
+  });
+  const ready = a.fqdn && a.ca_found && !["wrong_name", "untrusted"].includes(a.check.status);
+  card.append(
+    el("h2", {}, "Agent installers"),
+    el("p", { class: "muted" }, "Install the log shipper on a server in one step. The name must be the one in the server certificate. Agents whose DNS does not know that name use the server IP."),
+    form,
+    el("p", {}, pill(label, cls), " ", note),
+    el("div", { class: "row" },
+      ready ? el("a", { class: "button", href: "/api/agents/linux-installer", download: "" }, "Download installer for Linux")
+        : el("button", { disabled: true }, "Download installer for Linux"),
+      el("button", { disabled: true }, "Windows (not available yet)")),
+    ready ? el("div", {},
+      el("p", { class: "muted" }, `The bundle for ${a.fqdn} holds shipper.py, the CA certificate, install.sh and the auditd rules, 99-watchpost.rules. Create a token with the ingest capability on the API tokens tab, copy the bundle to the Linux server, check the rules (they say what -audit watches), then install:`),
+      el("pre", {}, "tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nnano 99-watchpost.rules\nsudo ./install.sh -auth -web -firewall -kernel -egress -audit"),
+      el("p", { class: "muted" }, "Keep only the log types you want: -auth (logins, SSH, sudo), -web (nginx, Apache, Traefik, lighttpd), -firewall (UFW, iptables), -kernel, -egress (new outbound connections to public addresses), -audit (changes to watched files and kernel modules). Add -execve to also record every command run; it is very noisy. The options of the last run are the ones in force."),
+      el("p", { class: "muted" }, "The installer sets up rsyslog and auditd when they are needed. If you added /etc/audit/rules.d/99-watchpost-test.rules by hand, remove it first. If it cannot read audit.log, set log_group = adm in /etc/audit/auditd.conf, restart auditd and run it again.")) : "");
+  return card;
+}

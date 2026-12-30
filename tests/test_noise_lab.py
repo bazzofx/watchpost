@@ -13,7 +13,7 @@ from watchpost import engine, improve, queries, rules, simulate, storyline
 from watchpost.db import connect, init_schema, iso, utcnow, verify_chain
 from watchpost.normalize import classify_web_request, parse_payload
 
-from .helpers import ServerTestCase
+from .helpers import app_source, ServerTestCase
 
 BASE = datetime(2026, 9, 15, 14, 0, tzinfo=timezone.utc)  # a Tuesday
 DEFAULTS = {r["id"]: r["params"] for r in rules.DEFAULT_RULES}
@@ -711,7 +711,7 @@ class NoiseStripUiTests(unittest.TestCase):
         self.node = shutil.which("node")
         if self.node is None:
             self.skipTest("node is not installed")
-        self.app = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text()
+        self.app = app_source()
 
     def facts(self, strip):
         script = function_body(self.app, "noiseStripFacts") + """

@@ -20,7 +20,7 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: url("/chrome-scene.webp") center / cover no-repeat;
+  background: url("/images/backgrounds/chrome-scene.webp") center / cover no-repeat;
   opacity: .78;
 }
 body.authed::before { opacity: .13; }
@@ -78,7 +78,7 @@ nav button.active { background: rgb(255 255 255 / .09); }
   .view-bar { margin-block: 4px 12px; }
 }
 @media (max-width: 760px) {
-  body::before { background-image: url("/chrome-scene-mobile.webp"); }
+  body::before { background-image: url("/images/backgrounds/chrome-scene-mobile.webp"); }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass: #1c1c1e; --glass-filter: none; }

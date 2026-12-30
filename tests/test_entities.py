@@ -8,7 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from tests.helpers import ServerTestCase
+from tests.helpers import app_source, ServerTestCase
 from watchpost import entities
 from watchpost.db import connect, init_schema, iso, parse_iso, utcnow
 
@@ -296,7 +296,7 @@ class EntityUiTests(unittest.TestCase):
     """No JS runtime in CI: check that the entity links are built with encoded values."""
 
     def test_entity_links_encode_the_value(self):
-        app = (STATIC / "app.js").read_text()
+        app = app_source()
         self.assertIn("#entity/${kind}/${encodeURIComponent(value)}", app)
         self.assertIn("/api/entities/${kind}/${encodeURIComponent(value)}", app)
         self.assertIn("entityLink(", (STATIC / "dashboard.js").read_text())

@@ -7,6 +7,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.helpers import app_source
+
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
@@ -26,7 +28,7 @@ class RuleLabMarkTests(unittest.TestCase):
         self.node = shutil.which("node")
         if self.node is None:
             self.skipTest("node is not installed")
-        self.app = read("app.js")
+        self.app = app_source()
 
     def mark(self, rule, lab_rules):
         script = function_body(self.app, "ruleLabMark") + """
@@ -69,7 +71,7 @@ process.stdout.write(JSON.stringify(ruleLabMark(input.rule, input.lab)));
 
 class RuleListUiTests(unittest.TestCase):
     def test_the_verdict_sits_beside_the_built_in_rule_name(self):
-        app = read("app.js")
+        app = app_source()
         page = function_body(app, "rules")
         name_at = page.index('class: "row rule-name"')
         self.assertLess(page.index('api("/api/noise-lab")'), name_at)

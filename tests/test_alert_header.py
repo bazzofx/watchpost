@@ -7,6 +7,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.helpers import app_source
+
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
@@ -26,7 +28,7 @@ class RaisedSeverityTests(unittest.TestCase):
         self.node = shutil.which("node")
         if self.node is None:
             self.skipTest("node is not installed")
-        self.app = read("app.js")
+        self.app = app_source()
 
     def raised(self, alert):
         script = function_body(self.app, "raisedSeverity") + """
@@ -64,7 +66,7 @@ process.stdout.write(JSON.stringify(raisedSeverity(input)));
 
 class AlertHeaderTests(unittest.TestCase):
     def test_title_row_shows_the_pair_and_the_body_still_explains_why(self):
-        app = read("app.js")
+        app = app_source()
         detail = function_body(app, "alertDetail")
         header = function_body(app, "alertHeaderSevs")
         self.assertLess(detail.index('class: "row alert-head"'), detail.index("a.title"))
