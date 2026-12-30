@@ -30,7 +30,7 @@ Recording every command is noisy: cron jobs and health checks run commands all t
 Turn it on with `-execve`:
 
 ```bash
-sudo ./install.sh -auth -egress -execve
+sudo ./install.sh -auth -web -firewall -kernel -egress -execve
 ```
 
 Running again without `-execve` turns it off. To change it by hand instead, edit

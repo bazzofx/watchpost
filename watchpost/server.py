@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_bundle, assets, attack, auth, case_record, dashboard_views, ecs, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
+from . import (__version__, agent_bundle, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
                live_feed, masking, playbooks, portability, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -371,6 +371,12 @@ def endpoint_list(req):
     """Every endpoint, or with ?host= one endpoint with its latest logs, learning pool and suggestions."""
     host = req.query.get("host")
     return endpoints.overview(req.conn) if host is None else endpoints.detail(req.conn, host)
+
+
+@route("POST", "/api/endpoints/remove", role="admin")
+def endpoint_remove(req):
+    """Delete an endpoint's events and what was built on them. It returns when it sends again."""
+    return endpoint_removal.remove_endpoint(req.conn, body_json(req).get("host"), req.user["username"])
 
 
 @route("POST", "/api/endpoints/learning", role="admin")

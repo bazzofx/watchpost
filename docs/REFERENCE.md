@@ -510,6 +510,8 @@ A new server produces findings that are only its normal behaviour. Learning mode
 
 Exceptions can also be added by hand at any stage. **Raise as alert** turns a pool entry into a real alert.
 
+**Remove endpoint** (admin, on the endpoint's page) cleans up a machine that is gone or was only a test. It permanently deletes its events (also those of its sources without a host), the alerts built only on them with their notes and playbooks, incidents left empty, and its learning and exceptions. An alert that also holds another machine's events stays, with less evidence. The audit log records the removal, and retention archive files are not changed. Nothing blocks the machine: if it sends again, it is back as a new endpoint. To stop it for good, remove its agent too.
+
 What decides is when Watchpost received the evidence, so rescans give the same result. Details worth knowing:
 
 - **A real attack during learning does not alert.** Read the pool while learning runs. A host that is already compromised teaches Watchpost the attacker's addresses.

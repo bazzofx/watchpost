@@ -111,6 +111,14 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.files(), ["auth.log:authlog:kali-auth", "kern.log:authlog:kali-kernel"])
         self.assertFalse((self.w / "journald").exists())
 
+    def test_a_broken_repository_does_not_stop_the_install(self):
+        stub = self.w / "bin" / "apt-get"
+        stub.write_text(stub.read_text().replace('for p in "$@"', '[ "$1" != update ] || exit 100\nfor p in "$@"'))
+        code, out = self.install("-auth")
+        self.assertEqual(code, 0, out)
+        self.assertIn("trying to install anyway", out)
+        self.assertIn("apt-get install -y -q rsyslog", self.calls())
+
     def test_installed_but_stopped_rsyslog_is_started(self):
         self.program(self.w / "bin" / "rsyslogd", "#!/bin/sh\n")
         code, out = self.install("-auth")

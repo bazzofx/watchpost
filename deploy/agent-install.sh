@@ -222,7 +222,10 @@ unset KEY
 install_packages() {  # Installs the Debian packages given. Never asks, so it also works in scripts.
     command -v apt-get >/dev/null || die "install $* first; this system has no apt-get"
     log "installing $*"
-    apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@"
+    # One dead third-party repository fails the whole update; the lists that did load are usually enough.
+    apt-get update -q || warn "apt-get update reported errors (see above); trying to install anyway"
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@" ||
+        die "could not install $*; fix apt (sudo apt-get update), then run this again"
 }
 
 # --- rsyslog: writes auth.log and kern.log ----------------------------------------------

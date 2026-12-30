@@ -2,13 +2,31 @@
    and red/amber only where a severity is critical or high. Nothing here hides a feature. */
 :root { --hair: rgb(255 255 255 / .065); --chip: rgb(255 255 255 / .055); }
 
-/* ---------- navigation: three labelled groups ---------- */
-.nav-group { margin: 12px 12px 4px; color: var(--muted); font: 600 var(--type-label)/1.25 var(--sans); }
-.nav-set { display: contents; }
+/* ---------- navigation: labelled expandable groups ---------- */
+.nav-set { display: block; }
+.nav-group { display: flex; align-items: center; gap: 8px; margin: 12px 6px 2px; padding: 4px 6px;
+  color: var(--muted); font: 600 var(--type-label)/1.25 var(--sans); cursor: pointer; user-select: none;
+  list-style: none; appearance: none; border-radius: 8px; }
+.nav-group:hover { background: rgb(255 255 255 / .04); }
+.nav-group::-webkit-details-marker { display: none; }
+.nav-group > svg { width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.5; flex: none;
+  opacity: .85; }
+.nav-group .nav-group-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.nav-group b { font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2);
+  font-size: 13px; }
+.nav-chevron { width: 11px; height: 11px; margin-left: auto; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.7; opacity: .7; transition: transform .18s ease; }
+details[open] > .nav-group .nav-chevron { transform: rotate(90deg); }
 .nav-set:first-child .nav-group { margin-top: 2px; }
-nav button { padding-block: 7px; }
+/* Items sit flush under their group header with a smaller, lighter font. */
+.nav-set > button { font-size: 11px; line-height: 1.15; padding: 4px 8px 4px 18px; gap: 6px; border-radius: 8px;
+  border-left: 2px solid transparent; }
+.nav-set > button svg { width: 10.4px; height: 10.4px; }
+.nav-set > button:hover { border-left-color: rgb(255 255 255 / .18); }
+.nav-set > button.active { border-left-color: var(--accent); }
 @media (max-width: 760px) {
-  .nav-group { grid-column: 1 / -1; margin: 8px 4px 0; }
+  .nav-set { grid-column: 1 / -1; }
+  .nav-group { margin: 8px 4px 0; }
 }
 
 /* ---------- panels: quieter headers, one hairline ---------- */

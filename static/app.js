@@ -190,6 +190,34 @@ function render(...nodes) {
   if (location.hash === "#main") $("#main").scrollIntoView();
 }
 
+// Tab bar that splits one view into panels; only the active panel is shown. The view is rebuilt
+// from scratch on every render (see render() above), so the caller passes the current active id
+// and an onSelect callback to remember the choice across a same-view re-render. Panels are hidden
+// with the [hidden] attribute, so tab content stays in the DOM (insensitive) while in the background.
+function tabs(items, { active = items[0]?.id, onSelect, label = "Sections", base = "tab" } = {}) {
+  const buttons = new Map();
+  const panels = new Map();
+  const select = (id) => {
+    for (const [bid, b] of buttons) {
+      const on = bid === id;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+      panels.get(bid).hidden = !on;
+    }
+  };
+  for (const it of items) {
+    const on = it.id === active;
+    panels.set(it.id, el("div", { class: "tab-panel", role: "tabpanel", id: `${base}-panel-${it.id}`,
+      "aria-labelledby": `${base}-btn-${it.id}`, "data-tab-id": it.id, hidden: !on }, it.content));
+    buttons.set(it.id, el("button", { type: "button", id: `${base}-btn-${it.id}`, role: "tab", "data-tab-id": it.id,
+      "aria-selected": String(on), "aria-controls": `${base}-panel-${it.id}`,
+      onclick: () => { select(it.id); onSelect?.(it.id); } }, it.label));
+  }
+  return el("div", { class: "tabs-wrap" },
+    el("div", { class: "tabs", role: "tablist", "aria-label": label }, [...buttons.values()]),
+    ...panels.values());
+}
+
 async function guarded(fn) {
   try { await fn(); } catch (e) { if (e.message !== "Session expired") toast(e.message, true); }
 }
@@ -1905,15 +1933,23 @@ function ruleLabMark(rule, labRules) {
 }
 
 // ---------- rules ----------
+// The open tab of the Rules & review view, remembered across same-view re-renders (a rule action
+// reloads the whole view, and we do not want the tab to jump back to Rules each time).
+let rulesActiveTab = "rules";
+
 async function rules(focus) {
   const result = await readView("rules", () => Promise.all([api("/api/rules"), api("/api/changes"), api("/api/settings"), api("/api/evaluations"), api("/api/suppressions"), api("/api/rule-suppression-windows"), api("/api/noise-lab")]));
   if (!result) return;
   const [list, changes, settings, evals, exceptions, suppressionWindows, lab] = result;
   const pending = changes.filter((c) => c.status === "pending");
+  // Everything the Rules-tab search box matches against (name, id, description, technique ids). Lowercased once so
+  // the filter in the Rules tab can hide a card with a single indexOf(). Stored on the card in a data attribute.
+  const searchTextOf = (r) => [r.name, r.id, r.description, (r.techniques || []).map((t) => `${t.id} ${t.name}`).join(" ")]
+    .join(" ").toLowerCase();
   const ruleCards = list.map((r) => {
     const p = r.performance || {};
     const ev = r.evaluation;
-    return el("div", { class: "card", id: `rule-${r.id}`, tabindex: "-1" },
+    return el("div", { class: "card", id: `rule-${r.id}`, tabindex: "-1", "data-search-text": searchTextOf(r) },
       el("div", { class: "row rule-head", style: { justifyContent: "space-between" } },
         el("div", { class: "row rule-name" }, el("h2", {}, r.name), ruleLabPill(ruleLabMark(r, lab.rules))),
         el("span", {}, sev(r.severity), " ", r.enabled ? pill("enabled", "st-ok") : pill("disabled", "st-rejected"))),
@@ -1962,51 +1998,89 @@ async function rules(focus) {
       el("button", { class: "ghost", onclick: () => review(c, "reject") }, "Reject")) : "",
   ] }));
 
+  // A deep link to one rule (from the Coverage view) comes through `focus`: jump to the Rules tab and scroll to it.
+  if (focus) rulesActiveTab = "rules";
+
+  const howChangesCard = el("div", { class: "card" },
+    el("h2", {}, "How rules change"),
+    el("p", {}, "Rule and security changes, plus asset edits that could lower severity, require ",
+      el("strong", {}, "admin approval"), ". Proposals are tested against labeled scenarios. Two false positives with a shared cause can trigger a suggested exclusion or threshold change."),
+    el("div", { class: "row" },
+      can("analyst") ? el("button", { onclick: () => guarded(async () => { const r = await api("/api/rules/suggestions", { method: "POST" }); toast(r.message); rules(); }) }, "Suggest improvements from feedback") : null,
+      can("analyst") ? el("button", { class: "ghost", onclick: () => guarded(async () => { await api("/api/evaluations", { method: "POST" }); toast("Evaluation recorded"); rules(); }) }, "Run evaluation") : null,
+      el("span", { class: "muted" }, evals[0] ? `Last evaluation ${fmtTime(evals[0].created_at)} (${evals[0].trigger})` : "No evaluations yet")));
+  const importExportCard = el("div", { class: "card" }, el("h2", {}, "Export and import tuning"),
+    el("p", { class: "muted" }, "The export holds each rule's parameters and enabled state as JSON. Detection logic is code and is not exported, so an import can only retune rules this instance already has. An import applies nothing: each rule that differs becomes a change request for the usual review and backtest."),
+    el("div", { class: "row" },
+      el("a", { class: "button", href: "/api/rules/export", download: "watchpost-rules.json" }, "Export rules (JSON)"),
+      can("analyst") ? el("button", { class: "ghost", onclick: () => importDialog() }, "Import rules…") : null,
+      can("analyst") ? el("button", { class: "ghost", onclick: () => sigmaDialog() }, "Import Sigma rule…") : null),
+    el("p", { class: "muted" }, "A Sigma rule (a documented subset; see the README) is the one way to add detection logic. It becomes a change request, is added disabled, and can be enabled only once its labeled sample passes."));
+  const changesCard = el("div", { class: "card" }, el("h2", {}, `Change requests (${pending.length} pending)`),
+    table(["ID", "Status", "Target", "Change", "Reason", "Scenario impact (before→after)", "Proposed by", "Reviewed", ""], changeRows));
+  const activeExceptions = exceptions.filter((x) => x.active).length;
+  const exceptionsCard = el("div", { class: "card" }, el("h2", {}, `Tuning exceptions (${activeExceptions} active)`),
+    el("p", { class: "muted" }, "An exception skips findings of one rule for one group key until it expires or an admin revokes it. The rule itself is not edited. An analyst proposes it, an admin approves it, and each detection run counts what it skipped. One rule differs: for data_exfil_volume nothing is skipped. The exception turns on a baseline for that principal, which then alerts only when a burst is baseline_multiplier times its own recent normal or more."),
+    table(["Rule", "Group key", "Reason", "Expires", "Proposed by", "Approved by", "Change", "State", ""], exceptions.map((x) => ({ cells: [
+      el("code", {}, x.rule_id), el("code", {}, x.group_key), x.reason, fmtTime(x.expires_at), x.proposed_by, x.approved_by,
+      x.change_request_id ? `#${x.change_request_id}` : "—",
+      x.revoked_at ? el("span", { title: `Revoked by ${x.revoked_by} at ${fmtTime(x.revoked_at)}` }, pill("revoked", "st-rejected"), ` by ${x.revoked_by} ${fmtTime(x.revoked_at)}`)
+        : x.active ? pill("active", "st-ok") : pill("expired", "st-rejected"),
+      x.active && can("admin") ? el("button", { class: "danger", onclick: () => confirm(`Revoke the exception for ${x.rule_id} / ${x.group_key}? It stops applying at once.`) && guarded(async () => { await api(`/api/suppressions/${x.id}/revoke`, { method: "POST" }); toast("Exception revoked"); rules(); }) }, "Revoke") : ""] }))));
+  const activeWindows = suppressionWindows.filter((x) => x.active).length;
+  const windowsCard = el("div", { class: "card" }, el("h2", {}, `Rule suppression windows (${activeWindows} active)`),
+    el("p", { class: "muted" }, "A reviewed window pauses every finding from one rule for a bounded operational period. Review evidence names the labeled detections that will be missed, and approval requires explicit acknowledgement. Detection runs still count suppressed findings; expired and ended windows remain here as history."),
+    table(["Rule", "Starts", "Expires", "Reason", "Proposed by", "Approved by", "Change", "State", ""], suppressionWindows.map((x) => ({ cells: [
+      el("code", {}, x.rule_id), fmtTime(x.starts_at), fmtTime(x.expires_at), x.reason, x.proposed_by, x.approved_by,
+      x.change_request_id ? `#${x.change_request_id}` : "—",
+      x.ended_at ? el("span", { title: `Ended by ${x.ended_by} at ${fmtTime(x.ended_at)}` }, pill("ended", "st-rejected"))
+        : pill(x.state, x.state === "active" ? "st-ok" : x.state === "upcoming" ? "st-degraded" : "st-rejected"),
+      ["active", "upcoming"].includes(x.state) && can("admin") ? el("button", { class: "danger", onclick: () => confirm(`End the suppression window for ${x.rule_id}?`) && guarded(async () => { await api(`/api/rule-suppression-windows/${x.id}/end`, { method: "POST" }); toast("Suppression window ended"); rules(); }) }, "End") : ""] }))));
+  const settingsCard = el("div", { class: "card" }, el("h2", {}, "Security settings"),
+    table(["Setting", "Value", "Allowed", "Last changed", ""], settings.map((s) => ({ cells: [
+      el("span", {}, el("code", {}, s.key), el("div", { class: "muted" }, s.description)), s.value, `${s.min}–${s.max}`,
+      `${fmtTime(s.updated_at)} by ${s.updated_by ?? "—"}`,
+      can("admin") ? el("button", { class: "ghost", onclick: () => settingDialog(s) }, "Propose…") : ""] }))));
+  const evalsCard = el("div", { class: "card" }, el("h2", {}, "Evaluation history"),
+    table(["When", "Trigger", "By", "Summary"], evals.map((e) => ({ cells: [fmtTime(e.created_at), e.trigger, e.created_by,
+      Object.entries(e.results.rules).map(([id, r]) => `${id}: TP ${r.tp} FN ${r.fn} FP ${r.fp}`).join(" · ")] }))));
+
+  // Rules-tab search: the input filters the rule cards in place (matching name, id, description or technique),
+  // and the Search button is the explicit trigger. Cards are toggled with the same [hidden] rule as the tab
+  // panels, so the rest of the page is untouched and there is no refetch.
+  const rulesList = el("div", { class: "rules-list" }, ...ruleCards);
+  const applyRuleFilter = (q) => {
+    const needle = q.trim().toLowerCase();
+    let shown = 0;
+    for (const card of rulesList.children) {
+      const match = !needle || (card.dataset.searchText || "").includes(needle);
+      card.hidden = !match;
+      if (match) shown += 1;
+    }
+    const count = $("#rule-filter-count");
+    if (count) count.textContent = needle ? `${shown} of ${list.length} rules match` : `${list.length} rules`;
+  };
+  const ruleFilterInput = el("input", { name: "q", type: "search", maxlength: 200, autocomplete: "off", spellcheck: "false",
+    placeholder: "Filter by rule name, id, description or ATT&CK technique…", style: { width: "100%" }, "data-search": "",
+    oninput: (ev) => applyRuleFilter(ev.target.value) });
+  const rulesSearch = el("form", { class: "card rules-search", role: "search" },
+    el("div", { class: "row" },
+      el("label", { style: { flex: "1 1 300px", minWidth: "0" } }, "Search rules", ruleFilterInput),
+      el("button", { type: "submit" }, "Search"),
+      el("button", { type: "button", class: "ghost", onclick: () => { ruleFilterInput.value = ""; applyRuleFilter(""); ruleFilterInput.focus(); } }, "Clear")),
+    el("p", { class: "muted rule-filter-count", id: "rule-filter-count" }, `${list.length} rules`));
+  rulesSearch.addEventListener("submit", (ev) => { ev.preventDefault(); applyRuleFilter(ruleFilterInput.value); });
+
   render(
     el("h1", {}, "Detection rules"),
-    el("div", { class: "card" },
-      el("h2", {}, "How rules change"),
-      el("p", {}, "Rule and security changes, plus asset edits that could lower severity, require ",
-        el("strong", {}, "admin approval"), ". Proposals are tested against labeled scenarios. Two false positives with a shared cause can trigger a suggested exclusion or threshold change."),
-      el("div", { class: "row" },
-        can("analyst") ? el("button", { onclick: () => guarded(async () => { const r = await api("/api/rules/suggestions", { method: "POST" }); toast(r.message); rules(); }) }, "Suggest improvements from feedback") : null,
-        can("analyst") ? el("button", { class: "ghost", onclick: () => guarded(async () => { await api("/api/evaluations", { method: "POST" }); toast("Evaluation recorded"); rules(); }) }, "Run evaluation") : null,
-        el("span", { class: "muted" }, evals[0] ? `Last evaluation ${fmtTime(evals[0].created_at)} (${evals[0].trigger})` : "No evaluations yet"))),
-    el("div", { class: "card" }, el("h2", {}, "Export and import tuning"),
-      el("p", { class: "muted" }, "The export holds each rule's parameters and enabled state as JSON. Detection logic is code and is not exported, so an import can only retune rules this instance already has. An import applies nothing: each rule that differs becomes a change request for the usual review and backtest."),
-      el("div", { class: "row" },
-        el("a", { class: "button", href: "/api/rules/export", download: "watchpost-rules.json" }, "Export rules (JSON)"),
-        can("analyst") ? el("button", { class: "ghost", onclick: () => importDialog() }, "Import rules…") : null,
-        can("analyst") ? el("button", { class: "ghost", onclick: () => sigmaDialog() }, "Import Sigma rule…") : null),
-      el("p", { class: "muted" }, "A Sigma rule (a documented subset; see the README) is the one way to add detection logic. It becomes a change request, is added disabled, and can be enabled only once its labeled sample passes.")),
-    el("div", { class: "card" }, el("h2", {}, `Change requests (${pending.length} pending)`),
-      table(["ID", "Status", "Target", "Change", "Reason", "Scenario impact (before→after)", "Proposed by", "Reviewed", ""], changeRows)),
-    el("div", { class: "card" }, el("h2", {}, `Tuning exceptions (${exceptions.filter((x) => x.active).length} active)`),
-      el("p", { class: "muted" }, "An exception skips findings of one rule for one group key until it expires or an admin revokes it. The rule itself is not edited. An analyst proposes it, an admin approves it, and each detection run counts what it skipped. One rule differs: for data_exfil_volume nothing is skipped. The exception turns on a baseline for that principal, which then alerts only when a burst is baseline_multiplier times its own recent normal or more."),
-      table(["Rule", "Group key", "Reason", "Expires", "Proposed by", "Approved by", "Change", "State", ""], exceptions.map((x) => ({ cells: [
-        el("code", {}, x.rule_id), el("code", {}, x.group_key), x.reason, fmtTime(x.expires_at), x.proposed_by, x.approved_by,
-        x.change_request_id ? `#${x.change_request_id}` : "—",
-        x.revoked_at ? el("span", { title: `Revoked by ${x.revoked_by} at ${fmtTime(x.revoked_at)}` }, pill("revoked", "st-rejected"), ` by ${x.revoked_by} ${fmtTime(x.revoked_at)}`)
-          : x.active ? pill("active", "st-ok") : pill("expired", "st-rejected"),
-        x.active && can("admin") ? el("button", { class: "danger", onclick: () => confirm(`Revoke the exception for ${x.rule_id} / ${x.group_key}? It stops applying at once.`) && guarded(async () => { await api(`/api/suppressions/${x.id}/revoke`, { method: "POST" }); toast("Exception revoked"); rules(); }) }, "Revoke") : ""] })))),
-    el("div", { class: "card" }, el("h2", {}, `Rule suppression windows (${suppressionWindows.filter((x) => x.active).length} active)`),
-      el("p", { class: "muted" }, "A reviewed window pauses every finding from one rule for a bounded operational period. Review evidence names the labeled detections that will be missed, and approval requires explicit acknowledgement. Detection runs still count suppressed findings; expired and ended windows remain here as history."),
-      table(["Rule", "Starts", "Expires", "Reason", "Proposed by", "Approved by", "Change", "State", ""], suppressionWindows.map((x) => ({ cells: [
-        el("code", {}, x.rule_id), fmtTime(x.starts_at), fmtTime(x.expires_at), x.reason, x.proposed_by, x.approved_by,
-        x.change_request_id ? `#${x.change_request_id}` : "—",
-        x.ended_at ? el("span", { title: `Ended by ${x.ended_by} at ${fmtTime(x.ended_at)}` }, pill("ended", "st-rejected"))
-          : pill(x.state, x.state === "active" ? "st-ok" : x.state === "upcoming" ? "st-degraded" : "st-rejected"),
-        ["active", "upcoming"].includes(x.state) && can("admin") ? el("button", { class: "danger", onclick: () => confirm(`End the suppression window for ${x.rule_id}?`) && guarded(async () => { await api(`/api/rule-suppression-windows/${x.id}/end`, { method: "POST" }); toast("Suppression window ended"); rules(); }) }, "End") : ""] })))),
-    ...ruleCards,
-    el("div", { class: "card" }, el("h2", {}, "Security settings"),
-      table(["Setting", "Value", "Allowed", "Last changed", ""], settings.map((s) => ({ cells: [
-        el("span", {}, el("code", {}, s.key), el("div", { class: "muted" }, s.description)), s.value, `${s.min}–${s.max}`,
-        `${fmtTime(s.updated_at)} by ${s.updated_by ?? "—"}`,
-        can("admin") ? el("button", { class: "ghost", onclick: () => settingDialog(s) }, "Propose…") : ""] })))),
-    el("div", { class: "card" }, el("h2", {}, "Evaluation history"),
-      table(["When", "Trigger", "By", "Summary"], evals.map((e) => ({ cells: [fmtTime(e.created_at), e.trigger, e.created_by,
-        Object.entries(e.results.rules).map(([id, r]) => `${id}: TP ${r.tp} FN ${r.fn} FP ${r.fp}`).join(" · ")] })))),
-  );
+    tabs([
+      { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, howChangesCard, importExportCard, rulesSearch, rulesList) },
+      { id: "changes", label: `Change requests (${pending.length})`, content: changesCard },
+      { id: "exceptions", label: `Tuning exceptions (${activeExceptions})`, content: exceptionsCard },
+      { id: "windows", label: `Suppression windows (${activeWindows})`, content: windowsCard },
+      { id: "settings", label: "Security settings", content: settingsCard },
+      { id: "evaluations", label: "Evaluation history", content: evalsCard },
+    ], { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; }, label: "Rules & review sections" }));
   const card = focus && document.getElementById(`rule-${focus}`);  // linked from the Coverage view
   if (card) { card.scrollIntoView({ block: "start" }); card.focus({ preventScroll: true }); }
 }
@@ -2955,6 +3029,16 @@ const removeFindings = (e, ids) => guarded(async () => {
   toast(`${countText(result.removed, "finding")} removed from the pool`);
   await endpointDetail(e.host);
 });
+// Deletes the endpoint's stored data. The next log it sends brings it back as a new endpoint.
+const removeEndpoint = (e) => confirm(`Remove ${e.host}? This permanently deletes its ${e.events.toLocaleString()} events, their alerts, and its learning and exceptions. It comes back as a new endpoint if it sends logs again.`) && guarded(async () => {
+  let result;
+  try { result = await api("/api/endpoints/remove", { method: "POST", body: { host: e.host } }); } catch (err) {
+    if (err.status === 404) throw new Error("Restart Watchpost first: the running server is older than this page.");
+    throw err;
+  }
+  toast(`${result.host} removed: ${countText(result.events, "event")}, ${countText(result.alerts, "alert")}`);
+  location.hash = "#endpoints";
+});
 const readyButton = (e, cls) => el("button", { type: "button", class: cls,
   onclick: () => endpointAction(e.host, `/api/endpoints/learning/${e.learning.id}/ready`, {},
     (r) => (r.undecided ? `${e.host} is ready. ${countText(r.undecided, "finding")} without a decision cleared from the pool` : `${e.host} is ready`)) }, "Mark as ready");
@@ -3146,7 +3230,8 @@ async function endpointDetail(host) {
       el("div", {}, el("h1", {}, e.host, e.learned ? [" ", learnedBadge()] : null),
         el("div", { class: "row" }, pill(e.state, ENDPOINT_STATE[e.state]), endpointStage(e), e.synthetic ? pill("demo", "tag") : null,
           el("span", { class: "muted" }, `Last log ${agoText(e.last_seen)}, ${e.events_24h.toLocaleString()} events in 24 hours`)),
-        el("p", {}, el("a", { href: `#entity/host/${encodeURIComponent(e.host)}` }, "Risk and history")))),
+        el("p", {}, el("a", { href: `#entity/host/${encodeURIComponent(e.host)}` }, "Risk and history"))),
+      can("admin") ? el("button", { type: "button", class: "danger", onclick: () => removeEndpoint(e) }, "Remove endpoint") : null),
     learningCard(e),
     suggestionsCard(e),
     poolCard(e),
@@ -3310,9 +3395,10 @@ function agentsCard(a) {
         : el("button", { disabled: true }, "Download installer for Linux"),
       el("button", { disabled: true }, "Windows (not available yet)")),
     ready ? el("div", {},
-      el("p", { class: "muted" }, `The bundle for ${a.fqdn} holds shipper.py, the CA certificate and install.sh. Create an API key above with the ingest capability, copy the bundle to the Linux server, then run:`),
-      el("pre", {}, "tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nsudo ./install.sh -auth -web -firewall -kernel -egress"),
-      el("p", { class: "muted" }, "Keep only the log types you want: -auth (logins, SSH, sudo), -web (nginx, Apache, Traefik, lighttpd), -firewall (UFW, iptables), -kernel, -egress (new outbound connections to public addresses). The installer sets up rsyslog when it is missing or stopped.")) : "");
+      el("p", { class: "muted" }, `The bundle for ${a.fqdn} holds shipper.py, the CA certificate, install.sh and the auditd rules, 99-watchpost.rules. Create an API key above with the ingest capability, copy the bundle to the Linux server, check the rules (they say what -audit watches), then install:`),
+      el("pre", {}, "tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nnano 99-watchpost.rules\nsudo ./install.sh -auth -web -firewall -kernel -egress -audit"),
+      el("p", { class: "muted" }, "Keep only the log types you want: -auth (logins, SSH, sudo), -web (nginx, Apache, Traefik, lighttpd), -firewall (UFW, iptables), -kernel, -egress (new outbound connections to public addresses), -audit (changes to watched files and kernel modules). Add -execve to also record every command run; it is very noisy. The options of the last run are the ones in force."),
+      el("p", { class: "muted" }, "The installer sets up rsyslog and auditd when they are needed. If you added /etc/audit/rules.d/99-watchpost-test.rules by hand, remove it first. If it cannot read audit.log, set log_group = adm in /etc/audit/auditd.conf, restart auditd and run it again.")) : "");
   return card;
 }
 

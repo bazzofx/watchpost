@@ -146,6 +146,28 @@ body:not(.authed) #view:empty { display: none; }
 @media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
 .page-head { display: flex; align-items: baseline; gap: 12px; }
 
+/* ---------- tabbed section bar (Rules & review) ---------- */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.tabs button { background: none; color: var(--ink-2); border: 1px solid transparent; border-radius: 999px;
+  padding: 5px 12px; min-height: 30px; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 500; }
+.tabs button:hover { color: var(--ink); background: rgb(255 255 255 / .05); border-color: var(--line-2); filter: none; }
+.tabs button.active { color: var(--ink); background: var(--panel-2); border-color: var(--line-3); filter: none; }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Tab content panels. [hidden] keeps the markup in the DOM (see the tab-panel rule in app.js). */
+.tab-panel[hidden] { display: none; }
+/* Tap targets on phones: tab buttons keep a touch-friendly height and the bar lets labels wrap. */
+@media (max-width: 400px) {
+  .tabs { gap: 4px 6px; }
+  .tabs button { min-height: 44px; padding: 8px 14px; }
+}
+
+/* Rules-tab search box and its live match count (Rules & review > Rules). */
+.rules-search .row { align-items: end; }
+.rule-filter-count { margin: 10px 0 0; font-size: 12px; }
+.rules-list .card[hidden] { display: none; }
+
 .banner { padding: 8px 20px; background: rgb(var(--high-rgb) / .08); color: var(--warn); border-bottom: 1px solid rgb(var(--high-rgb) / .22); font-size: 12.5px; }
 .banner.bad { background: rgb(var(--crit-rgb) / .08); color: var(--bad); border-color: rgb(var(--crit-rgb) / .3); }
 

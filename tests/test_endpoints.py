@@ -7,7 +7,7 @@ import unittest
 from datetime import timedelta
 from urllib.parse import quote
 
-from watchpost import backtest, endpoints, engine, retention
+from watchpost import backtest, endpoint_removal, endpoints, engine, retention
 from watchpost.db import connect, init_schema, iso, utcnow
 from watchpost.normalize import normalize_record
 
@@ -424,6 +424,64 @@ class StageTests(Base):
         self.assertEqual([r[0] for r in self.conn.execute("SELECT dest_ip FROM events")], ["198.51.100.7"])
 
 
+class RemovalTests(Base):
+    def rows(self, table):
+        return self.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+    def remove(self, host="web01"):
+        return endpoint_removal.remove_endpoint(self.conn, host, "admin")
+
+    def test_everything_of_the_endpoint_goes_and_it_comes_back_as_new(self):
+        self.egress(*KNOWN)
+        self.egress(*KNOWN, host="db01")
+        self.egress("198.51.100.7", host="db01")
+        self.egress("198.51.100.8")
+        self.brute()
+        self.start()
+        self.egress("198.51.100.9")
+        self.accept({"dest_ip": "198.51.100.50"})
+        kept = [a["id"] for a in self.alerts() if a["group_key"].startswith("db01")]
+        result = self.remove("WEB01")
+        self.assertEqual((result["host"], result["events"] > 0, result["alerts"] >= 2), ("web01", True, True))
+        self.assertEqual([a["id"] for a in self.alerts()], kept)
+        self.assertEqual([r[0] for r in self.conn.execute("SELECT DISTINCT host FROM events")], ["db01"])
+        self.assertEqual([self.rows(t) for t in ("endpoint_learning", "learning_findings", "learning_finding_events",
+                                                 "endpoint_exceptions")], [0, 0, 0, 0])
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM alert_events WHERE event_id NOT IN"
+                                           " (SELECT id FROM events)").fetchone()[0], 0)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM ingest_batches WHERE id NOT IN"
+                                           " (SELECT batch_id FROM events)").fetchone()[0], 0)
+        engine.run_detection(self.conn)
+        self.assertEqual([a["id"] for a in self.alerts()], kept)
+        self.egress(*KNOWN)
+        view = endpoints.detail(self.conn, "web01")
+        self.assertEqual((view["stage"], view["events"], view["exceptions"]), ("monitoring", 3, []))
+
+    def test_an_alert_shared_with_another_endpoint_stays_with_less_evidence(self):
+        self.brute(count=6)
+        self.brute(host="db01", count=6)
+        before = self.alerts()
+        self.assertTrue(before)
+        result = self.remove()
+        self.assertEqual((result["alerts"], result["alerts_trimmed"]), (0, len(before)))
+        for alert in self.alerts():
+            self.assertEqual(alert["event_count"], 6)
+        self.assertEqual(self.rows("incidents"), self.conn.execute(
+            "SELECT COUNT(DISTINCT incident_id) FROM incident_alerts").fetchone()[0])
+
+    def test_sources_without_a_host_that_belong_to_it_go_too(self):
+        self.egress(*KNOWN)
+        self.brute(host=None, source="web01-nginx", by="token:web01")
+        self.brute(host=None, source="other-nginx", by="token:web01")
+        self.remove()
+        self.assertEqual([r[0] for r in self.conn.execute("SELECT DISTINCT source FROM events")], ["other-nginx"])
+
+    def test_an_unknown_endpoint_is_refused(self):
+        with self.assertRaises(endpoints.EndpointError) as raised:
+            self.remove("nope")
+        self.assertEqual(raised.exception.status, 404)
+
+
 class ApiTests(ServerTestCase):
     def send(self, client, *dests):
         self.sent = getattr(self, "sent", 0) + 1
@@ -458,6 +516,16 @@ class ApiTests(ServerTestCase):
         self.assertEqual((view["stage"], view["learned"], view["pool"], len(view["exceptions"])), ("ready", True, [], 1))
         self.assertEqual(admin.post(f"/api/endpoints/exceptions/{view['exceptions'][0]['id']}/revoke")[0], 200)
         self.assertEqual(admin.get("/api/endpoints?host=" + quote("no such"))[0], 404)
+        self.assertEqual(admin.get("/api/audit/verify")[1]["ok"], True)
+
+    def test_only_an_admin_removes_an_endpoint(self):
+        admin, analyst = self.client("admin"), self.client("analyst")
+        self.send(admin, *KNOWN)
+        self.assertEqual(analyst.post("/api/endpoints/remove", {"host": "web01"})[0], 403)
+        status, result, _ = admin.post("/api/endpoints/remove", {"host": "web01"})
+        self.assertEqual((status, result["events"]), (200, 3))
+        self.assertEqual(admin.get("/api/endpoints")[1]["endpoints"], [])
+        self.assertEqual(admin.post("/api/endpoints/remove", {"host": "web01"})[0], 404)
         self.assertEqual(admin.get("/api/audit/verify")[1]["ok"], True)
 
     def test_a_masked_viewer_sees_no_account_or_internal_address(self):

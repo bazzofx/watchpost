@@ -630,6 +630,8 @@ async function main() {
       await page.click("#modal button[type=submit]");
       await page.waitForSelector("#modal", { state: "hidden" });
       await show(page, "rules");
+      // The review evidence (with its backtest block) now lives in the Change requests tab.
+      await page.getByRole("tab", { name: /Change requests/ }).first().click();
       const block = page.locator("#view .backtest").first();
       check(await block.count() === 1 && (await block.textContent()).includes("Warning: loses"), `${width}px review evidence shows the backtest block`);
       await block.locator("summary").first().click();
