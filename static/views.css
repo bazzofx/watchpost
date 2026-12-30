@@ -1407,3 +1407,4 @@ body[data-view="alerts"] .queue-bar #alert-filter { flex: 0 1 auto; color: var(-
 .process-group dd { margin: 0; overflow-wrap: anywhere; }
 .process-group mark { background: none; color: var(--warn); font-weight: 600; }
 .process-group .process-command { max-width: none; }
+label.process-confirm { flex-direction: row; }

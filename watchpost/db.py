@@ -38,16 +38,16 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS idx_events_src_ip ON events(src_ip, ts);
-CREATE INDEX IF NOT EXISTS idx_events_user ON events(user, ts);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type, ts);
 CREATE INDEX IF NOT EXISTS idx_events_batch ON events(batch_id);
 -- 6.0: indexes for the hot read paths, chosen from EXPLAIN QUERY PLAN on a 100k-event load test
--- (scripts/loadtest.py). User and host filters compare case-insensitively, which the BINARY indexes
--- cannot serve; the NOCASE ones also serve `user LIKE 'prefix%'` and `host LIKE 'prefix%'`. dest_ip lets
--- `(src_ip = ? OR dest_ip = ?)` use two index lookups instead of a scan. ingested_at and synthetic back
--- the dashboard and metrics counts. idx_events_host stays for exact (source, host) reads.
+-- (scripts/loadtest.py). User and host filters compare case-insensitively, so the NOCASE indexes
+-- serve both equality and `LIKE 'prefix%'`. dest_ip lets `(src_ip = ? OR dest_ip = ?)` use two
+-- index lookups instead of a scan. ingested_at and synthetic back the dashboard and metrics
+-- counts. The binary idx_events_user / idx_events_host were dropped (p8: P2 item 6) because every
+-- user/host equality uses COLLATE NOCASE, which the *_nocase variants cover; the (source, host)
+-- reads are served by idx_events_source_host.
 CREATE INDEX IF NOT EXISTS idx_events_user_nocase ON events(user COLLATE NOCASE, ts);
-CREATE INDEX IF NOT EXISTS idx_events_host ON events(host, ts);
 CREATE INDEX IF NOT EXISTS idx_events_host_nocase ON events(host COLLATE NOCASE, ts);
 CREATE INDEX IF NOT EXISTS idx_events_dest_ip ON events(dest_ip, ts);
 CREATE INDEX IF NOT EXISTS idx_events_severity ON events(severity, ts);
@@ -61,10 +61,8 @@ CREATE INDEX IF NOT EXISTS idx_events_source_nocase ON events(source COLLATE NOC
 -- Outcome equality compares with COLLATE NOCASE (ASCII). Grouping by outcome stays exact.
 -- An outcome prefix uses this index too.
 CREATE INDEX IF NOT EXISTS idx_events_outcome_nocase ON events(outcome COLLATE NOCASE, ts);
--- batch_id equality compares with COLLATE NOCASE (ASCII). A stored uuid hex matches ABCDEF….
--- Grouping by batch_id stays the stored spelling. A prefix uses this index too.
--- Exact batch reads (ingest publish) still use idx_events_batch.
-CREATE INDEX IF NOT EXISTS idx_events_batch_nocase ON events(batch_id COLLATE NOCASE, ts);
+-- Exact batch reads (ingest publish) use idx_events_batch. The COLLATE NOCASE batch index was
+-- dropped (P2 item 6): ingest batch ids are stored lowercase hex, so an exact match is enough.
 
 CREATE TABLE IF NOT EXISTS ingest_batches (
     id TEXT PRIMARY KEY,
@@ -902,6 +900,12 @@ def init_schema(conn):
         raise TransactionBoundaryError(
             "init_schema cannot run inside a transaction; executescript would commit it")
     conn.executescript(SCHEMA)
+    # P2 item 6: drop redundant event indexes. Every user/host equality uses COLLATE NOCASE served by
+    # the *_nocase covering indexes, and batch ids are read by exact match (idx_events_batch). These
+    # three indexes were never the chosen seek index and only added write amplification.
+    conn.execute("DROP INDEX IF EXISTS idx_events_user")
+    conn.execute("DROP INDEX IF EXISTS idx_events_host")
+    conn.execute("DROP INDEX IF EXISTS idx_events_batch_nocase")
     for table, column, kind in ADDED_COLUMNS:
         _ensure_column(conn, table, column, kind)
     # revoked_at is added above (it is not in the 1.0 CREATE TABLE), so this partial index cannot live in SCHEMA.

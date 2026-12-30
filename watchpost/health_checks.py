@@ -1,4 +1,4 @@
-"""Health checks that may be suppressed although their program is normally always kept.
+"""Health checks that may be suppressed although their program is advised Keep.
 
 A container healthcheck `pg_isready -U postgres` is three executions: `/bin/sh -c`, the Perl wrapper that
 Debian installs as pg_isready, and the real program. Each is recognised only in one exact form, started by the

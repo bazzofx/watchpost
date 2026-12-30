@@ -1,8 +1,10 @@
 """Keep, Review or Candidate: advice on which process executions are safe to stop storing.
 
-The table is process_recommendations.json (read at start). Keep is enforced: such an execution is always stored,
-whatever an exception says, except a health check recognised in its context (health_checks.py). Review and
-Candidate only guide the person approving. Nothing is ever approved by it.
+None of it is enforced. An admin may exclude a Keep command after confirming (process_learning.py).
+
+The table is process_recommendations.json (read at start). An exception made without that
+confirmation never drops a Keep command, except a health check recognised in its context (health_checks.py).
+Nothing is ever approved by the table.
 Precedence: Keep, then Review, then Candidate. A program the table does not name is Review.
 A Keep rule matches the program or the name it was called by. A Candidate rule needs the program itself and, where
 it gives a pattern, arguments that match it. Tags describe an execution and never change the decision.
@@ -43,7 +45,7 @@ def _rules(exe, args):
 def keep_reason(exe, args):
     """Why the table says this command is always stored, or None."""
     rule = next((r for r in _rules(exe, args) if r["decision"] == "Keep"), None)
-    return f"{rule['category'].lower()} is always kept" if rule else None
+    return f"{rule['category'].lower()} is advised Keep" if rule else None
 
 
 def _tags(rules):

@@ -243,7 +243,7 @@ def assign(conn, host, sender, learning_id, items):
             # A group learned before health checks were recognised was blocked by the general rule alone.
             step = health_checks.step(group["exe"], group["sample_args"])
             cleared = bool(step and not group["blocked"] and group["parent_exe"] in step[1]
-                           and (found["blocked"] or "").endswith("is always kept"))
+                           and (found["blocked"] or "").endswith(("is always kept", "is advised Keep")))
             conn.execute(
                 "UPDATE process_groups SET count = count + ?, first_seen = MIN(first_seen, ?),"
                 " last_seen = MAX(last_seen, ?), learning_id = ?,"

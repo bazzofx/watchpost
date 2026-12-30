@@ -3415,7 +3415,7 @@ const matchText = (c) => [`program ${c.exe}`, `arguments ${JSON.stringify(c.args
   c.outcome ? `result ${c.outcome}` : "", c.override ? "excluded although the advice is to keep it" : ""]
   .filter(Boolean).join("; ");
 // Asked when the advice is against excluding, the command runs other code, or its values change every run.
-const confirmExclusion = () => el("label", { class: "check-line", hidden: true },
+const confirmExclusion = () => el("label", { class: "check-line process-confirm", hidden: true },
   el("input", { type: "checkbox", name: "confirmed" }), "Excluded events are never stored and cannot be recovered. I have read the warnings and want to exclude this.");
 
 function manualProcessDialog(e, limits) {

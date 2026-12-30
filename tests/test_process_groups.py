@@ -179,6 +179,24 @@ class LearningTests(Base):
         init_schema(self.conn)
         self.assertEqual(self.runc_groups()[0]["count"], 2, "a second start counts nothing twice")
 
+    def test_excluding_a_command_with_changing_names_covers_every_run(self):
+        self.learn(event(runc(*FIRST)), event(runc(*SECOND)))
+        row, = [p for p in process_learning.detail(self.conn, "web01")["patterns"] if p["exe"] == RUNC]
+        self.assertEqual((row["count"], len(row["ids"]), row["varies"], row["confirm"]), (2, 2, True, True))
+        self.assertIn("<container-id>", row["args"])
+        with self.assertRaisesRegex(endpoints.EndpointError, "confirm it"):
+            process_learning.approve(self.conn, "web01", [row["id"]], "docker health check", 30, "admin")
+        made = process_learning.approve(self.conn, "web01", row["ids"], "docker health check", 30, "admin", True)
+        self.assertEqual(len(made["created"]), 1)
+        later = event(runc("999", "ab" * 32, container=OTHER_CID))
+        self.assertEqual(self.send(later)["suppressed"], 1)
+        self.assertNotIn("suppressed", self.send(event(runc(operation="delete"))), "another operation")
+        self.assertNotIn("suppressed", self.send(event(runc(root="/run/other"))), "another runtime")
+        process_learning.change_exception(self.conn, made["created"][0], "revoke", "admin")
+        row, = [p for p in process_learning.detail(self.conn, "web01")["patterns"]
+                if p["exe"] == RUNC and len(p["ids"]) == 2]
+        self.assertEqual(row["status"], "pending")
+
     def test_removing_an_endpoint_removes_its_groups(self):
         self.learn(event())
         endpoint_removal.remove_endpoint(self.conn, "web01", "admin")

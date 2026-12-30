@@ -98,7 +98,7 @@ class RuleTests(unittest.TestCase):
     def test_the_shell_health_check_with_its_parent(self):
         found = self.advice(*SHELL, exe="/usr/bin/dash", parent="/usr/sbin/runc")
         self.assertEqual((found["decision"], found["tags"], found["global_rule"]),
-                         ("Candidate", ["Health check event"], "shell execution is always kept"))
+                         ("Candidate", ["Health check event"], "shell execution is advised Keep"))
         for parent in (None, "/usr/bin/bash", "/tmp/runc"):
             self.assertEqual(self.advice(*SHELL, exe="/usr/bin/dash", parent=parent)["decision"], "Keep", parent)
 

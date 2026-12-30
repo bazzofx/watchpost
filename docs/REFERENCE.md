@@ -530,7 +530,7 @@ A server runs the same programs all day (health checks, cron, agents). On its en
 
 1. **Start process learning** (admin). It runs apart from finding learning, for 7 days unless finished earlier. Every log is stored as before. Findings that rest only on ordinary successful executions (from Sigma rules or saved searches) are held on the card instead of alerting, with **Raise as alert**.
 2. **Finish**, then review each pattern: command, user, number of runs, first and last seen, parent program when known, and what would have to match.
-3. **Approve** or **Reject**. Nothing is dropped until a pattern is approved. An approved one is a process exception for that server and the API token that sent it. It expires after at most 90 days and can be disabled or removed. A manual exception can apply to every server, when that is ticked.
+3. **Approve** or **Reject**, under the **Candidate**, **Review** and **Keep** tabs. The tabs are advice: any pattern can be approved. Nothing is dropped until a pattern is approved. An approved one is a process exception for that server and the API token that sent it. It expires after at most 90 days and can be disabled or removed. A manual exception can apply to every server, when that is ticked.
 
 From the next batch on, a matching event is counted and not stored: no row, no detection, no alert. The response to the upload has `suppressed`. Counters are kept per exception and server.
 
@@ -542,9 +542,9 @@ An exception compares the program path, the whole argument list, uid, euid, auid
 - A group also holds the user IDs, folder, security label, result, terminal use and, when known, the parent program. A difference in any of them makes a separate group.
 - The score weighs program 25, operation 20, runtime folder 15, options 10, users 10, arguments 10, parent 5 and security context 5. An execution joins at `SIEM_GROUP_STRONG` (default 90) only when the normalised command and context are equal; an unknown parent scores 95. The nearest other group of the same program at `SIEM_GROUP_POSSIBLE` (default 75) or more is shown as a near miss. A score never merges different commands.
 - A group whose values change keeps 20 original commands; later runs are only counted. The events themselves are all stored, as before.
-- Groups do not change what is suppressed: exceptions still match exact arguments.
+- Grouping itself drops nothing. Approving a command with generated values does use them: its exception is **normalised**, comparing the command with those values replaced, so it covers every later run (every container, for `docker exec`). The page lists such patterns as one row and asks you to confirm.
 
-**Health checks and tags** (`watchpost/health_checks.py`). Tags (Health check event, Security event, Authentication event and others, listed per rule in `process_recommendations.json`) describe an execution and never change its decision. One Keep rule has a contextual exception, for a Docker PostgreSQL healthcheck:
+**Health checks and tags** (`watchpost/health_checks.py`). Tags (Health check event, Security event, Authentication event and others, listed per rule in `process_recommendations.json`) describe an execution and never change its decision. One Keep rule has a contextual exception, for a Docker PostgreSQL healthcheck, which is then advised as Candidate:
 
 | Step | Required form | Required parent |
 |---|---|---|
@@ -554,24 +554,29 @@ An exception compares the program path, the whole argument list, uid, euid, auid
 
 - Only `-U`, `-d`, `-h localhost` or `127.0.0.1`, `-p` and `-q` are accepted, once each, with single spaces. All three need the same user and effective user, no login user, no terminal, the `docker-default` label and a successful start.
 - The third step, the program itself, was never a Keep command: it is an ordinary Candidate. Its exception holds the parent only when learning saw that parent; otherwise it matches whoever starts that exact command.
-- For the shell and the wrapper, only an exception approved from what that server learned applies, and it holds the parent. A manual or all-server exception never drops a kept program.
+- For the shell and the wrapper, the health-check exception applies only when approved from what that server learned, and it holds the parent. A manual or all-server exception reaches them only with the Keep confirmation below, and then holds no parent.
 - "Parent `runc`" for the shell: Docker's `runc exec` usually ends first and leaves the shell to `containerd-shim`, which has no record. A Docker-form `runc exec` earlier in the same upload, with the shell as its child or under the same parent process, counts, once.
 - The parent is known only when it arrives in the same upload. Otherwise the execution is stored, so some health checks are still stored after approval.
 - **Not checked, because the audit log does not hold it:** whether the check succeeded (auditd records that the program started, not its exit status), the container or image, the environment (such as `LD_PRELOAD`), and who asked Docker to run it. Once approved, such executions are not stored, including ones that differ only in these.
-- `runc` itself stays Keep.
+- `runc` itself is still advised as Keep.
 - Patterns learned before this change keep their old reason until the server learns processes again.
 
 **Removing what was learned.** An admin can remove chosen commands, a behaviour group or everything learned on a server (`POST /api/endpoints/process/remove`), also while learning. Events and exceptions are not touched, approved commands stay, and a removed command is learned again if it runs during a learning period. The action is in the audit log.
 
-**Advice.** Each pattern is tagged **Keep**, **Review** or **Candidate** from `watchpost/process_recommendations.json` (`recommendations.py`). Keep wins over Review, which wins over Candidate; an unlisted program is Review. Names are matched on the program and on the name it was called by, without version numbers. Only Keep is enforced.
+**Advice.** Each pattern is tagged **Keep**, **Review** or **Candidate** from `watchpost/process_recommendations.json` (`recommendations.py`). Keep wins over Review, which wins over Candidate; an unlisted program is Review. Names are matched on the program and on the name it was called by, without version numbers. **No advice is enforced**: an admin can exclude any command.
+
+**Advised against** (shown as Keep, and approving it asks for confirmation):
+
+- programs the table marks Keep (shells, interpreters, `runc`, network and firewall tools, identity and permission tools and more);
+- failed executions, events with a key other than `wp_exec` alone, and `sudo` and `su`;
+- programs or path arguments under `/tmp`, `/var/tmp`, `/dev/shm`, `/home`, `/run/user` or `/proc`, deleted programs, and program files not owned by root alone (a symbolic link such as `/bin/sh` is judged by its owner);
+- anything run from a terminal, holding a redacted secret, or with arguments too long or broken.
+
+A confirmed exception is marked as an override. It still compares program, arguments, users, folder, security label and result, but skips the checks above, so it also drops runs from a terminal. Commands that differ only in a redacted secret look the same to it. An exception made before the table advised Keep, and so never confirmed, shows **not applied**.
 
 **Always stored**, whatever the exceptions say:
 
-- programs the table marks Keep (shells, interpreters, `runc`, network and firewall tools, identity and permission tools and more), even if approved earlier, when the exception shows **not applied**;
-- failed or incomplete executions, and events on a threat list;
-- events with a key other than `wp_exec` alone, and `sudo` and `su`;
-- programs or path arguments under `/tmp`, `/var/tmp`, `/dev/shm`, `/home`, `/run/user` or `/proc`, deleted programs, and program files not owned by root alone (a symbolic link such as `/bin/sh` is judged by its owner);
-- anything run from a terminal, holding a redacted secret, or with arguments too long or too broken to compare;
+- incomplete executions, and events on a threat list;
 - events an enabled Sigma rule or saved search matches;
 - console uploads, synthetic data, syslog-wrapped audit lines, and lines whose `node=` names another host.
 
@@ -585,7 +590,7 @@ An exception compares the program path, the whole argument list, uid, euid, auid
 - A resent dropped event is counted again.
 - The dashboard and endpoint counts include stored events only. A server whose audit log holds nothing but suppressed executions would stop showing new events.
 - At most 2,000 patterns are kept per server.
-- `docker exec`, and so every container health check, also runs `runc` with a new temporary file name each time. Those executions never match and stay stored.
+- `docker exec`, and so every container health check, runs `runc` with a new temporary file name each time. Excluding it (a confirmed normalised exception) hides **every** `docker exec` of that form into any container: the command that was run is in the temporary file, which the audit log does not hold. The programs it starts are still recorded unless excluded too.
 
 ### Continuous improvement (what it actually does)
 

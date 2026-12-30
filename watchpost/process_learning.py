@@ -116,7 +116,7 @@ def never_reason(event, f):
     if event.get("audit_key") != "wp_exec" or event.get("severity") != "info":
         return "it matched a watched audit key"
     if event.get("category") != "process":
-        return "sudo and su are always kept"
+        return "sudo and su are advised Keep"
     kept = recommendations.keep_reason(f["exe"], f["args"])
     if kept:
         step = health_checks.step(f["exe"], f["args"])
