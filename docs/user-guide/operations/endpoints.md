@@ -115,10 +115,25 @@ Two lines mean it is on. Nothing else changes on the server.
 2. Under **Discovered processes**, check each command, its user and how often it
    ran.
 3. Tick what is routine, give a reason, and press **Approve and stop storing**.
-   Programs such as `sh`, `python` or `curl` also ask you to confirm that you
-   know what they run. **Reject** keeps storing a command.
+   Programs that can run other code, such as `find`, `awk` or `env`, also ask
+   you to confirm that you know what they run. **Reject** keeps storing a command.
 4. **Process exceptions** lists what is approved and how many events each one
    has dropped. **Disable** or **Remove** takes effect with the next upload.
+
+### Keep, Review, Candidate
+
+Every discovered process carries advice. Candidates are listed first.
+
+| Advice | Meaning | Examples |
+| --- | --- | --- |
+| **Keep** | Always stored. It cannot be approved. | `sudo`, `sh`, `bash`, `python`, `perl`, `runc`, `curl`, `ssh`, `iptables`, `chmod`, `useradd`, `systemd-run` |
+| **Review** | Look closer before approving. Also every program that is not in the table. | `systemctl`, `cron`, `dpkg`, `nginx`, `postgres`, `tar`, `ip` |
+| **Candidate** | Safe to consider, if the user, arguments and origin are what you expect. | `pg_isready`, `redis-cli ping`, `uname`, `id`, `sleep`, `ps` |
+
+Candidate never approves anything by itself. A Candidate seen only once, started
+by a web or database server, or installed outside a system folder shows as
+Review. The full table is on the card under **Recommendation guide**; to change
+it, edit `watchpost/process_recommendations.json` and restart Watchpost.
 
 Some executions are never dropped and say **Always stored** with the reason:
 for example a program in `/tmp`, a failed command, or one typed in a terminal.

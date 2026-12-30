@@ -96,6 +96,7 @@ def _remove_learning(conn, host):
     conn.execute("DELETE FROM suppression_stats WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM process_exceptions WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM process_patterns WHERE host = ? COLLATE NOCASE", (host,))
+    conn.execute("DELETE FROM process_groups WHERE host = ? COLLATE NOCASE", (host,))
 
 
 def remove_endpoint(conn, host, actor):

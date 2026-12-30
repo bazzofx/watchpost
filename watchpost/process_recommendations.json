@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "default_decision": "Review",
+  "rules": [
+    {"category": "Privilege escalation", "decision": "Keep", "processes": ["sudo", "su", "pkexec"]},
+    {"category": "Authentication", "decision": "Keep", "processes": ["unix_chkpwd", "passwd", "chpasswd", "login"]},
+    {"category": "Remote access and credentials", "decision": "Keep", "processes": ["ssh", "sshd", "ssh-keygen"]},
+    {"category": "Shell execution", "decision": "Keep", "processes": ["bash", "sh", "dash", "zsh"]},
+    {"category": "Scripts and arbitrary code", "decision": "Keep", "processes": ["python", "perl", "ruby", "php"]},
+    {"category": "Container runtime", "decision": "Keep", "processes": ["runc", "containerd", "dockerd"]},
+    {"category": "Transient privileged execution", "decision": "Keep", "processes": ["systemd-run"]},
+    {"category": "Network retrieval and tunnels", "decision": "Keep", "processes": ["curl", "wget", "nc", "ncat", "socat"]},
+    {"category": "File transfer", "decision": "Keep", "processes": ["scp", "sftp", "rsync", "ftp"]},
+    {"category": "Firewall changes", "decision": "Keep", "processes": ["iptables", "ip6tables", "xtables-nft-multi", "xtables-legacy-multi", "nft", "ufw", "firewall-cmd"]},
+    {"category": "Filesystem and namespaces", "decision": "Keep", "processes": ["mount", "umount", "nsenter"]},
+    {"category": "Permissions and attributes", "decision": "Keep", "processes": ["chattr", "setfacl", "chmod", "chown"]},
+    {"category": "Identity management", "decision": "Keep", "processes": ["useradd", "usermod", "userdel", "groupadd"]},
+    {"category": "Audit configuration", "decision": "Keep", "processes": ["auditd", "auditctl", "augenrules"]},
+    {"category": "Storage", "decision": "Keep", "processes": ["fdisk", "parted", "lsblk", "blkid"]},
+    {"category": "Kernel modules", "decision": "Keep", "processes": ["modprobe", "insmod", "rmmod", "depmod", "kmod"]},
+
+    {"category": "System services", "decision": "Review", "processes": ["systemd", "systemd-executor", "systemd-logind", "systemd-tty-ask-password-agent", "systemctl", "dbus-daemon"]},
+    {"category": "Scheduled execution", "decision": "Review", "processes": ["cron", "crond", "at"]},
+    {"category": "Package management", "decision": "Review", "processes": ["apt", "apt-get", "dpkg", "dnf", "yum", "rpm"]},
+    {"category": "Logging", "decision": "Review", "processes": ["journald", "systemd-journald", "rsyslogd", "syslog-ng"]},
+    {"category": "Networking", "decision": "Review", "processes": ["NetworkManager", "systemd-networkd", "dhclient"]},
+    {"category": "Time synchronisation", "decision": "Review", "processes": ["chronyd", "ntpd", "timedatectl"]},
+    {"category": "Monitoring agent", "decision": "Review", "processes": ["node_exporter", "prometheus", "telegraf", "zabbix_agentd"]},
+    {"category": "Web server", "decision": "Review", "processes": ["nginx", "apache2", "httpd"]},
+    {"category": "Database server", "decision": "Review", "processes": ["postgres", "mysqld", "mariadbd", "redis-server"]},
+    {"category": "Container helper", "decision": "Review", "processes": ["docker-proxy", "containerd-shim", "conmon"]},
+    {"category": "Compression", "decision": "Review", "processes": ["gzip", "tar", "zip", "unzip"]},
+    {"category": "Network diagnostics", "decision": "Review", "processes": ["ping", "traceroute", "ip", "ss", "netstat"]},
+    {"category": "Security tool", "decision": "Review", "processes": ["fail2ban-client", "clamd", "freshclam"]},
+
+    {"category": "Database health check", "decision": "Candidate", "processes": ["pg_isready"]},
+    {"category": "Database health check", "decision": "Candidate", "processes": ["mysqladmin", "redis-cli"], "argument": "ping"},
+    {"category": "System information", "decision": "Candidate", "processes": ["uname", "hostname", "uptime", "date", "id", "whoami"]},
+    {"category": "Routine utility", "decision": "Candidate", "processes": ["seq", "sleep", "true", "false", "systemd-notify", "logger"]},
+    {"category": "File listing", "decision": "Candidate", "processes": ["find", "stat", "ls", "du"]},
+    {"category": "Process inspection", "decision": "Candidate", "processes": ["ps", "pgrep", "pidof", "top"]}
+  ]
+}

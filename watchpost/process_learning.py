@@ -22,7 +22,7 @@ import threading
 from collections import OrderedDict
 from datetime import timedelta
 
-from . import auditd, endpoints, search_rules, sigma
+from . import auditd, endpoints, process_groups, recommendations, search_rules, sigma
 from .db import audit, iso, now_iso, parse_iso, transaction
 from .endpoints import EndpointError, fold
 
@@ -99,6 +99,9 @@ def never_reason(event, f):
         return "it matched a watched audit key"
     if event.get("category") != "process":
         return "sudo and su are always kept"
+    kept = recommendations.keep_reason(f["exe"], f["args"])
+    if kept:
+        return kept
     if event.get("threat"):
         return "it is on a threat list"
     exe = f["exe"] or ""
@@ -270,26 +273,39 @@ class Screen:
         host = self.learning_host()
         room = PATTERN_LIMIT - conn.execute("SELECT COUNT(*) FROM process_patterns WHERE host = ? COLLATE NOCASE",
                                             (host,)).fetchone()[0]
-        for key, item in self.seen.items():
+        groups = process_groups.assign(conn, host, self.sender, self.learning["id"], [
+            {**item, "exe": item["facts"]["exe"] or "", "args": item["facts"]["args"]} for item in self.seen.values()])
+        variants = {}   # patterns each changing group already has
+        for (key, item), group in zip(self.seen.items(), groups):
             f = item["facts"]
+            group_id = group and group["id"]
             found = conn.execute("SELECT id FROM process_patterns WHERE host = ? COLLATE NOCASE AND signature = ?",
                                  (host, key)).fetchone()
             if found:
                 conn.execute(
                     "UPDATE process_patterns SET count = count + ?, first_seen = MIN(first_seen, ?),"
                     " last_seen = MAX(last_seen, ?), learning_id = ?, blocked = ?, message = ?,"
-                    " parent_exe = COALESCE(?, parent_exe) WHERE id = ?",
+                    " parent_exe = COALESCE(?, parent_exe), group_id = ? WHERE id = ?",
                     (item["count"], item["first"], item["last"], self.learning["id"], item["blocked"],
-                     item["message"], item["parent"], found["id"]))
-            elif room > 0:
+                     item["message"], item["parent"], group_id, found["id"]))
+                continue
+            if group and group["variable"]:
+                # Values that change every run would fill the table: the group keeps counting past the cap.
+                if group_id not in variants:
+                    variants[group_id] = conn.execute("SELECT COUNT(*) FROM process_patterns WHERE group_id = ?",
+                                                      (group_id,)).fetchone()[0]
+                if variants[group_id] >= process_groups.VARIANTS_PER_GROUP:
+                    continue
+                variants[group_id] += 1
+            if room > 0:
                 room -= 1
                 conn.execute(
                     "INSERT INTO process_patterns(host, sender, learning_id, signature, exe, comm, args, uid, euid,"
-                    " auid, cwd, subject, parent_exe, outcome, blocked, message, count, first_seen, last_seen)"
-                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    " auid, cwd, subject, parent_exe, outcome, blocked, message, count, first_seen, last_seen,"
+                    " group_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (host, self.sender, self.learning["id"], key, f["exe"] or "", f["comm"], json.dumps(f["args"]),
                      f["uid"], f["euid"], f["auid"], f["cwd"], f["subject"], item["parent"], item["outcome"],
-                     item["blocked"], item["message"], item["count"], item["first"], item["last"]))
+                     item["blocked"], item["message"], item["count"], item["first"], item["last"], group_id))
 
     def learning_host(self):
         return self.learning["host"] if self.learning else self.host
@@ -333,6 +349,9 @@ def statistics(conn):
     return {"suppressed": sum(t["suppressed"] for t in totals), "active_exceptions": active, "servers": totals}
 
 
+_ADVICE_ORDER = {"Candidate": 0, "Review": 1, "Keep": 2}
+
+
 def detail(conn, host):
     """GET /api/endpoints/process?host=: the learning state, patterns, exceptions and what they saved.
 
@@ -344,16 +363,28 @@ def detail(conn, host):
     periods = [p for p in endpoints._periods(conn, CATEGORY) if fold(p["host"]) == fold(host)]
     period = periods[-1] if periods else None
     matchers = _custom_matchers(conn)
-    patterns = []
-    for r in conn.execute("SELECT * FROM process_patterns WHERE host = ? COLLATE NOCASE"
-                          " ORDER BY status != 'pending', count DESC, id LIMIT ?", (host, SHOWN)):
+    judged = []
+    for r in conn.execute("SELECT * FROM process_patterns WHERE host = ? COLLATE NOCASE", (host,)):
         item = dict(r)
-        del item["signature"], item["message"]
         item["args"] = json.loads(item["args"])
+        # Judged when read, so a changed table also applies to patterns learned before.
+        item["recommendation"] = recommendations.recommend(item["exe"], item["args"], item["count"],
+                                                           item["parent_exe"], item["blocked"])
+        if item["recommendation"]["decision"] == "Keep":
+            item["blocked"] = item["recommendation"]["reason"]
+        judged.append(item)
+    # What can be acted on comes first, so that a long list of kept commands never hides it.
+    judged.sort(key=lambda i: (i["status"] != "pending", _ADVICE_ORDER[i["recommendation"]["decision"]],
+                               -i["count"], i["id"]))
+    advice = {name: 0 for name in _ADVICE_ORDER}
+    for item in judged:
+        advice[item["recommendation"]["decision"]] += 1
+    patterns = judged[:SHOWN]
+    for item in patterns:
+        item["concerns"] = _concerns(item, matchers)
         item["interpreter"] = _interpreter(item["exe"])
-        item["concerns"] = _concerns(r, matchers)
         item["conditions"] = _conditions_of(item)
-        patterns.append(item)
+        del item["signature"], item["message"]
     counts = {"pending": 0, "approved": 0, "rejected": 0}
     counts.update((r[0], r[1]) for r in conn.execute(
         "SELECT status, COUNT(*) FROM process_patterns WHERE host = ? COLLATE NOCASE GROUP BY status", (host,)))
@@ -366,8 +397,9 @@ def detail(conn, host):
             (host, host, SHOWN)):
         item = dict(r)
         item["conditions"] = json.loads(item["conditions"])
+        kept = recommendations.keep_reason(item["conditions"]["exe"], item["conditions"]["args"])
         item["state"] = ("removed" if item["revoked_at"] else "expired" if item["expires_at"] <= now
-                         else "disabled" if item["disabled_at"] else "active")
+                         else "disabled" if item["disabled_at"] else "not applied" if kept else "active")
         exceptions.append(item)
     held = [dict(r) for r in conn.execute(
         "SELECT l.id, l.rule_id, r.name AS rule_name, l.severity, l.title, l.event_count, l.last_seen, l.status"
@@ -375,8 +407,9 @@ def detail(conn, host):
         " (SELECT id FROM endpoint_learning WHERE category = ? AND host = ? COLLATE NOCASE)"
         " AND l.status = 'pending' ORDER BY l.id DESC LIMIT 50", (CATEGORY, host))]
     return {"host": host, "stage": endpoints._stage(period, now), "learning": period, "patterns": patterns,
-            "counts": counts, "exceptions": exceptions, "held": held,
-            "statistics": statistics(conn),
+            "counts": counts, "advice": advice, "exceptions": exceptions, "held": held,
+            "statistics": statistics(conn), "guide": recommendations.guide(),
+            "groups": process_groups.listing(conn, host),
             "limits": {"learning_days": endpoints.MAX_LEARN_DAYS, "learning_default": endpoints.DEFAULT_LEARN_DAYS,
                        "exception_days": endpoints.MAX_EXCEPTION_DAYS}}
 
@@ -454,8 +487,9 @@ def approve(conn, host, pattern_ids, reason, days, actor, acknowledge=False):
                                (pattern_id, host)).fetchone()
             if row is None or row["status"] == "approved":
                 raise EndpointError("a chosen pattern is gone or already approved; reload the page", 409)
-            if row["blocked"]:
-                raise EndpointError(f"{row['exe']} cannot be suppressed: {row['blocked']}")
+            kept = row["blocked"] or recommendations.keep_reason(row["exe"], json.loads(row["args"]))
+            if kept:
+                raise EndpointError(f"{row['exe']} cannot be suppressed: {kept}")
             if _interpreter(row["exe"]) and acknowledge is not True:
                 raise EndpointError(f"{row['exe']} runs other code that its arguments may not show; confirm it "
                                     "to continue", 409)
@@ -484,6 +518,9 @@ def reject(conn, host, pattern_ids, actor):
 def add_exception(conn, host, conditions, reason, days, actor, acknowledge=False):
     """A manual exception. host None means every server, and must be asked for by name."""
     conditions, (reason, days) = clean_conditions(conditions), _terms(reason, days)
+    kept = recommendations.keep_reason(conditions["exe"], conditions["args"])
+    if kept:
+        raise EndpointError(f"{conditions['exe']} cannot be suppressed: {kept}")
     if _interpreter(conditions["exe"]) and acknowledge is not True:
         raise EndpointError("this program runs other code that its arguments may not show; confirm it to continue", 409)
     with transaction(conn):

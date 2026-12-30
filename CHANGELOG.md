@@ -6,7 +6,9 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 
 ### Changed
 
-- **Process behaviour learning** (endpoint page): learns a server's routine process executions from its audit log. Approved ones are dropped before they are stored, and counted. Learning alone drops nothing. See `docs/REFERENCE.md`. Restart Watchpost for this.
+- **Behaviour groups** (Process behaviour card): learned executions that differ only in generated values, such as the temporary file and PID file of `runc exec`, now count as one group, with the changing values marked in each original command. Grouping never drops or approves anything. Restart Watchpost for this; patterns already learned are grouped at that start.
+
+- **Process behaviour learning** (endpoint page): learns a server's routine process executions from its audit log. Approved ones are dropped before they are stored, and counted. Each is tagged Keep, Review or Candidate, and Keep commands (shells, interpreters, `runc`, network tools and others) are always stored. Learning alone drops nothing. See `docs/REFERENCE.md`. Restart Watchpost for this.
 
 - The signed-in Investigation map names real countries, looked up in the local IP-to-country table, in place of the fictional demo cities. A public source is drawn towards HQ; a public destination (for example a new egress destination) is drawn from HQ. Private, documentation and unlisted addresses are not placed, so the bundled demo data draws no routes. The map has a titanium and crimson style. Detection and the signed-out public demo are unchanged.
 

@@ -22,6 +22,8 @@ The database is one SQLite file. The default path is `data/watchpost.db` (`SIEM_
 | Sources | `sources.py` | Arrival cadence and the `log_source_silent` rule |
 | Endpoints | `endpoints.py` | Hosts and their sources, learning pool, suggested and per-endpoint exceptions |
 | Process behaviour | `process_learning.py` | Learned executions; drops approved ones in `engine.store_batch`, before storage |
+| Process advice | `recommendations.py` | Keep, Review or Candidate from `process_recommendations.json`; Keep is enforced |
+| Behaviour groups | `process_groups.py` | Counts executions that differ only in generated values as one; never drops anything |
 | Hunt | `hunt.py` | Whitelisted query language over stored events |
 | Change control | `improve.py`, `backtest.py` | Suggestions, backtests, second-person approval |
 | Auth | `auth.py`, `totp.py` | Users, sessions, TOTP, API tokens |

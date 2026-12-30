@@ -536,8 +536,19 @@ From the next batch on, a matching event is counted and not stored: no row, no d
 
 An exception compares the program path, the whole argument list, uid, euid, auid, working folder and security label, all exactly. A manual one needs the path and arguments at least.
 
+**Behaviour groups** (`watchpost/process_groups.py`). Executions that differ only in generated values count as one group, per server and sending token.
+
+- Only `runc` and `containerd-shim-runc-v2` installed in a system folder have values replaced: the `runc exec` temporary process file, files in a container's containerd task folder, and the container ID. A second, different container ID in one command stays as written. Other programs group when their arguments are identical.
+- A group also holds the user IDs, folder, security label, result, terminal use and, when known, the parent program. A difference in any of them makes a separate group.
+- The score weighs program 25, operation 20, runtime folder 15, options 10, users 10, arguments 10, parent 5 and security context 5. An execution joins at `SIEM_GROUP_STRONG` (default 90) only when the normalised command and context are equal; an unknown parent scores 95. The nearest other group of the same program at `SIEM_GROUP_POSSIBLE` (default 75) or more is shown as a near miss. A score never merges different commands.
+- A group whose values change keeps 20 original commands; later runs are only counted. The events themselves are all stored, as before.
+- Groups do not change what is suppressed: exceptions still match exact arguments.
+
+**Advice.** Each pattern is tagged **Keep**, **Review** or **Candidate** from `watchpost/process_recommendations.json` (`recommendations.py`). Keep wins over Review, which wins over Candidate; an unlisted program is Review. Names are matched on the program and on the name it was called by, without version numbers. Only Keep is enforced.
+
 **Always stored**, whatever the exceptions say:
 
+- programs the table marks Keep (shells, interpreters, `runc`, network and firewall tools, identity and permission tools and more), even if approved earlier, when the exception shows **not applied**;
 - failed or incomplete executions, and events on a threat list;
 - events with a key other than `wp_exec` alone, and `sudo` and `su`;
 - programs or path arguments under `/tmp`, `/var/tmp`, `/dev/shm`, `/home`, `/run/user` or `/proc`, deleted programs, and program files not owned by root alone (a symbolic link such as `/bin/sh` is judged by its owner);
@@ -548,7 +559,7 @@ An exception compares the program path, the whole argument list, uid, euid, auid
 **Limits**
 
 - **A suppressed execution cannot be found later.** Hunt, backtests, reports and rules added afterwards never see it.
-- The records hold no file hash, so a replaced root-owned program at the same path still matches. An interpreter (`sh`, `python`, `curl`) can do different things with the same arguments, so approving one needs a confirmation.
+- The records hold no file hash, so a replaced root-owned program at the same path still matches. A program such as `find`, `awk` or `env` can do different things with the same arguments, so approving one needs a confirmation.
 - The records do not name the parent program or the container. The same command in any container with the same security label matches.
 - Host names come from the source name, and an API token is not tied to a host. An exception is tied to the token's name, so keep one token per server.
 - An event that arrives split over two uploads is stored until the second part arrives, then removed. After a restart, a resent part of a dropped event can be stored as a fragment.

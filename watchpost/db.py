@@ -580,6 +580,39 @@ CREATE TABLE IF NOT EXISTS process_patterns (
     UNIQUE (host, signature)
 );
 
+-- Executions that differ only in generated values (process_groups.py). args is the normalised command,
+-- sample_args one original. signature finds the group without comparing against every other.
+CREATE TABLE IF NOT EXISTS process_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    host TEXT NOT NULL COLLATE NOCASE,
+    sender TEXT NOT NULL,
+    learning_id INTEGER NOT NULL,
+    signature TEXT NOT NULL,
+    exe TEXT NOT NULL,
+    comm TEXT,
+    sample_args TEXT NOT NULL,
+    args TEXT NOT NULL,
+    operation TEXT,
+    task_dir TEXT,
+    cwd TEXT,
+    uid INTEGER,
+    euid INTEGER,
+    auid INTEGER,
+    subject TEXT,
+    outcome TEXT,
+    terminal INTEGER NOT NULL,
+    parent_exe TEXT,
+    blocked TEXT,
+    similarity INTEGER NOT NULL,
+    variables TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_process_groups_host ON process_groups(host, signature);
+CREATE INDEX IF NOT EXISTS idx_process_groups_exe ON process_groups(host, exe);
+CREATE INDEX IF NOT EXISTS idx_process_groups_signature ON process_groups(signature);
+
 -- An approved suppression. host NULL applies to every server. conditions is a JSON object of exact values.
 CREATE TABLE IF NOT EXISTS process_exceptions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -645,6 +678,8 @@ ADDED_COLUMNS = [
     ("endpoint_learning", "category", "TEXT NOT NULL DEFAULT 'findings'"),
     # Events of a batch that were dropped by a process exception instead of stored.
     ("ingest_batches", "suppressed", "INTEGER NOT NULL DEFAULT 0"),
+    # The behaviour group a learned pattern belongs to (process_groups.py).
+    ("process_patterns", "group_id", "INTEGER"),
     # What threat intelligence lists the event's source or destination address ("feed: note"), or NULL.
     ("events", "threat", "TEXT"),
     # Correlation rules an incident's alerts complete (correlate.PATTERNS), as [{"id", "alert_ids"}].
@@ -859,7 +894,7 @@ def transaction(conn):
 
 
 def init_schema(conn):
-    from . import sigma
+    from . import process_groups, sigma
 
     # executescript commits an open transaction before it runs. Refuse that so the caller's
     # uncommitted rows do not become durable.
@@ -890,6 +925,8 @@ def init_schema(conn):
         _start_audit_chain(conn)
         _check_chain_key(conn)
         sigma.upgrade_stored_rules(conn)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_process_patterns_group ON process_patterns(group_id)")
+        process_groups.backfill(conn)
     conn.execute(
         "INSERT INTO meta(key, value) VALUES ('schema_version', ?)"
         " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (str(SCHEMA_VERSION),)

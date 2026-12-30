@@ -3374,7 +3374,8 @@ function endpointAuditCard(e) {
 
 // Process behaviour (GET /api/endpoints/process): executions learned from the audit log, and the approved ones
 // that are dropped before they are stored.
-const PROCESS_STATE = { active: "st-ok", disabled: "st-pending", expired: "tag", removed: "tag" };
+const PROCESS_STATE = { active: "st-ok", disabled: "st-pending", "not applied": "st-pending", expired: "tag", removed: "tag" };
+const ADVICE_PILL = { Keep: "st-failing", Review: "st-pending", Candidate: "st-ok" };
 const commandText = (args) => args.map((a) => (a === "" || /\s/.test(a) ? JSON.stringify(a) : a)).join(" ");
 const userText = (c) => ["uid", "euid", "auid"].filter((k) => c[k] !== undefined && c[k] !== null)
   .map((k) => `${k} ${c[k] === 4294967295 ? "unset" : c[k]}`).join(", ");
@@ -3418,12 +3419,65 @@ function manualProcessDialog(e, limits) {
   openModal();
 }
 
+const GROUP_PART = { executable: "program", operation: "operation", runtime: "runtime folder", flags: "options",
+  user: "user", arguments: "arguments", parent: "parent program", security: "security context" };
+const groupTitle = (g) => (g.operation ? `${g.name} ${g.operation}` : g.name);
+// The values that were replaced to make the group are marked in each original command.
+const markedCommand = (o) => el("code", {}, o.args.flatMap((a, i) => [i ? " " : "",
+  o.changed.includes(i) ? el("mark", {}, commandText([a])) : commandText([a])]));
+
+function processGroup(g) {
+  const variable = Object.entries(g.variables);
+  const fact = (name, value) => [el("dt", {}, name), el("dd", {}, value)];
+  return el("details", { class: "process-group" },
+    el("summary", {}, el("strong", {}, groupTitle(g)), " ", pill(g.recommendation.decision, ADVICE_PILL[g.recommendation.decision]),
+      el("span", { class: "muted" }, ` ${countText(g.count, "observation")} on ${countText(g.servers, "server")}, last ${fmtTime(g.last_seen).slice(0, 16)}`)),
+    el("p", { class: "muted" }, `${g.recommendation.reason}. Match confidence ${g.similarity}%.`),
+    el("div", { class: "process-command" }, el("code", {}, commandText(g.args))),
+    el("dl", {},
+      fact("Program", g.exe),
+      fact("Operation", g.operation || "none"),
+      fact("User", userText(g) || "not recorded"),
+      fact("Parent program", g.parent_exe || "not recorded"),
+      fact("Container runtime folder", g.task_dir || "not a container command"),
+      fact("Security label", g.subject || "none"),
+      fact("Run from", g.terminal ? "a terminal" : "the background"),
+      fact("Result", g.outcome || "not recorded"),
+      fact("First seen", fmtTime(g.first_seen).slice(0, 16)),
+      fact("Last seen", fmtTime(g.last_seen).slice(0, 16))),
+    g.related ? el("p", { class: "concerns" }, `Near miss, kept apart: a ${g.related.match} match (${g.related.score}%) differs in ${g.related.differs.map((d) => GROUP_PART[d] || d).join(", ")}.`) : null,
+    el("h4", {}, "What changes between runs"),
+    variable.length ? table(["Value", "Seen"], variable.map(([name, v]) => ({ cells: [name,
+      el("div", { class: "process-command" }, v.values.slice(0, 5).map((x) => el("code", {}, x)),
+        v.values.length > 5 || v.more ? el("small", { class: "muted" }, v.more ? `More than ${v.values.length} different values` : `${v.values.length} different values`) : null)] })))
+      : el("p", { class: "muted" }, "Nothing: every run had the same command."),
+    el("h4", {}, "Observations"),
+    table(["Original command", "Runs", "Last seen"], g.observations.map((o) => ({ cells: [
+      el("div", { class: "process-command" }, markedCommand(o)), { num: o.count.toLocaleString() }, fmtTime(o.last_seen).slice(0, 16)] })),
+    null, null, "No original command was kept for this group."));
+}
+
+// A server older than this page sends no groups.
+function processGroups(p) {
+  if (!p.groups?.items.length) return null;
+  return [el("h3", {}, `Behaviour groups (${p.groups.total.toLocaleString()})`),
+    el("p", { class: "muted" }, "Executions that differ only in generated names count as one. Grouping never drops or approves anything."),
+    ...p.groups.items.map(processGroup)];
+}
+
 function processPatterns(e, p) {
-  if (!p.patterns.length) return el("p", { class: "muted" }, p.learning ? "No process execution has been seen yet." : "Start learning to see which processes this server runs.");
+  // Always-stored commands that a group above already shows would only repeat it.
+  const grouped = new Set((p.groups?.items || []).map((g) => g.id));
+  const listed = p.patterns.filter((x) => !(x.blocked && grouped.has(x.group_id)));
+  if (p.patterns.length && !listed.length) return el("p", { class: "muted" }, "Nothing to decide: every command seen is always stored.");
+  if (!listed.length) return el("p", { class: "muted" }, p.learning ? "No process execution has been seen yet." : "Start learning to see which processes this server runs.");
   const admin = can("admin") && p.stage !== "learning";
-  const boxes = p.patterns.map((x) => (admin && x.status !== "approved" && !x.blocked
+  const boxes = listed.map((x) => (admin && x.status !== "approved" && !x.blocked
     ? el("input", { type: "checkbox", "aria-label": `Select ${commandText(x.args)}` }) : null));
-  const chosen = () => p.patterns.filter((_, i) => boxes[i]?.checked);
+  // A server older than this page sends no advice.
+  const advice = (x) => (x.recommendation ? el("span", {}, pill(x.recommendation.decision, ADVICE_PILL[x.recommendation.decision]),
+    el("small", { class: "muted" }, ` ${x.recommendation.reason}`)) : null);
+  const chosen = () => listed.filter((_, i) => boxes[i]?.checked);
   const confirmBox = confirmInterpreter();
   const approve = el("button", { type: "submit" }, "Approve and stop storing");
   const reject = el("button", { type: "button", class: "ghost", onclick: () => endpointAction(e.host, "/api/endpoints/process/reject",
@@ -3437,11 +3491,11 @@ function processPatterns(e, p) {
   };
   boxes.forEach((b) => b?.addEventListener("change", sync));
   sync();
-  const decision = (x) => (x.blocked ? el("span", { class: "muted" }, `Always stored: ${x.blocked}`)
-    : pill(x.status === "pending" ? "pending review" : x.status, x.status === "approved" ? "st-ok" : x.status === "pending" ? "st-pending" : "tag"));
+  const decision = (x) => (x.blocked ? el("span", { class: "muted" }, "Always stored")
+    : pill(x.status === "pending" ? "not decided" : x.status, x.status === "approved" ? "st-ok" : x.status === "pending" ? "st-pending" : "tag"));
   const form = el("form", {},
-    table(["", "Command", "Runs", "Decision"], p.patterns.map((x, i) => ({ cells: [boxes[i] || "",
-      el("div", { class: "process-command" }, el("code", {}, commandText(x.args)),
+    table(["", "Command", "Runs", "Decision"], listed.map((x, i) => ({ cells: [boxes[i] || "",
+      el("div", { class: "process-command" }, el("code", {}, commandText(x.args)), advice(x),
         el("small", { class: "muted" }, `${x.exe}${x.parent_exe ? `, started by ${x.parent_exe}` : ""}`),
         el("small", { class: "muted" }, `${userText(x)}. Seen ${fmtTime(x.first_seen).slice(0, 16)} to ${fmtTime(x.last_seen).slice(0, 16)}`),
         x.concerns.length ? el("ul", { class: "concerns" }, x.concerns.map((c) => el("li", {}, c))) : null,
@@ -3487,7 +3541,13 @@ function processCard(e, p) {
     el("p", {}, about),
     el("p", { class: "muted" }, `${countText(stats.suppressed, "event")} suppressed in total by ${countText(stats.active_exceptions, "active exception")}.`,
       stats.servers.length ? ` By server: ${stats.servers.map((s) => `${s.host} ${s.suppressed.toLocaleString()}`).join(", ")}.` : ""),
-    el("h3", {}, `Discovered processes (${(p.counts.pending + p.counts.approved + p.counts.rejected).toLocaleString()}, ${p.counts.pending.toLocaleString()} pending)`),
+    p.guide ? el("details", {}, el("summary", {}, "Recommendation guide: which processes are safe to exclude"),
+      el("p", { class: "muted" }, "Keep is always stored. Review needs a closer look. Candidate can be approved if its user, arguments and origin are what you expect. A program not listed is Review, and anything run from a terminal or a user-writable folder, or that failed, is Keep. Nothing is approved automatically."),
+      table(["Advice", "Kind", "Programs"], p.guide.map((r) => ({ cells: [pill(r.decision, ADVICE_PILL[r.decision]), r.category,
+        el("div", { class: "process-command" }, el("code", {}, r.processes.join(", ")))] })))) : null,
+    processGroups(p),
+    el("h3", {}, `Discovered processes (${(p.counts.pending + p.counts.approved + p.counts.rejected).toLocaleString()})`),
+    p.advice ? el("p", { class: "muted" }, `${p.advice.Candidate.toLocaleString()} Candidate, ${p.advice.Review.toLocaleString()} Review, ${p.advice.Keep.toLocaleString()} Keep. Candidates are listed first.`) : null,
     processPatterns(e, p),
     el("h3", {}, "Process exceptions"),
     table(["Command", "Suppressed here", "State"],

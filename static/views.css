@@ -1400,3 +1400,10 @@ body[data-view="alerts"] .queue-bar #alert-filter { flex: 0 1 auto; color: var(-
 .process-command code { overflow-wrap: anywhere; white-space: pre-wrap; }
 .process-command small { overflow-wrap: anywhere; }
 .process-state { display: grid; gap: 6px; justify-items: start; }
+.process-group { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--line-3); border-radius: 8px; }
+.process-group summary { cursor: pointer; overflow-wrap: anywhere; }
+.process-group dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; font-size: 13px; }
+.process-group dt { color: var(--muted); }
+.process-group dd { margin: 0; overflow-wrap: anywhere; }
+.process-group mark { background: none; color: var(--warn); font-weight: 600; }
+.process-group .process-command { max-width: none; }

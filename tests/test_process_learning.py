@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from tests.helpers import ServerTestCase
-from watchpost import endpoint_removal, endpoints, engine, process_learning, sigma
+from watchpost import endpoint_removal, endpoints, engine, process_learning, recommendations, sigma
 from watchpost.db import connect, init_schema
 from watchpost.normalize import parse_payload
 
@@ -246,10 +246,10 @@ class SuppressionTests(Base):
 
 class ReviewTests(Base):
     def test_a_program_reached_through_a_symbolic_link_can_be_approved(self):
-        event = audit_event(("/bin/sh", "-c", "pg_isready"), "/usr/bin/dash")
+        event = audit_event(("/usr/sbin/check",), "/usr/lib/check/run")
         link = event[3].replace("item=0", "item=2").replace("mode=0100755", "mode=0120777")
         self.learn(event[:4] + [link] + event[4:])
-        self.assertIsNone(next(p for p in self.patterns() if p["exe"] == "/usr/bin/dash")["blocked"])
+        self.assertIsNone(next(p for p in self.patterns() if p["exe"] == "/usr/lib/check/run")["blocked"])
 
     def test_what_can_never_be_approved(self):
         self.learn(audit_event(("/tmp/x",), "/tmp/x"), audit_event(success="no", exit_code=-1),
@@ -262,8 +262,8 @@ class ReviewTests(Base):
         self.assertNotIn("hunter2", json.dumps(self.patterns()))
 
     def test_an_interpreter_needs_confirmation(self):
-        self.learn(audit_event(("/bin/sh", "-c", "pg_isready"), "/bin/sh"))
-        pid = next(p["id"] for p in self.patterns() if p["exe"] == "/bin/sh")
+        self.learn(audit_event(("/usr/bin/awk", "-f", "/etc/check.awk"), "/usr/bin/awk"))
+        pid = next(p["id"] for p in self.patterns() if p["exe"] == "/usr/bin/awk")
         with self.assertRaisesRegex(endpoints.EndpointError, "runs other code"):
             process_learning.approve(self.conn, "web01", [pid], "health check", 30, "admin")
         process_learning.approve(self.conn, "web01", [pid], "health check", 30, "admin", acknowledge=True)
@@ -291,6 +291,49 @@ class ReviewTests(Base):
             self.assertEqual(len(self.patterns()), 2)
         finally:
             process_learning.PATTERN_LIMIT = limit
+
+
+class RecommendationTests(Base):
+    def advice(self, exe, *args, count=5, parent=None, blocked=None):
+        return recommendations.recommend(exe, [exe, *args], count, parent, blocked)["decision"]
+
+    def test_the_table(self):
+        for exe in ("/usr/bin/sudo", "/usr/bin/dash", "/usr/bin/python3.12", "/usr/bin/perl", "/usr/sbin/runc",
+                    "/usr/bin/curl", "/usr/sbin/xtables-nft-multi"):
+            self.assertEqual(self.advice(exe), "Keep", exe)
+        for exe in ("/usr/bin/dpkg", "/usr/sbin/nginx", "/usr/sbin/apache2", "/usr/bin/something-new"):
+            self.assertEqual(self.advice(exe), "Review", exe)
+        for exe in (PG, "/usr/bin/uname", "/usr/bin/sleep"):
+            self.assertEqual(self.advice(exe), "Candidate", exe)
+        self.assertEqual(self.advice("/usr/bin/redis-cli", "ping"), "Candidate")
+        self.assertEqual(self.advice("/usr/bin/redis-cli", "flushall"), "Review")
+        self.assertEqual(recommendations.recommend("/usr/bin/dash", ["/bin/sh", "-c", "x"], 9)["decision"], "Keep")
+
+    def test_context_lowers_a_candidate_and_keep_always_wins(self):
+        self.assertEqual(self.advice("/usr/bin/uname", count=1), "Review")
+        self.assertEqual(self.advice("/usr/local/../bin/uname"), "Candidate")
+        self.assertEqual(self.advice("/srv/app/uname"), "Review")
+        self.assertEqual(self.advice("/usr/bin/uname", parent="/usr/sbin/nginx"), "Review")
+        self.assertEqual(self.advice("/usr/bin/uname", blocked="it was run from a terminal"), "Keep")
+        self.assertEqual(self.advice("/usr/bin/sudo", count=100000), "Keep")
+
+    def test_keep_cannot_be_approved_added_or_applied(self):
+        args = ["/bin/sh", "-c", "pg_isready"]
+        self.learn(audit_event(args, "/usr/bin/dash"), audit_event(args, "/usr/bin/dash"))
+        pattern = next(p for p in self.patterns() if p["exe"] == "/usr/bin/dash")
+        self.assertEqual(pattern["recommendation"]["decision"], "Keep")
+        self.assertEqual(process_learning.detail(self.conn, "web01")["advice"]["Keep"], 1)
+        with self.assertRaisesRegex(endpoints.EndpointError, "cannot be suppressed"):
+            process_learning.approve(self.conn, "web01", [pattern["id"]], "health check", 30, "admin", True)
+        with self.assertRaisesRegex(endpoints.EndpointError, "cannot be suppressed"):
+            process_learning.add_exception(self.conn, "web01", {"exe": "/usr/bin/dash", "args": args},
+                                           "health check", 30, "admin", True)
+        # One approved before the table said Keep stops applying.
+        self.conn.execute("INSERT INTO process_exceptions(host, conditions, reason, origin, created_at, created_by,"
+                          " expires_at) VALUES ('web01',?,'old one','manual','x','x','2999-01-01T00:00:00Z')",
+                          (json.dumps({"exe": "/usr/bin/dash", "args": args}),))
+        self.assertNotIn("suppressed", self.send(audit_event(args, "/usr/bin/dash")))
+        self.assertEqual(process_learning.detail(self.conn, "web01")["exceptions"][0]["state"], "not applied")
 
 
 class ApiTests(ServerTestCase):
