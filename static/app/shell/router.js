@@ -144,7 +144,7 @@ function route() {
   render(loading);
   const views = { dashboard: socDashboard, graph: () => id === "incident" ? openGraph(null, Number(rest[0])) : openGraph(id), incidents: () => id ? incidentDetail(Number(id)) : incidentList(),
     alerts: () => (id ? alertDetail(Number(id)) : alerts()), events, overview, ingest,
-    noise: noiseLab, coverage: coverageView, matrix: () => rules(id), health,
+    noise: noiseLab, coverage: () => coverageView(id), matrix: () => rules(id), health,
     endpoints: () => (id ? endpointDetail(decodeURIComponent([id, ...rest].join("/"))) : endpointList()), admin, account, hunt: () => huntView(huntQueryFromHash([id, ...rest].join("/"))),
     entity: () => entityDetail(id, decodeURIComponent(rest.join("/"))) };
   const load = views[view] || socDashboard;

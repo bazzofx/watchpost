@@ -23,7 +23,7 @@ function coverageDetail(t, meaning) {
       : el("p", { class: "muted" }, "No rule maps to this technique."));
 }
 
-async function coverageView() {
+async function coverageView(techniqueId) {
   const cov = await readView("coverage", () => api("/api/attack/coverage"));
   if (!cov) return;
   const lv = cov.summary.levels;
@@ -71,4 +71,10 @@ async function coverageView() {
         " ", el("span", { class: "muted" }, t.rules.length ? `Rules: ${t.rules.map((r) => r.id + (r.enabled ? "" : " (disabled)")).join(", ")}` : "No rule"))))
         : el("p", { class: "muted" }, "Every catalog technique is validated on the labeled scenarios.")),
   );
+  // #coverage/T1110 (a tag on the Ingest page) opens that technique.
+  const linked = cov.techniques.find((t) => t.id === techniqueId);
+  if (linked) {
+    show(linked);
+    detail.scrollIntoView({ block: "nearest" });
+  }
 }

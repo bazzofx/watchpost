@@ -110,15 +110,15 @@ class RadialMenuTests(unittest.TestCase):
         self.assertEqual((pending[0], pending[1], pending[7]), (None, "not raised as an alert", None))
         self.assertEqual((decided[0], decided[1], decided[7]), ("already decided", None, "already decided"))
 
-    def test_a_command_cannot_be_decided_while_learning(self):
+    def test_a_command_can_be_decided_while_learning(self):
         review, learning, approved = self.js("""
             const x = { id: 1, args: ["id"], exe: "/usr/bin/id", status: "pending" };
             const at = (stage, status) => off(RadialMenus.command({ host: "h" }, { stage }, { ...x, status }, null));
             return [at("review", "pending"), at("learning", "pending"), at("review", "approved")];
         """)
         self.assertEqual((review[0], review[7]), (None, None))
-        self.assertEqual((learning[0], learning[7]), ("finish learning first", "finish learning first"))
-        self.assertEqual((approved[0], approved[7]), ("already excluded", "already decided"))
+        self.assertEqual((learning[0], learning[7]), (None, None))
+        self.assertEqual((approved[0], approved[7]), ("already excluded", "already excluded"))
 
     def test_the_console_loads_the_menu_before_the_app_and_keeps_to_the_csp(self):
         page = (STATIC / "index.html").read_text(encoding="utf-8")

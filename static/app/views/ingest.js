@@ -1,11 +1,42 @@
 // static/app/views/ingest.js
 // ---------- ingest ----------
+const tacticClass = (tactic) => `tactic-${tactic.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+
+// The techniques a scenario proves, as listed on the Coverage page. An attack that proves none
+// (its rule is disabled or missed it) falls back to what its expected rules map.
+function scenarioTechniques(s, cov) {
+  if (!cov || !s.malicious) return [];
+  const proven = cov.techniques.filter((t) => t.scenarios.includes(s.name));
+  if (proven.length) return proven.map((t) => ({ ...t, proven: true }));
+  return cov.techniques.filter((t) => t.rules.some((r) => s.expected_rules.includes(r.id)));
+}
+
+function scenarioCard(s, cov, severities, pick) {
+  const techs = scenarioTechniques(s, cov);
+  return el("li", { class: `scn ${s.malicious ? "scn-bad" : "scn-ok"}`, "data-scenario": s.name },
+    el("p", {},
+      el("button", { type: "button", class: "scn-name", title: "Select this scenario", onclick: () => pick(s.name) }, s.name),
+      `: ${s.description}`),
+    el("div", { class: "scn-tags" }, el("span", { class: "scn-label" }, "Expected"),
+      s.expected_rules.length
+        ? s.expected_rules.map((id) => el("a", { class: `scn-tag scn-rule sev-${severities.get(id) || "info"}`,
+          href: `#rules/${encodeURIComponent(id)}`, title: `Open the ${id} rule` }, id))
+        : el("span", { class: "scn-tag scn-quiet" }, "no alerts")),
+    techs.length ? el("div", { class: "scn-tags" }, el("span", { class: "scn-label" }, "ATT&CK"),
+      techs.map((t) => el("a", { class: `scn-tag scn-ttp ${tacticClass(t.tactic)}`, href: `#coverage/${t.id}`,
+        title: `${t.tactic}: ${t.name}${t.proven ? "" : " (mapped by the rule, not proven)"}. Open in Coverage.` },
+        el("b", {}, t.id), " ", t.name.split(": ").pop()))) : null);
+}
+
 async function ingest() {
-  const resultData = await readView("ingest", () => Promise.all([api("/api/ingest/batches"), api("/api/demo/scenarios")]));
+  // Coverage and rules only colour and link the tags, so the page still works without them.
+  const resultData = await readView("ingest", () => Promise.all([api("/api/ingest/batches"), api("/api/demo/scenarios"),
+    api("/api/attack/coverage").catch(() => null), api("/api/rules").catch(() => [])]));
   if (!resultData) return;
-  const [batches, scenarios] = resultData;
+  const [batches, scenarios, cov, ruleList] = resultData;
+  const severities = new Map(ruleList.map((r) => [r.id, r.severity]));
   const result = el("div");
-  const upload = el("form", { class: "card" },
+  const upload = el("form", { class: "card upload-card" },
     el("h2", {}, "Upload a log file"),
     el("div", { class: "row" },
       el("label", {}, "File", el("input", { type: "file", name: "file", required: true, accept: ".log,.txt,.json,.jsonl,.csv" })),
@@ -32,15 +63,24 @@ async function ingest() {
     });
   });
 
-  const sim = el("form", { class: "card" },
+  const picker = el("select", { name: "scenario" }, scenarios.map((s) => el("option", { value: s.name }, `${s.name} — ${s.malicious ? "malicious" : "benign"}`)));
+  const simResult = el("div", { "aria-live": "polite" });
+  const list = el("ul", { class: "scn-list" });
+  const mark = () => list.querySelectorAll(".scn").forEach((li) => li.classList.toggle("selected", li.dataset.scenario === picker.value));
+  const pick = (name) => { picker.value = name; mark(); picker.focus(); };
+  picker.addEventListener("change", mark);
+  list.append(...scenarios.map((s) => scenarioCard(s, cov, severities, pick)));
+  // Two columns read top to bottom, so the grid needs to know how many rows one column holds.
+  list.style.setProperty("--scn-rows", String(Math.ceil(scenarios.length / 2)));
+  const sim = el("form", { class: "card scn-card" },
     el("h2", {}, "Replay an attack simulation"),
     el("p", { class: "muted" }, "Replay writes events to this instance using RFC 5737 test addresses."),
-    el("div", { class: "row" },
-      el("label", {}, "Scenario", el("select", { name: "scenario" }, scenarios.map((s) => el("option", { value: s.name }, `${s.name} — ${s.malicious ? "malicious" : "benign"}`)))),
+    el("div", { class: "row scn-pick" },
+      el("label", {}, "Scenario", picker),
       el("button", { type: "submit", disabled: !can("analyst") }, "Replay")),
-    el("ul", { class: "muted" }, scenarios.map((s) => el("li", {}, el("code", {}, s.name), `: ${s.description}`, s.expected_rules.length ? ` Expected: ${s.expected_rules.join(", ")}.` : " Expected: no alerts."))));
-  const simResult = el("div");
-  sim.append(simResult);
+    simResult,
+    list);
+  mark();
   sim.addEventListener("submit", (ev) => {
     ev.preventDefault();
     guarded(async () => {
@@ -52,7 +92,8 @@ async function ingest() {
 
   render(
     el("h1", {}, "Ingest"),
-    el("div", { class: "grid" }, upload, sim),
+    sim,
+    upload,
     el("div", { class: "card" }, el("h2", {}, "Ingest API"),
       el("p", {}, "Create a token under Admin → API tokens, then:"),
       el("pre", {}, `curl -X POST http://127.0.0.1:8080/api/ingest \\

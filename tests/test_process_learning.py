@@ -91,12 +91,18 @@ class LearningTests(Base):
         self.assertEqual(endpoints.detail(self.conn, "web01")["stage"], "learning")
         self.assertEqual(process_learning.detail(self.conn, "web01")["stage"], "learning")
 
-    def test_approval_waits_until_learning_has_ended(self):
+    def test_commands_can_be_approved_together_while_learning(self):
         self.send(audit_event())
         endpoints.start_learning(self.conn, "web01", 1, "admin", "process")
-        self.send(audit_event())
-        with self.assertRaisesRegex(endpoints.EndpointError, "finish learning"):
-            self.approve()
+        self.send(audit_event(), audit_event(exe="/usr/bin/id", args=["id"]))
+        chosen = [p["id"] for p in self.patterns()]
+        self.assertEqual(len(chosen), 2)
+        made = process_learning.approve(self.conn, "web01", chosen, "routine on this server", 0, "admin")
+        self.assertEqual(len(made["created"]), 2)
+        info = process_learning.detail(self.conn, "web01")
+        self.assertEqual(info["stage"], "learning")
+        self.assertEqual({x["reason"] for x in info["exceptions"]}, {"routine on this server"})
+        self.assertEqual(self.send(audit_event())["suppressed"], 1)
 
     def test_approval_with_no_expiry_days_never_expires(self):
         self.learn(audit_event(), audit_event())
@@ -328,10 +334,15 @@ class ReviewTests(Base):
             process_learning.approve(self.conn, "web01", [pid], "health check", 30, "admin")
         process_learning.approve(self.conn, "web01", [pid], "health check", 30, "admin", acknowledge=True)
 
-    def test_rejected_patterns_stay_stored(self):
+    def test_rejected_patterns_are_deleted_and_stay_stored(self):
         self.learn(audit_event())
         pid = next(p["id"] for p in self.patterns() if p["exe"] == PG)
-        process_learning.reject(self.conn, "web01", [pid], "admin")
+        self.assertEqual(process_learning.reject(self.conn, "web01", [pid], "admin")["rejected"], 1)
+        self.assertEqual(self.patterns(), [])
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM process_patterns").fetchone()[0], 0)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM process_groups").fetchone()[0], 0)
+        with self.assertRaises(endpoints.EndpointError):
+            process_learning.reject(self.conn, "web01", [pid], "admin")
         self.send(audit_event())
         self.assertEqual(self.stored(), 3)
 

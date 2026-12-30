@@ -18,6 +18,55 @@ function startLearningDialog(e) {
   openModal();
 }
 
+const LEARNING_STAGES = [{ id: "not_started", label: "Start Learning" }, { id: "learning", label: "Learning" },
+  { id: "completed", label: "Mark as Completed" }, { id: "ready", label: "Ready" }];
+// The server's stage names, as the stepper knows them.
+const STEPPER_STAGE = { monitoring: "not_started", learning: "learning", review: "completed", ready: "ready" };
+
+// Where the endpoint is in learning. A stage with `onSelect` is a button that moves it on.
+function learningStepper({ stages, currentStage, onReset }) {
+  const current = stages.findIndex((s) => s.id === currentStage);
+  const last = stages.length - 1;
+  return el("div", { class: "stepper" },
+    el("ol", { "aria-label": "Learning stage" }, stages.map((s, i) => {
+      const done = i < current || (i === current && i === last);
+      const state = `${done ? "is-done" : ""}${i === current ? " is-current" : i > current ? " is-next" : ""}`;
+      const body = [el("span", { class: "step-mark", "aria-hidden": "true" }, done ? "✓" : String(i + 1)),
+        el("span", { class: "step-text" }, el("span", {}, s.label), i === current ? el("small", {}, "Current stage") : null)];
+      return el("li", { class: state.trim(), "aria-current": i === current ? "step" : null },
+        s.onSelect ? el("button", { type: "button", class: "step", title: s.hint, onclick: s.onSelect }, body)
+          : el("span", { class: "step" }, body));
+    })),
+    onReset ? el("button", { type: "button", class: "ghost stepper-reset", onclick: onReset }, "+ Learn again") : null);
+}
+
+function endpointStepper(e) {
+  const admin = can("admin");
+  const pending = e.pool_counts.pending;
+  // Each stage click asks first: the start dialog, or a confirmation.
+  const begin = () => startLearningDialog(e);
+  const moves = {
+    monitoring: { not_started: ["Start learning", begin], learning: ["Start learning", begin] },
+    learning: { completed: ["Finish learning", () => confirm(`Finish learning for ${e.host}? New findings create alerts again.`)
+      && endpointAction(e.host, `/api/endpoints/learning/${e.learning?.id}/finish`, {}, "Learning finished")] },
+    review: { ready: ["Mark as ready", () => confirm(`Mark ${e.host} as ready? ${pending ? `${countText(pending, "finding")} without a decision will be cleared from the pool.` : "Every finding has a decision."}`)
+      && endpointAction(e.host, `/api/endpoints/learning/${e.learning.id}/ready`, {}, `${e.host} is ready`)] },
+    ready: {},
+  }[e.stage];
+  return learningStepper({
+    stages: LEARNING_STAGES.map((s) => (admin && moves[s.id] ? { ...s, hint: moves[s.id][0], onSelect: moves[s.id][1] } : s)),
+    currentStage: STEPPER_STAGE[e.stage],
+    onReset: admin && (e.stage === "review" || e.stage === "ready") ? begin : null,
+  });
+}
+
+// One titled box holding a learning pool beside what was approved from it.
+function exceptionSectionCard({ id, title, icon, actions, leftPanel, rightPanel }) {
+  return el("section", { class: "card exc-section", id, "aria-label": title },
+    el("div", { class: "row card-head" }, el("h2", { class: "exc-title" }, lineIcon(icon), title), actions),
+    el("div", { class: "exc-pair" }, leftPanel, rightPanel));
+}
+
 // Title, stage and what to do next, above the pool.
 function learningHeader(e) {
   const admin = can("admin");
@@ -27,12 +76,12 @@ function learningHeader(e) {
     review: "Learning has ended and new findings create alerts again. Accept what is normal and remove what is not. You can mark the endpoint ready at any time: findings without a decision are cleared, and alert if seen again.",
     ready: `Learning is complete. Marked ready ${fmtTime(e.learning?.ready_at)} by ${e.learning?.ready_by}.`,
   }[e.stage];
-  const start = (label, cls) => el("button", { type: "button", class: cls, onclick: () => startLearningDialog(e) }, label);
+  // Learning again is on the stepper below the header.
   const buttons = {
-    monitoring: () => [start("Start learning")],
+    monitoring: () => [el("button", { type: "button", onclick: () => startLearningDialog(e) }, "Start learning")],
     learning: () => [el("button", { type: "button", onclick: () => endpointAction(e.host, `/api/endpoints/learning/${e.learning.id}/finish`, {}, "Learning finished") }, "Finish learning")],
-    review: () => [readyButton(e), start("Learn again", "ghost")],
-    ready: () => [start("Learn again", "ghost")],
+    review: () => [readyButton(e)],
+    ready: () => [],
   }[e.stage];
   return el("header", { class: "learn-head", id: "endpoint-learning" },
     el("div", {},
@@ -146,8 +195,10 @@ function endpointExceptionDialog(e, from = null, seed = null) {
   openModal();
 }
 
-function poolCard(e) {
-  if (!e.learning || e.stage === "ready") return null;
+const CONNECTION_ICON = "M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8";
+
+// Empty before learning and after the endpoint is marked ready: the server sends no pool then.
+function poolPanel(e) {
   const { pending, excepted, alerted } = e.pool_counts;
   const decided = { excepted: "excepted", alerted: "raised as alert", pending: "no decision" };
   const boxes = new Map(can("admin") ? e.pool.filter((p) => p.status === "pending")
@@ -155,8 +206,8 @@ function poolCard(e) {
   const ticked = () => [...boxes].filter(([, box]) => box.checked).map(([id]) => id);
   const removeTicked = el("button", { type: "button", class: "ghost", disabled: true, onclick: () => removeFindings(e, ticked()) }, "Remove selected");
   boxes.forEach((box) => box.addEventListener("change", () => { removeTicked.disabled = !ticked().length; }));
-  return el("div", { class: "card", id: "endpoint-pool" },
-    el("h2", {}, `Learning pool (${(pending + excepted + alerted).toLocaleString()})`),
+  return el("div", { class: "exc-panel", id: "endpoint-pool" },
+    el("h3", {}, `Learning pool (${(pending + excepted + alerted).toLocaleString()})`),
     el("p", { class: "muted" }, `${countText(pending, "unresolved finding")} during learning · ${excepted} covered by exceptions · ${alerted} raised as alerts.`),
     boxes.size ? el("div", { class: "row" }, removeTicked,
       twiceButton("Remove all without a decision", () => removeFindings(e, [...boxes.keys()]))) : null,
@@ -171,7 +222,8 @@ function poolCard(e) {
             el("button", { type: "button", class: "ghost", "aria-label": `Raise as alert: ${p.title}`,
               onclick: () => endpointAction(e.host, `/api/endpoints/pool/${p.id}/alert`, {}, (r) => `Alert #${r.alert_id} raised`) }, "Alert"),
             can("admin") ? el("button", { type: "button", class: "ghost", "aria-label": `Remove ${p.title} from the pool`, onclick: () => removeFindings(e, [p.id]) }, "Remove") : null)] })),
-      null, "endpoint-pool", "Nothing has been found on this endpoint since learning started."),
+      null, "endpoint-pool", { monitoring: "Learning has not started on this endpoint.",
+        ready: "The endpoint is ready: the learning pool was cleared." }[e.stage] || "Nothing has been found on this endpoint since learning started."),
     e.pool_omitted ? el("p", { class: "muted" }, `${e.pool_omitted.toLocaleString()} more not shown.`) : null);
 }
 
@@ -179,13 +231,13 @@ const NO_EXCEPTION_ICON = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM5.6 5.6l12.8 12.
 const SCOPE_CHIPS = [["Endpoint only", "What these exceptions cover"], ["Rule-wide", "Set on the Rules page, not here"],
   ["Global", "Process exceptions can apply to every server"]];
 
-function endpointExceptionsCard(e) {
+function endpointExceptionsPanel(e) {
   const active = e.exceptions.filter((x) => x.active), past = e.exceptions.length - active.length;
-  return el("div", { class: "card", id: "endpoint-exceptions" },
-    el("div", { class: "row card-head" }, el("h2", {}, `Approved exceptions (${active.length})`),
+  return el("div", { class: "exc-panel", id: "endpoint-exceptions" },
+    el("div", { class: "row card-head" }, el("h3", {}, `Approved exceptions (${active.length})`),
       can("admin") ? el("button", { type: "button", class: "ghost", onclick: () => endpointExceptionDialog(e) }, "+ Add exception") : null),
     el("p", { class: "muted" }, EXCEPTION_NOTE),
-    active.length ? el("ul", { class: "learn-items" }, active.map((x) => el("li", {},
+    active.length ? el("ul", { class: "learn-items learn-scroll" }, active.map((x) => el("li", {},
       el("div", { class: "learn-item-body" },
         el("code", {}, conditionText(x.conditions)),
         el("small", {}, x.rule_name || x.rule_id),
@@ -198,6 +250,9 @@ function endpointExceptionsCard(e) {
         el("div", { class: "row" }, SCOPE_CHIPS.map(([name, about]) => el("span", { class: "pill tag", title: about }, name)))),
     past ? el("p", { class: "muted" }, `${countText(past, "earlier exception")} expired or removed; the audit log keeps them.`) : null);
 }
+
+const connectionSection = (e) => exceptionSectionCard({ id: "connection-exceptions", title: "Connection Exceptions", icon: CONNECTION_ICON,
+  leftPanel: poolPanel(e), rightPanel: endpointExceptionsPanel(e) });
 
 // What the endpoint's audit log reported. Only drawn for an endpoint that sends one.
 function endpointAuditCard(e) {

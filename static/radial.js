@@ -356,7 +356,7 @@ const RadialMenus = (() => {
 
   // A command an endpoint ran while its processes were being learned.
   function command(e, p, x, row) {
-    const admin = notAdmin() || (p.stage === "learning" ? "finish learning first" : null);
+    const admin = notAdmin();
     const text = commandText(x.args);
     return on({ host: e.host }, [
       slot("Exclude", "stop storing this command", () => approveProcessDialog(e, p, x),
@@ -369,7 +369,7 @@ const RadialMenus = (() => {
       null,
       slot("Reject", "keep storing this command", () => endpointAction(e.host, "/api/endpoints/process/reject",
         { host: e.host, pattern_ids: x.ids || [x.id] }, (r) => `${countText(r.rejected, "pattern")} rejected`),
-      admin || (x.status === "pending" ? null : "already decided")),
+      admin || (x.status === "approved" ? "already excluded" : null)),
     ]);
   }
 

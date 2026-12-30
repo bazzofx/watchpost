@@ -698,15 +698,15 @@ def _insert_exception(conn, host, sender, conditions, reason, origin, pattern_id
 
 
 def _ids(value):
-    if not isinstance(value, list) or not 0 < len(value) <= endpoints.MAX_EXCEPTIONS_PER_REQUEST \
+    if not isinstance(value, list) or not 0 < len(value) <= endpoints.MAX_REMOVED_PER_REQUEST \
             or any(isinstance(i, bool) or not isinstance(i, int) for i in value):
-        raise EndpointError(f"pattern_ids must be a list of 1-{endpoints.MAX_EXCEPTIONS_PER_REQUEST} pattern ids")
+        raise EndpointError(f"pattern_ids must be a list of 1-{endpoints.MAX_REMOVED_PER_REQUEST} pattern ids")
     return sorted(set(value))
 
 
 def _terms(reason, days):
     # days 0 or absent means the exception never expires (NULL expires_at); otherwise a dated expiry.
-    if days is None or days == "":
+    if days is None or days == "" or (type(days) is int and days == 0):
         days = None
     elif isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= endpoints.MAX_EXCEPTION_DAYS:
         raise EndpointError(f"expiry in days must be a whole number between 1 and "
@@ -724,9 +724,6 @@ def approve(conn, host, pattern_ids, reason, days, actor, acknowledge=False):
     pattern_ids, (reason, days) = _ids(pattern_ids), _terms(reason, days)
     with transaction(conn):
         host, now = endpoints._known_host(conn, host), now_iso()
-        periods = [p for p in endpoints._periods(conn, CATEGORY) if fold(p["host"]) == fold(host)]
-        if periods and endpoints._stage(periods[-1], now) == "learning":
-            raise EndpointError("finish learning before approving what it found", 409)
         expires = _expiry(now, days)
         created, covered = [], set()
         for pattern_id in pattern_ids:
@@ -768,12 +765,14 @@ def approve(conn, host, pattern_ids, reason, days, actor, acknowledge=False):
 
 
 def reject(conn, host, pattern_ids, actor):
-    """Mark patterns as not to be suppressed."""
+    """Turn patterns down: they are deleted from what was learned, and their executions stay stored.
+
+    An approved one is left alone. A rejected command is learned again if it runs while learning is on.
+    """
     pattern_ids = _ids(pattern_ids)
     with transaction(conn):
         host = endpoints._known_host(conn, host)
-        n = sum(conn.execute("UPDATE process_patterns SET status = 'rejected' WHERE id = ? AND status = 'pending'"
-                             " AND host = ? COLLATE NOCASE", (i, host)).rowcount for i in pattern_ids)
+        n, _ = _forget(conn, host, pattern_ids)
         if not n:
             raise EndpointError("these patterns are no longer waiting for a decision", 409)
         audit(conn, actor, "process_patterns_rejected", host, {"count": n, "ids": pattern_ids[:50]})
@@ -787,6 +786,28 @@ def _id_list(value, what):
             or any(isinstance(i, bool) or not isinstance(i, int) for i in value):
         raise EndpointError(f"{what} must be a list of at most {endpoints.MAX_REMOVED_PER_REQUEST} ids")
     return sorted(set(value))
+
+
+def _forget(conn, host, pattern_ids, groups=()):
+    """Delete the server's unapproved patterns among these, and any group left empty. Returns both counts."""
+    removed, runs = 0, {}
+    for pattern_id in sorted(pattern_ids):
+        row = conn.execute("SELECT group_id, count, status FROM process_patterns WHERE id = ?"
+                           " AND host = ? COLLATE NOCASE", (pattern_id, host)).fetchone()
+        if row is None or row["status"] == "approved":
+            continue
+        conn.execute("DELETE FROM process_patterns WHERE id = ?", (pattern_id,))
+        removed += 1
+        if row["group_id"] is not None:
+            runs[row["group_id"]] = runs.get(row["group_id"], 0) + row["count"]
+    dropped = 0
+    for group_id in set(groups) | set(runs):
+        if conn.execute("SELECT 1 FROM process_patterns WHERE group_id = ?", (group_id,)).fetchone():
+            conn.execute("UPDATE process_groups SET count = MAX(count - ?, 0) WHERE id = ?",
+                         (runs.get(group_id, 0), group_id))
+        else:   # runs counted past the cap of a changing group go with it
+            dropped += conn.execute("DELETE FROM process_groups WHERE id = ?", (group_id,)).rowcount
+    return removed, dropped
 
 
 def remove(conn, host, actor, pattern_ids=None, group_ids=None, everything=False):
@@ -809,23 +830,7 @@ def remove(conn, host, actor, pattern_ids=None, group_ids=None, everything=False
                 groups.add(group_id)
                 chosen.update(r[0] for r in conn.execute("SELECT id FROM process_patterns WHERE group_id = ?",
                                                          (group_id,)))
-        removed, runs = 0, {}
-        for pattern_id in sorted(chosen):
-            row = conn.execute(f"SELECT group_id, count, status FROM process_patterns WHERE id = ? AND {mine}",
-                               (pattern_id, host)).fetchone()
-            if row is None or row["status"] == "approved":
-                continue
-            conn.execute("DELETE FROM process_patterns WHERE id = ?", (pattern_id,))
-            removed += 1
-            if row["group_id"] is not None:
-                runs[row["group_id"]] = runs.get(row["group_id"], 0) + row["count"]
-        dropped = 0
-        for group_id in groups | set(runs):
-            if conn.execute("SELECT 1 FROM process_patterns WHERE group_id = ?", (group_id,)).fetchone():
-                conn.execute("UPDATE process_groups SET count = MAX(count - ?, 0) WHERE id = ?",
-                             (runs.get(group_id, 0), group_id))
-            else:   # runs counted past the cap of a changing group go with it
-                dropped += conn.execute("DELETE FROM process_groups WHERE id = ?", (group_id,)).rowcount
+        removed, dropped = _forget(conn, host, chosen, groups)
         if not removed and not dropped:
             raise EndpointError("nothing to remove: approved commands stay until their exception is removed", 409)
         audit(conn, actor, "process_learning_removed", host,

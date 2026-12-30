@@ -5,14 +5,14 @@ async function endpointDetail(host) {
     api(`/api/endpoints/process?host=${encodeURIComponent(host)}`).catch((err) => { if (err.status === 404) return null; throw err; })]));
   if (!read) return;
   const [e, processes] = read;
-  const pool = poolCard(e);
   render(
     el("div", { class: "learn-view" },
       el("div", { class: "row" }, el("a", { href: "#endpoints" }, "← Endpoints"), replayButton(e.host)),
       learningHeader(e),
+      endpointStepper(e),
       suggestionsCard(e),
-      el("div", { class: `learn-split${pool ? "" : " no-pool"}` }, pool, endpointExceptionsCard(e)),
-      processCard(e, processes)),
+      connectionSection(e),
+      processSectionCard(e, processes)),
     el("div", { class: "card" }, el("h2", {}, `Logs it sends (${e.sources.length})`),
       table(["Log", "Status", "Last log", "Events 24h", "All events"], e.sources.map((s) => ({ cells: [
         el("a", { href: huntHref(`source:${huntValue(s.source)} last:7d`) }, s.source), el("span", { title: s.why }, pill(s.state, ENDPOINT_STATE[s.state])),

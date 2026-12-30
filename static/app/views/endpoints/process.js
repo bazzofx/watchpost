@@ -26,8 +26,7 @@ function manualProcessDialog(e, limits) {
     el("label", {}, "User number (uid, optional)", el("input", { name: "uid", type: "number", min: 0 })),
     el("label", { class: "check-line" }, el("input", { type: "checkbox", name: "global" }), "Apply to every server, not only this one"),
     el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
-    el("label", {}, `Expires after (days, 1–${limits.exception_days})`,
-      el("input", { name: "days", type: "number", min: 1, max: limits.exception_days, value: limits.exception_days, required: true })),
+    expiryField(limits),
     confirmBox, error,
     el("div", { class: "row" }, el("button", { type: "submit" }, "Add exception"),
       el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
@@ -38,7 +37,7 @@ function manualProcessDialog(e, limits) {
     if (f.get("uid") !== "") conditions.uid = Number(f.get("uid"));
     try {
       await api("/api/endpoints/process/exceptions", { method: "POST", body: { host: e.host, scope: f.get("global") ? "global" : "host",
-        conditions, reason: f.get("reason"), days: Number(f.get("days")), acknowledge_interpreter: confirmBox.firstChild.checked } });
+        conditions, reason: f.get("reason"), days: Number(f.get("days") || 0), acknowledge_interpreter: confirmBox.firstChild.checked } });
       $("#modal").close(); toast("Exception added"); guarded(() => endpointDetail(e.host));
     } catch (err) {
       error.textContent = err.message;
@@ -115,10 +114,11 @@ let processSection = "discovered";
 
 // One command from its row. Same request as the bulk form below the list.
 // Reason is always required; an approval may be permanent (blank/0 days) or expire after up to the limit.
+const expiryField = (limits) => el("label", {}, `Expires after (days, 1–${limits.exception_days}). Blank or 0 never expires.`,
+  el("input", { name: "days", type: "number", min: 0, max: limits.exception_days, value: "" }));
 const processApprovalTail = (limits) => [
   el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
-  el("label", {}, `Expires after (days, 1–${limits.exception_days}). Blank or 0 never expires.`,
-    el("input", { name: "days", type: "number", min: 0, max: limits.exception_days, value: "" }))];
+  expiryField(limits)];
 
 function approveProcessDialog(e, p, x) {
   const confirmBox = confirmExclusion();
@@ -164,8 +164,10 @@ function processLists(e, p) {
 
 function processPatterns(e, p, listed) {
   if (!listed.length) return el("p", { class: "muted" }, "No command here.");
-  const admin = can("admin") && p.stage !== "learning";
-  const boxes = listed.map((x) => (can("admin") && x.status !== "approved"
+  const admin = can("admin");
+  // Rows are ticked only while learning runs.
+  const picking = admin && p.stage === "learning";
+  const boxes = listed.map((x) => (picking && x.status !== "approved"
     ? el("input", { type: "checkbox", "aria-label": `Select ${commandText(x.args)}` }) : null));
   // A server older than this page sends no advice.
   const advice = (x) => (x.recommendation ? [el("span", {}, pill(x.recommendation.decision, ADVICE_PILL[x.recommendation.decision]),
@@ -178,11 +180,15 @@ function processPatterns(e, p, listed) {
   const approve = el("button", { type: "submit" }, "Approve and stop storing");
   const reject = el("button", { type: "button", class: "ghost", onclick: () => endpointAction(e.host, "/api/endpoints/process/reject",
     { host: e.host, pattern_ids: chosenIds() }, (r) => `${countText(r.rejected, "pattern")} rejected`) }, "Reject");
-  const forget = el("button", { type: "button", class: "ghost", onclick: () => removeLearned(e.host, { pattern_ids: chosenIds() }) }, "Remove from learning");
+  const all = el("button", { type: "button", class: "ghost", onclick: () => {
+    const tick = !boxes.every((b) => !b || b.checked);
+    boxes.forEach((b) => { if (b) b.checked = tick; });
+    sync();
+  } });
   const sync = () => {
     const picked = chosen();
     if (bulk) bulk.hidden = !picked.length;
-    forget.disabled = !picked.length;
+    all.textContent = picked.length && boxes.every((b) => !b || b.checked) ? "Clear selection" : "Select all";
     approve.disabled = reject.disabled = !picked.length;
     const risky = picked.some((x) => x.confirm);
     confirmBox.hidden = !risky;
@@ -193,7 +199,7 @@ function processPatterns(e, p, listed) {
   const decision = (x) => (pill(x.status === "pending" ? "not decided" : x.status, x.status === "approved" ? "st-ok" : x.status === "pending" ? "st-pending" : "tag"));
   const menu = (node, x) => { globalThis.Radial?.attach(node, () => RadialMenus.command(e, p, x, node)); return node; };
   const row = (x, i) => menu(el("li", { class: "proc-row" },
-    boxes[i] || el("span", {}),
+    picking ? boxes[i] || el("span", {}) : null,
     el("details", { class: "learn-item-body" },
       el("summary", {}, el("code", { class: "proc-name" }, commandText(x.args)), " ",
         x.recommendation ? pill(x.recommendation.decision, ADVICE_PILL[x.recommendation.decision]) : null, ...tagPills(x.recommendation),
@@ -207,15 +213,16 @@ function processPatterns(e, p, listed) {
     el("span", { class: "row" },
       admin && x.status !== "approved" ? el("button", { type: "button", class: "ghost", "aria-label": `Approve and stop storing ${commandText(x.args)}`,
         onclick: () => approveProcessDialog(e, p, x) }, "Approve") : null,
-      admin && x.status === "pending" ? el("button", { type: "button", class: "ghost", "aria-label": `Reject: keep storing ${commandText(x.args)}`,
+      admin && x.status !== "approved" ? el("button", { type: "button", class: "ghost", "aria-label": `Reject: keep storing ${commandText(x.args)}`,
         onclick: () => endpointAction(e.host, "/api/endpoints/process/reject", { host: e.host, pattern_ids: x.ids || [x.id] },
           (r) => `${countText(r.rejected, "pattern")} rejected`) }, "Reject") : null)), x);
-  bulk = can("admin") ? el("div", { class: "proc-bulk" },
-    admin ? el("div", { class: "row" }, ...processApprovalTail(p.limits)) : null,
-    admin ? confirmBox : null,
-    el("div", { class: "row suggestion-actions" }, admin ? [approve, reject] : null, forget)) : null;
+  bulk = picking ? el("div", { class: "proc-bulk" },
+    el("div", { class: "row" }, ...processApprovalTail(p.limits)),
+    confirmBox,
+    el("div", { class: "row suggestion-actions" }, approve, reject)) : null;
   sync();
-  const form = el("form", {}, el("ul", { class: "learn-items learn-scroll" }, listed.map(row)), bulk);
+  const form = el("form", {}, boxes.some(Boolean) ? el("div", { class: "row proc-all" }, all) : null,
+    el("ul", { class: "learn-items learn-scroll" }, listed.map(row)), bulk);
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const f = new FormData(form);
@@ -225,12 +232,16 @@ function processPatterns(e, p, listed) {
   return form;
 }
 
-function processCard(e, p) {
-  if (!p) return el("div", { class: "card" }, el("h2", {}, "Process behaviour"), el("p", { class: "muted" }, "Restart Watchpost to use process learning."));
+const PROCESS_ICON = "M3 4h18v16H3zM7 9l3 3l-3 3M13 15h4";
+
+function processSectionCard(e, p) {
+  const section = (parts) => exceptionSectionCard({ id: "endpoint-processes", title: "Process Exceptions", icon: PROCESS_ICON, ...parts });
+  if (!p) return section({ leftPanel: el("div", { class: "exc-panel" }, el("h3", {}, "Learning Pool"),
+    el("p", { class: "muted" }, "Restart Watchpost to use process learning.")) });
   const admin = can("admin");
   const about = {
     monitoring: "Learn which processes this server runs all the time, then stop storing the ones you approve. Needs the audit log with process executions.",
-    learning: `Learning until ${fmtTime(p.learning?.end)}. Every log is still stored, and nothing is dropped by learning.`,
+    learning: `Learning until ${fmtTime(p.learning?.end)}. Every log is still stored unless you approve its command, which you can do now.`,
     review: "Learning has ended. Approve what is routine: from then on it is dropped before it is stored.",
     ready: "Learning is complete.",
   }[p.stage];
@@ -240,7 +251,8 @@ function processCard(e, p) {
   { disable: "Disable", enable: "Enable", revoke: "Remove" }[action]);
   const groups = processGroups(p);
   const discovered = (p.advice ? p.advice.Candidate + p.advice.Review + p.advice.Keep : p.patterns.length);
-  const activeCount = p.exceptions.filter((x) => x.state === "active").length;
+  const approved = p.exceptions.filter((x) => x.state === "active");
+  const activeCount = approved.length;
   const exceptions = p.exceptions.length ? el("ul", { class: "learn-items learn-scroll" }, p.exceptions.map((x) => el("li", {},
     el("div", { class: "learn-item-body process-command" }, el("code", {}, commandText(x.conditions.args)),
       el("small", { class: "muted" }, `${x.origin}, ${x.reason}, by ${x.created_by}, ${x.expires_at ? `expires ${fmtTime(x.expires_at).slice(0, 10)}` : "never expires"}. ${countText(x.suppressed, "event")} suppressed here.`),
@@ -266,23 +278,38 @@ function processCard(e, p) {
             onclick: () => endpointAction(e.host, `/api/endpoints/pool/${h.id}/alert`, {}, (r) => `Alert #${r.alert_id} raised`) }, "Alert") : null)] }))))] : null] },
     { id: "exceptions", label: `Process exceptions (${activeCount.toLocaleString()} active)`, content: exceptions },
   ];
-  return el("div", { class: "card", id: "endpoint-processes" },
-    el("div", { class: "row card-head" }, el("h2", {}, "Process behaviour"),
-      admin ? el("span", { class: "row" },
-        p.stage === "learning"
-          ? el("button", { type: "button", onclick: () => endpointAction(e.host, `/api/endpoints/learning/${p.learning.id}/finish`, {}, "Learning finished") }, "Finish process learning")
-          : el("button", { type: "button", onclick: () => endpointAction(e.host, "/api/endpoints/learning",
-            { host: e.host, days: p.limits.learning_default, category: "process" }, `Learning processes for ${p.limits.learning_default} days`) },
-          p.learning ? "Learn processes again" : "Start process learning"),
-        el("button", { type: "button", class: "ghost", onclick: () => manualProcessDialog(e, p.limits) }, "Add exception")) : null),
+  const approvedPanel = el("div", { class: "exc-panel", id: "approved-commands" },
+    el("div", { class: "row card-head" }, el("h3", {}, `Approved Commands (${activeCount.toLocaleString()})`),
+      admin ? el("button", { type: "button", class: "ghost", onclick: () => manualProcessDialog(e, p.limits) }, "+ Add command") : null),
+    activeCount ? el("ul", { class: "learn-items learn-scroll" }, approved.map((x) => el("li", {},
+      el("div", { class: "learn-item-body" }, el("code", {}, commandText(x.conditions.args)),
+        el("small", { class: "muted" }, `${x.reason}. Added by ${x.created_by}, ${x.expires_at ? `expires ${fmtTime(x.expires_at).slice(0, 10)}` : "never expires"}`)),
+      pill(x.host ? "Endpoint only" : "Every server", "tag"),
+      admin ? change(x, "revoke") : null)))
+      : el("div", { class: "learn-empty" }, lineIcon(PROCESS_ICON),
+        el("p", {}, "No approved command exceptions yet. Commands you approve in the learning pool appear here.")));
+  const actions = admin
+    ? p.stage === "learning"
+      ? el("button", { type: "button", onclick: () => endpointAction(e.host, `/api/endpoints/learning/${p.learning.id}/finish`, {}, "Learning finished") }, "Finish process learning")
+      : el("button", { type: "button", onclick: () => endpointAction(e.host, "/api/endpoints/learning",
+        { host: e.host, days: p.limits.learning_default, category: "process" }, `Learning processes for ${p.limits.learning_default} days`) },
+      p.learning ? "Learn processes again" : "Start process learning")
+    : null;
+  // Once learning is over the two learned lists are greyed out. They still open.
+  const views = tabs(sections, { active: processSection, onSelect: (id) => { processSection = id; }, label: "Process behaviour", base: "process-section" });
+  if (p.learning && p.stage !== "learning") {
+    views.querySelectorAll('[data-tab-id="groups"], [data-tab-id="discovered"]').forEach((n) => n.classList.add("is-muted"));
+  }
+  const poolSide = el("div", { class: "exc-panel" }, el("h3", {}, "Learning Pool"),
     el("p", { class: "muted" }, about, ` ${countText(stats.suppressed, "event")} suppressed in total by ${countText(stats.active_exceptions, "active exception")}.`,
       stats.servers.length ? ` By server: ${stats.servers.map((s) => `${s.host} ${s.suppressed.toLocaleString()}`).join(", ")}.` : ""),
-    tabs(sections, { active: processSection, onSelect: (id) => { processSection = id; }, label: "Process behaviour", base: "process-section" }),
-    p.guide ? el("details", {}, el("summary", {}, "Recommendation guide: which processes are safe to exclude"),
+    views,
+    p.guide ? el("details", { class: "guide" }, el("summary", {}, "Recommendation guide: which processes are safe to exclude"),
       el("p", { class: "muted" }, "Keep, Review and Candidate are advice, and you can exclude any command. Keep means excluding it hides something worth seeing; Review needs a closer look; Candidate is usually routine if its user, arguments and origin are what you expect. A program not listed is Review, and anything run from a terminal or a user-writable folder, or that failed to start, is Keep. Tags only describe. Nothing is excluded automatically, and events that match a detection rule or a threat list are still stored."),
       el("p", { class: "muted" }, "A PostgreSQL health check (pg_isready) run by a Docker healthcheck, with its shell and Perl wrapper, in that exact form, counts as Candidate. The audit log cannot show whether the check succeeded, which container ran it or its environment."),
       el("div", { class: "learn-scroll" }, table(["Advice", "Kind", "Tags", "Programs"], p.guide.map((r) => ({ cells: [pill(r.decision, ADVICE_PILL[r.decision]), r.category,
         el("span", {}, tagPills(r)), el("div", { class: "process-command" }, el("code", {}, r.processes.join(", ")))] }))))) : null,
     admin && (p.groups?.total || p.patterns.length) ? el("div", { class: "row" },
       twiceButton("Remove everything learned", () => removeLearned(e.host, { everything: true }))) : null);
+  return section({ actions, leftPanel: poolSide, rightPanel: approvedPanel });
 }
