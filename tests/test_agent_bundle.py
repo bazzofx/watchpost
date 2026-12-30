@@ -94,7 +94,7 @@ class AgentBundleTests(ServerTestCase):
         self.assertEqual(self.save(ip="192.0.2.10")[0], 200)
         with self.bundle() as tar:
             files = {m.name: (m.mode, tar.extractfile(m).read()) for m in tar.getmembers()}
-        self.assertEqual(set(files), {f"watchpost-agent/{n}" for n in ("install.sh", "shipper.py", "ca.pem")})
+        self.assertEqual(set(files), {f"watchpost-agent/{n}" for n in ("install.sh", "shipper.py", "ca.pem", "99-watchpost.rules")})
         mode, script = files["watchpost-agent/install.sh"]
         self.assertEqual(mode, 0o755)
         for line in (f'SERVER_NAME="{NAME}"', f'SERVER_PORT="{self.port}"', 'SERVER_IP="192.0.2.10"'):

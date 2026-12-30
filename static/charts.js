@@ -41,7 +41,8 @@ function sparkline(values, { w = 120, h = 28, cls = "accent", label = "trend" } 
 // Multi-series line chart. series: [{values, cls, label}], labels: x labels (first/last shown).
 function line(series, { w = 400, h = 140, labels = [], label = "line chart", pad = 22 } = {}) {
   const all = series.flatMap((s) => s.values);
-  const max = scaleMax(all);
+  // An even maximum keeps the middle gridline label a whole number.
+  const max = Math.ceil(scaleMax(all) / 2) * 2;
   const count = Math.max(1, ...series.map((s) => s.values.length));
   const iw = w - pad - 6, ih = h - 18;
   const x = (i) => pad + (count > 1 ? (i * iw) / (count - 1) : 0);
@@ -57,11 +58,30 @@ function line(series, { w = 400, h = 140, labels = [], label = "line chart", pad
     out += `<path class="area f-${esc(s.cls)}" d="${pathFrom(pts)}L${n2(x(pts.length - 1))} ${n2(y(0))}L${pad} ${n2(y(0))}Z"/>` +
       `<path class="stroke s-${esc(s.cls)}" d="${pathFrom(pts)}"><title>${esc(s.label || "")}</title></path>`;
   }
-  if (labels.length) {
-    out += `<text class="tick" x="${pad}" y="${h - 3}">${esc(labels[0])}</text>` +
-      `<text class="tick" x="${n2(w - 6)}" y="${h - 3}" text-anchor="end">${esc(labels[labels.length - 1])}</text>`;
-  }
+  // Labels are spread evenly from the left edge to the right edge.
+  labels.forEach((text, i) => {
+    const last = labels.length - 1;
+    out += `<text class="tick" x="${n2(pad + (last ? (i * iw) / last : 0))}" y="${h - 3}"` +
+      `${i ? ` text-anchor="${i === last ? "end" : "middle"}"` : ""}>${esc(text)}</text>`;
+  });
   return out + "</svg>";
+}
+
+// Donut with the total in the middle. parts: [{value, cls, label}]; a part of 0 draws nothing.
+function donut(parts, { size = 132, label = "distribution", caption = "Total" } = {}) {
+  const r = size / 2 - 9, c = size / 2, around = 2 * Math.PI * r;
+  const total = parts.reduce((sum, p) => sum + Math.max(0, num(p.value)), 0);
+  let out = svgOpen(size, size, "donut", label) + `<circle class="ring" cx="${c}" cy="${c}" r="${n2(r)}"/>`;
+  let done = 0;
+  for (const p of parts) {
+    const share = total ? Math.max(0, num(p.value)) / total : 0;
+    if (!share) continue;
+    out += `<circle class="slice s-${esc(p.cls)}" cx="${c}" cy="${c}" r="${n2(r)}" stroke-dasharray="${n2(share * around)} ${n2(around)}"` +
+      ` stroke-dashoffset="${n2(-done * around)}" transform="rotate(-90 ${c} ${c})"><title>${esc(`${p.label}: ${p.value}`)}</title></circle>`;
+    done += share;
+  }
+  return out + `<text class="total" x="${c}" y="${c + 2}" text-anchor="middle">${esc(total)}</text>` +
+    `<text class="tick" x="${c}" y="${c + 18}" text-anchor="middle">${esc(caption)}</text></svg>`;
 }
 
 // Simple vertical bars. values: numbers; titles: optional per-bar tooltip text.
@@ -224,4 +244,4 @@ function heatMatrix(columns, { w = 700, cellH = 22, headH = 30, maxRows = 8, lab
   return out + "</svg>";
 }
 
-globalThis.WPCharts = Object.freeze({ esc, clip, sparkline, line, bars, stackedBars, hbars, heatMatrix });
+globalThis.WPCharts = Object.freeze({ esc, clip, sparkline, line, donut, bars, stackedBars, hbars, heatMatrix });

@@ -8,6 +8,7 @@ Nothing is dropped silently.
 """
 
 import csv
+import hashlib
 import io
 import ipaddress
 import json
@@ -15,7 +16,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote_plus
 
-from . import firewall
+from . import auditd, firewall
 from .db import iso, utcnow
 from .diagnostics import redact_cut
 
@@ -29,7 +30,7 @@ EVENT_TYPES = {
     "privilege_escalation",
 }
 SEVERITIES = ["info", "low", "medium", "high", "critical"]
-FORMATS = {"json", "jsonl", "csv", "authlog", "weblog"}
+FORMATS = {"json", "jsonl", "csv", "authlog", "weblog", "auditd"}
 
 DEFAULT_SEVERITY = {
     "auth_failure": "low",
@@ -676,7 +677,62 @@ def normalize_authlog_line(line, default_source, year=None, now=None):
         record["bytes"] = fields["bytes"]
     event = normalize_record(record, default_source, now)
     event["raw"] = redact_cut(line.strip(), MAX_LEN["raw"])
+    _classify(event, parts["prog"], message)
     return event
+
+
+EGRESS_PREFIX = "WATCHPOST_EGRESS"
+_PROTOCOL = re.compile(r"\bPROTO=(\w+)")
+
+
+def _classify(event, program, message):
+    """The category of a syslog event, and what else is known about a WatchPost egress line."""
+    kind, category = event["event_type"], None
+    if EGRESS_PREFIX in message and kind == "fw_allow":
+        category = "network"
+        found = _PROTOCOL.search(message)
+        identity = "\0".join((event["host"] or "", event["ts"], message))
+        event.update(operation="Outbound Connection", protocol=found.group(1) if found else None,
+                     dedup_key="egress|" + hashlib.sha256(identity.encode("utf-8", "replace")).hexdigest())
+    elif kind in ("fw_allow", "fw_deny"):
+        category = "firewall"
+    elif (program or "").startswith("sudo") or "pam_unix(sudo:" in message or kind == "privilege_escalation":
+        category = "privilege"
+    elif kind == "user_created":
+        category = "identity"
+    elif kind in ("auth_failure", "auth_success", "account_lockout", "vpn_login") or (
+            "pam_unix(" in message and ":session)" in message):
+        category = "authentication"
+    event["category"] = category
+
+
+def _parse_auditd(text, default_source, now=None, max_events=20000):
+    """Records of one audit event, in any order, become one event. See auditd.py."""
+    host = auditd.source_host(default_source)
+    groups, rejections = {}, []
+    # Split on newlines only: an enriched record holds byte 0x1D, which splitlines() would cut at.
+    for index, line in enumerate(text.split("\n"), start=1):
+        if not line.strip():
+            continue
+        record = auditd.parse_line(line)
+        if record is None:
+            rejections.append({"index": index, "reason": "line is not an auditd record"})
+        else:
+            groups.setdefault(auditd.event_key(record), (index, []))[1].append(record)
+    if len(groups) + len(rejections) > max_events:
+        raise EventError(f"batch has {len(groups) + len(rejections)} records; the limit is {max_events}")
+    events = []
+    for index, records in groups.values():
+        try:
+            stamp = datetime.fromtimestamp(float(records[0].time), timezone.utc)
+            parse_timestamp(iso(stamp), now)   # the same bounds as every other log
+            event = auditd.build_event(records, validate_source(default_source), host)
+        except (EventError, ValueError, OverflowError, OSError):
+            rejections.append({"index": index, "reason": "unreadable audit event"})
+            continue
+        if event:
+            events.append(event)
+    return events, rejections
 
 
 # --- Web server access logs (nginx / Apache combined) --------------------------------
@@ -861,6 +917,8 @@ def parse_payload(text, fmt, default_source, year=None, now=None, max_events=200
         fmt = detect_format(text)
     if fmt not in FORMATS:
         raise EventError(f"unsupported format {fmt!r}")
+    if fmt == "auditd":
+        return _parse_auditd(text, default_source, now, max_events)
 
     if fmt == "json":
         try:

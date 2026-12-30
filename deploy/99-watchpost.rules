@@ -1,0 +1,52 @@
+## WatchPost focused auditd policy
+## Kali / Debian
+## Complements existing auth.log collection
+##
+## Edit this file before running install.sh -audit. The installer copies it to
+## /etc/audit/rules.d/99-watchpost.rules and leaves out watches whose path does not exist
+## on this server. <user> stands for every user in /home that has that folder.
+
+# Identity file changes
+-w /etc/passwd -p wa -k wp_identity
+-w /etc/shadow -p wa -k wp_identity
+-w /etc/group -p wa -k wp_identity
+-w /etc/gshadow -p wa -k wp_identity
+
+# Sudo policy changes
+-w /etc/sudoers -p wa -k wp_sudo_policy
+-w /etc/sudoers.d/ -p wa -k wp_sudo_policy
+
+# SSH configuration and persistence
+-w /etc/ssh/ -p wa -k wp_ssh_config
+-w /root/.ssh/ -p wa -k wp_ssh_keys
+-w /home/<user>/.ssh/ -p wa -k wp_ssh_keys
+
+# Cron persistence
+-w /etc/crontab -p wa -k wp_cron
+-w /etc/cron.d/ -p wa -k wp_cron
+-w /etc/cron.daily/ -p wa -k wp_cron
+-w /etc/cron.hourly/ -p wa -k wp_cron
+-w /var/spool/cron/crontabs/ -p wa -k wp_cron
+
+# Systemd persistence
+-w /etc/systemd/system/ -p wa -k wp_systemd
+
+# Security configuration
+-w /etc/audit/ -p wa -k wp_audit_config
+-w /etc/security/ -p wa -k wp_security_config
+-w /etc/ufw/ -p wa -k wp_firewall_config
+-w /etc/iptables/ -p wa -k wp_firewall_config
+
+# Dynamic loader persistence
+-w /etc/ld.so.preload -p wa -k wp_loader_persistence
+
+# Kernel module activity
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k wp_kernel_modules
+-a always,exit -F arch=b32 -S init_module,finit_module,delete_module -k wp_kernel_modules
+
+# Optional: command execution monitoring. Very noisy: cron jobs and health checks run commands
+# all the time. Enable with "install.sh -execve", or remove the two "# " below and run
+# install.sh -audit again.
+
+# -a always,exit -F arch=b64 -S execve -k wp_exec
+# -a always,exit -F arch=b32 -S execve -k wp_exec

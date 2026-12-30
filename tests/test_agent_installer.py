@@ -73,7 +73,8 @@ class InstallerTests(unittest.TestCase):
             script = script.replace(marker, value)
         for name, path in {"BIN": "shipper", "CONF": "conf", "STATE": "state", "UNIT": "units/shipper.service",
                            "LOGS": "log", "NGINX": "nginx", "APACHE": "apache", "EGRESS_BIN": "egress",
-                           "EGRESS_UNIT": "units/egress.service", "JOURNALD": "journald"}.items():
+                           "EGRESS_UNIT": "units/egress.service", "JOURNALD": "journald",
+                           "AUDIT_DIR": "rules.d", "HOMES": "fs/home", "FSROOT": "fs"}.items():
             script, found = re.subn(rf"^{name}=.*$", f"{name}={self.w / path}", script, flags=re.M)
             self.assertEqual(found, 1, name)
         self.program(self.w / "bundle" / "install.sh", script)
@@ -200,6 +201,71 @@ class EgressLineTests(unittest.TestCase):
         self.assertEqual(rejected, [])
         self.assertEqual([events[0][k] for k in ("event_type", "host", "src_ip", "dest_ip", "dest_port")],
                          ["fw_allow", "kali", "192.168.8.50", "198.51.100.7", 443])
+
+@unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs bash on a POSIX system")
+class AuditInstallerTests(InstallerTests):
+    """-audit: the rules file is fitted to the server, loaded, and audit.log is sent."""
+
+    def setUp(self):
+        super().setUp()
+        # augenrules "loads" the watches that auditctl then lists.
+        self.program(self.w / "bin" / "augenrules",
+                     '#!/bin/bash\necho "augenrules $*" >> "$W/calls"\n'
+                     'cat "$W/rules.d/"*.rules > "$W/loaded" 2>/dev/null || : > "$W/loaded"\n')
+        self.program(self.w / "bin" / "auditctl",
+                     '#!/bin/bash\ncase "$1" in -l) grep -E "^-" "$W/loaded" ;; -s) echo "enabled 1" ;; esac\n')
+        for folder in ("etc/ssh", "etc/cron.d", "root/.ssh", "home/kali/.ssh", "home/ana/.ssh", "home/bob",
+                       "log/audit"):
+            (self.w / "fs" / folder).mkdir(parents=True)
+        (self.w / "log" / "audit").mkdir()
+        (self.w / "log" / "audit" / "audit.log").write_text("")
+        shutil.copy(ROOT / "deploy" / "99-watchpost.rules", self.w / "bundle")
+        rules = self.w / "bundle" / "99-watchpost.rules"
+        rules.write_text(rules.read_text(encoding="utf-8").replace("\r\n", "\n"), encoding="utf-8")
+
+    def installed(self):
+        return (self.w / "rules.d" / "99-watchpost.rules").read_text().splitlines()
+
+    def test_rules_fit_the_server_and_audit_log_is_sent(self):
+        code, out = self.install("-audit")
+        self.assertEqual(code, 0, out)
+        rules = self.installed()
+        for user in ("kali", "ana"):
+            self.assertIn(f"-w /home/{user}/.ssh/ -p wa -k wp_ssh_keys", rules)
+        self.assertIn("-w /root/.ssh/ -p wa -k wp_ssh_keys", rules)
+        self.assertIn("-w /etc/ld.so.preload -p wa -k wp_loader_persistence", rules)   # not there yet
+        self.assertFalse([r for r in rules if "bob" in r or "<user>" in r and r.startswith("-")
+                          or r.startswith("-w /etc/ufw/")])
+        self.assertIn("not watching /etc/ufw/", out)
+        self.assertFalse([r for r in rules if r.startswith("-") and "wp_exec" in r])
+        self.assertEqual(self.files(), ["audit/audit.log:auditd:kali-audit"])
+
+    def test_execve_is_off_until_asked_for(self):
+        code, out = self.install("-execve")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len([r for r in self.installed() if r.startswith("-a") and r.endswith("-k wp_exec")]), 2)
+        code, out = self.install("-audit")
+        self.assertEqual(code, 0, out)
+        self.assertFalse([r for r in self.installed() if r.startswith("-") and "wp_exec" in r])
+
+    def test_the_hand_made_test_rules_stop_the_installer(self):
+        (self.w / "rules.d").mkdir()
+        (self.w / "rules.d" / "99-watchpost-test.rules").write_text("-w /etc/passwd -p wa -k wp_identity\n")
+        code, out = self.install("-audit")
+        self.assertNotEqual(code, 0)
+        self.assertIn("99-watchpost-test.rules", out)
+        self.assertFalse((self.w / "rules.d" / "99-watchpost.rules").exists())
+
+    def test_leaving_audit_out_later_removes_only_our_rules(self):
+        self.assertEqual(self.install("-audit")[0], 0)
+        (self.w / "rules.d" / "10-mine.rules").write_text("-w /tmp/x -p wa -k mine\n")
+        code, out = self.install("-auth")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([p.name for p in (self.w / "rules.d").iterdir()], ["10-mine.rules"])
+
+
+for _name in [n for n in vars(InstallerTests) if n.startswith("test_")]:
+    setattr(AuditInstallerTests, _name, None)
 
 
 if __name__ == "__main__":

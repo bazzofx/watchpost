@@ -1,7 +1,8 @@
 """Agent installer downloads for the Admin page.
 
 An admin saves the name, port and optional address that agents connect to. The Linux bundle is a
-tar.gz with scripts/shipper.py, the CA certificate and an install.sh filled in with those values.
+tar.gz with scripts/shipper.py, the CA certificate, the auditd rules (to edit before installing) and an
+install.sh filled in with those values.
 It never holds a secret: the API key is asked for during the installation, and only CERTIFICATE
 blocks are copied out of the CA file.
 """
@@ -139,7 +140,8 @@ def linux_bundle(conn, config, actor):
                           ("@@SERVER_IP@@", settings["ip"])):
         install = install.replace(marker, value)
     files = (("install.sh", install, 0o755), ("shipper.py", _unix_text(RESOURCE_DIR / "scripts" / "shipper.py"), 0o755),
-             ("ca.pem", pem, 0o644))
+             ("ca.pem", pem, 0o644),
+             ("99-watchpost.rules", _unix_text(RESOURCE_DIR / "deploy" / "99-watchpost.rules"), 0o644))
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as tar:
         for name, text, mode in files:

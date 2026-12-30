@@ -6,6 +6,7 @@ import uuid
 from datetime import timedelta
 
 from . import assets as assets_mod
+from . import auditd
 from . import correlate as correlate_mod
 from . import endpoints as endpoints_mod
 from . import grouping
@@ -18,7 +19,10 @@ from .db import audit, iso, now_iso, parse_iso, row_to_dict, transaction
 from .diagnostics import describe_exception, record_error
 
 EVENT_COLUMNS = ["ts", "source", "host", "event_type", "outcome", "severity",
-                 "user", "src_ip", "dest_ip", "dest_port", "bytes", "message", "raw", "threat"]
+                 "user", "src_ip", "dest_ip", "dest_port", "bytes", "message", "raw", "threat",
+                 "category", "operation", "audit_key", "audit_id", "syscall", "arch", "uid", "euid", "auid",
+                 "effective_user", "comm", "exe", "cmdline", "pid", "ppid", "tty", "session_id", "cwd",
+                 "file_path", "related_paths", "exit_code", "protocol", "dedup_key", "partial"]
 # Fields detection rules can read. source and ingested_at let a backtest replay log_source_silent's gaps.
 RULE_EVENT_FIELDS = ("id, ts, event_type, user, src_ip, host, dest_ip, dest_port, bytes, message, synthetic,"
                      " source, ingested_at, threat")
@@ -64,6 +68,32 @@ def load_rules(conn, enabled_only=True):
 REJECTION_LIMIT = 100
 
 
+def _new_events(conn, events):
+    """The events not stored yet. Records that arrive later for a stored audit event complete that row."""
+    fresh, pending = [], {}
+    for event in events:
+        key = event.get("dedup_key")
+        if not key:
+            fresh.append(event)
+            continue
+        if key in pending:
+            fuller = auditd.merge(pending[key]["raw"], event) if key.startswith("auditd|") else None
+            if fuller:
+                pending[key].update(fuller)
+            continue
+        stored = conn.execute("SELECT id, raw FROM events WHERE dedup_key = ?", (key,)).fetchone()
+        if stored is None:
+            pending[key] = event
+            fresh.append(event)
+            continue
+        fuller = auditd.merge(stored["raw"], event) if key.startswith("auditd|") else None
+        if fuller:
+            threat_intel.tag(conn, [fuller])
+            conn.execute(f"UPDATE events SET {', '.join(c + ' = ?' for c in EVENT_COLUMNS)} WHERE id = ?",
+                         [*[fuller.get(c) for c in EVENT_COLUMNS], stored["id"]])
+    return fresh
+
+
 def store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic=False):
     """Persist a batch atomically and return its id. Detection is run separately."""
     batch_id = uuid.uuid4().hex
@@ -73,7 +103,7 @@ def store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic=F
         conn.executemany(
             f"INSERT INTO events(ingested_at, synthetic, batch_id, {', '.join(EVENT_COLUMNS)})"
             f" VALUES (?, ?, ?, {', '.join('?' for _ in EVENT_COLUMNS)})",
-            [(now, int(synthetic), batch_id, *[e.get(c) for c in EVENT_COLUMNS]) for e in events],
+            [(now, int(synthetic), batch_id, *[e.get(c) for c in EVENT_COLUMNS]) for e in _new_events(conn, events)],
         )
         conn.execute(
             "INSERT INTO ingest_batches(id, created_at, source, format, received, accepted, rejected,"

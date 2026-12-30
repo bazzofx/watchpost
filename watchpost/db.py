@@ -590,6 +590,31 @@ ADDED_COLUMNS = [
     ("events", "threat", "TEXT"),
     # Correlation rules an incident's alerts complete (correlate.PATTERNS), as [{"id", "alert_ids"}].
     ("incidents", "patterns", "TEXT NOT NULL DEFAULT '[]'"),
+    # Host telemetry: auditd events and outbound connections (auditd.py, normalize._classify). Older rows stay NULL.
+    ("events", "category", "TEXT"),
+    ("events", "operation", "TEXT"),
+    ("events", "audit_key", "TEXT"),
+    ("events", "audit_id", "TEXT"),
+    ("events", "syscall", "TEXT"),
+    ("events", "arch", "TEXT"),
+    ("events", "uid", "INTEGER"),
+    ("events", "euid", "INTEGER"),
+    ("events", "auid", "INTEGER"),
+    ("events", "effective_user", "TEXT"),
+    ("events", "comm", "TEXT"),
+    ("events", "exe", "TEXT"),
+    ("events", "cmdline", "TEXT"),
+    ("events", "pid", "INTEGER"),
+    ("events", "ppid", "INTEGER"),
+    ("events", "tty", "TEXT"),
+    ("events", "session_id", "TEXT"),
+    ("events", "cwd", "TEXT"),
+    ("events", "file_path", "TEXT"),
+    ("events", "related_paths", "TEXT"),
+    ("events", "exit_code", "INTEGER"),
+    ("events", "protocol", "TEXT"),
+    ("events", "dedup_key", "TEXT"),
+    ("events", "partial", "INTEGER"),
 ]
 
 
@@ -794,6 +819,10 @@ def init_schema(conn):
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_sid ON sessions(sid)")
     # Tagged events are few; a partial index keeps "everything a feed touched" fast without costing the rest.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_events_threat ON events(threat) WHERE threat IS NOT NULL")
+    # A resent audit event or egress line is stored once. The other two serve filters and process views.
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_events_dedup ON events(dedup_key) WHERE dedup_key IS NOT NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_events_category ON events(category, ts) WHERE category IS NOT NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_events_audit ON events(source, host, pid, ts) WHERE audit_id IS NOT NULL")
     # 4.0: hash-chained audit log. Rows written before the chain existed are never hashed here: the server
     # would be signing whatever the database file says, including rows someone rewrote before a restart.
     with transaction(conn):

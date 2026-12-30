@@ -199,6 +199,15 @@ def search_events(conn, params):
                              if field in ("user", "host", "source", "outcome", "batch_id")
                              else f"{column} = ?")
                 args.append(params[field])
+    for field in ("category", "operation", "audit_key"):
+        if params.get(field):
+            where.append(f"{field} = ? COLLATE NOCASE")
+            args.append(params[field])
+    if params.get("file_path"):
+        # The main path or one of the others, so a file renamed away is still found under its old name.
+        needle = params["file_path"]
+        where.append("(file_path = ? OR instr(COALESCE(related_paths, ''), ?) > 0)")
+        args += [needle, json.dumps(needle)]
     if params.get("ip"):
         # Equality only. A trailing * is a hunt prefix, not an address, so it is 400 here.
         address = canonical_ip(params["ip"], "ip")
@@ -320,6 +329,89 @@ def list_alerts(conn, params):
                         args + [limit])
     shown = [alert_row(r) for r in rows]
     return shown, total - len(shown)
+
+
+# Time ranges of the Alerts page: (length, chart bucket), both in seconds.
+SUMMARY_RANGES = {"1h": (3600, 300), "24h": (86400, 3600), "7d": (604800, 21600), "30d": (2592000, 86400)}
+SUMMARY_STEPS = (60, 300, 900, 3600, 10800, 21600, 86400, 604800)
+SUMMARY_MAX_DAYS = 366
+SUMMARY_SOURCES = 20
+
+
+def _summary_window(params, now):
+    """(start, end, step) from range=1h|24h|7d|30d, or a custom since/until pair."""
+    since, until = params.get("since"), params.get("until")
+    if not since and not until:
+        name = params.get("range") or "24h"
+        if name not in SUMMARY_RANGES:
+            raise QueryError(f"range must be one of {', '.join(SUMMARY_RANGES)}")
+        length, step = SUMMARY_RANGES[name]
+        return now - timedelta(seconds=length), now, step
+    try:
+        start = parse_iso(parse_timestamp(since))
+        end = parse_iso(parse_timestamp(until)) if until else now
+    except (EventError, TypeError, ValueError):
+        raise QueryError("since and until must be ISO 8601 timestamps")
+    length = (end - start).total_seconds()
+    if not 0 < length <= SUMMARY_MAX_DAYS * 86400:
+        raise QueryError(f"since must be before until, at most {SUMMARY_MAX_DAYS} days apart")
+    step = next(s for s in SUMMARY_STEPS if length / s <= 48)
+    return start, end, step
+
+
+def alert_summary(conn, params, now=None):
+    """Counts for the Alerts page: the window, the window of equal length before it, and chart buckets.
+
+    Alerts are placed by created_at. Time to investigate is created_at to
+    acknowledged_at (the first time the alert left `open`); it is None when no
+    alert in the window has one. A source is the host, else source IP, that most
+    of an alert's evidence names; alerts with neither count toward `other`.
+    """
+    start, end, step = _summary_window(params, now or utcnow())
+    before = start - (end - start)
+    count = -int(-(end - start).total_seconds() // step)
+    empty = lambda: {s: 0 for s in SEVERITIES}
+    current, previous = empty(), empty()
+    buckets = [empty() for _ in range(count)]
+    waits = ([], [])  # previous, current
+    rows = conn.execute(
+        "SELECT severity, created_at, acknowledged_at FROM alerts WHERE created_at >= ? AND created_at <= ?",
+        (iso(before), iso(end)))
+    for row in rows:
+        severity = row["severity"]
+        if severity not in current:
+            continue
+        created = parse_iso(row["created_at"])
+        in_window = row["created_at"] >= iso(start)
+        if in_window:
+            current[severity] += 1
+            buckets[min(count - 1, max(0, int((created - start).total_seconds() // step)))][severity] += 1
+        else:
+            previous[severity] += 1
+        if row["acknowledged_at"]:
+            waits[in_window].append(max(0, (parse_iso(row["acknowledged_at"]) - created).total_seconds()))
+    sources = [dict(r) for r in conn.execute(
+        "SELECT name, COUNT(*) AS count FROM ("
+        " SELECT name, ROW_NUMBER() OVER (PARTITION BY alert_id ORDER BY hits DESC, name) AS place FROM ("
+        "  SELECT a.id AS alert_id, COALESCE(NULLIF(e.host, ''), NULLIF(e.src_ip, '')) AS name, COUNT(*) AS hits"
+        "  FROM alerts a JOIN alert_events ae ON ae.alert_id = a.id JOIN events e ON e.id = ae.event_id"
+        "  WHERE a.created_at >= ? AND a.created_at <= ? GROUP BY a.id, name)"
+        " WHERE name IS NOT NULL)"
+        " WHERE place = 1 GROUP BY name ORDER BY count DESC, name LIMIT ?",
+        (iso(start), iso(end), SUMMARY_SOURCES))]
+    mean = lambda values: round(sum(values) / len(values), 1) if values else None
+    return {
+        "since": iso(start),
+        "until": iso(end),
+        "bucket_seconds": step,
+        "current": current,
+        "previous": previous,
+        "buckets": buckets,
+        "investigate_seconds": mean(waits[1]),
+        "previous_investigate_seconds": mean(waits[0]),
+        "sources": sources,
+        "other_sources": sum(current.values()) - sum(s["count"] for s in sources),
+    }
 
 
 def alert_row(row):

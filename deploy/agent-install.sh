@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Watchpost agent installer for Debian and Ubuntu. Safe to run again, for example to change the logs.
 #
-#   sudo ./install.sh -auth -web -firewall -kernel -egress
+#   sudo ./install.sh -auth -web -firewall -kernel -egress -audit
 #
 #   -auth        logins, SSH, sudo (/var/log/auth.log)
 #   -web         access logs of nginx, Apache, Traefik and lighttpd
 #   -firewall    UFW and iptables
 #   -kernel      kernel messages; includes the firewall lines, which are then sent only once
 #   -egress      log new outbound connections to public IPv4 addresses, and send them
+#   -audit       load the auditd rules in 99-watchpost.rules (edit it first), and send audit.log
+#   -audit-rules PATH  like -audit, with another rules file
+#   -execve      like -audit, also recording every command that is run (very noisy)
 #   -file SPEC   any other log, as PATH:FORMAT[:SOURCE]; can be repeated
 #   -from-start  also send what is already in the logs (default: only new lines)
 #
@@ -31,17 +34,21 @@ EGRESS_BIN=/usr/local/sbin/watchpost-egress
 EGRESS_UNIT=/etc/systemd/system/watchpost-egress.service
 JOURNALD=/etc/systemd/journald.conf.d
 LOGS=/var/log
+AUDIT_DIR=/etc/audit/rules.d
+HOMES=/home
+FSROOT=""   # put before watched paths when checking that they exist (tests)
 NGINX=/etc/nginx
 APACHE=/etc/apache2
 
-AUTH=0 WEB=0 FIREWALL=0 KERNEL=0 EGRESS=0 FROM_START=""
+AUTH=0 WEB=0 FIREWALL=0 KERNEL=0 EGRESS=0 AUDIT=0 EXECVE=0 FROM_START=""
+AUDIT_RULES=""
 EXTRA=()
 FILES=()
 
 log() { printf '==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -50,6 +57,9 @@ while [ $# -gt 0 ]; do
         -firewall|--firewall) FIREWALL=1 ;;
         -kernel|--kernel) KERNEL=1 ;;
         -egress|--egress) EGRESS=1 ;;
+        -audit|--audit) AUDIT=1 ;;
+        -audit-rules|--audit-rules) [ $# -ge 2 ] || die "$1 needs a file"; AUDIT=1; AUDIT_RULES="$2"; shift ;;
+        -execve|--execve) AUDIT=1 EXECVE=1 ;;
         -from-start|--from-start) FROM_START=" --from-start" ;;
         -file|--file) [ $# -ge 2 ] || die "$1 needs PATH:FORMAT[:SOURCE]"; EXTRA+=("$2"); shift ;;
         -h|-help|--help) usage; exit 0 ;;
@@ -57,7 +67,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-if [ $((AUTH + WEB + FIREWALL + KERNEL + EGRESS + ${#EXTRA[@]})) -eq 0 ]; then
+if [ $((AUTH + WEB + FIREWALL + KERNEL + EGRESS + AUDIT + ${#EXTRA[@]})) -eq 0 ]; then
     usage >&2
     die "choose at least one log type"
 fi
@@ -73,6 +83,12 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || die "Python 3.1
 python3 -c 'import ssl, sys; ssl.create_default_context(cafile=sys.argv[1])' "$SRC/ca.pem" 2>/dev/null ||
     die "ca.pem is not a valid certificate; download the bundle again"
 log "certificate authority found"
+if [ "$AUDIT" -eq 1 ]; then
+    AUDIT_RULES="${AUDIT_RULES:-$SRC/99-watchpost.rules}"
+    [ -f "$AUDIT_RULES" ] || die "no rules file at $AUDIT_RULES; extract the whole bundle"
+    [ ! -e "$AUDIT_DIR/99-watchpost-test.rules" ] ||
+        die "$AUDIT_DIR/99-watchpost-test.rules has the same rules, which cannot be loaded twice; remove it and run this again"
+fi
 
 # --- Which logs --------------------------------------------------------------------------
 HOST="$(hostname -s | tr -c 'A-Za-z0-9_\n-' '-' | cut -c1-40)"
@@ -135,6 +151,7 @@ for spec in ${EXTRA[@]+"${EXTRA[@]}"}; do
     [[ "$spec" =~ ^/[A-Za-z0-9_./-]+:[a-z]+(:[A-Za-z0-9_.-]+)?$ ]] || die "-file must look like /path/to.log:FORMAT or /path/to.log:FORMAT:SOURCE"
     FILES+=("$spec")
 done
+[ "$AUDIT" -eq 0 ] || add "$LOGS/audit/audit.log" auditd "$HOST-audit"
 [ ${#FILES[@]} -gt 0 ] || die "nothing to send"
 
 # --- The server --------------------------------------------------------------------------
@@ -302,6 +319,62 @@ elif [ -e "$EGRESS_UNIT" ]; then
     log "-egress was not chosen; no longer logging outbound connections"
     systemctl disable --now watchpost-egress || true
     rm -f "$EGRESS_UNIT" "$EGRESS_BIN"
+fi
+
+# --- Auditd rules ------------------------------------------------------------------------
+audit_rules() {  # Prints the rules file for this server; what it leaves out goes to stderr.
+    local line path user dir found
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        if [ "$EXECVE" -eq 1 ] && [[ "$line" =~ ^#[[:space:]]*(-a[[:space:]].*-k[[:space:]]+wp_exec)[[:space:]]*$ ]]; then
+            line="${BASH_REMATCH[1]}"
+        fi
+        if ! [[ "$line" =~ ^-w[[:space:]]+([^[:space:]]+) ]]; then
+            printf '%s\n' "$line"
+            continue
+        fi
+        path="${BASH_REMATCH[1]}"
+        if [[ "$path" == *'<user>'* ]]; then
+            found=0
+            for dir in "$HOMES"/*/; do
+                [ -d "$dir" ] || continue
+                user="$(basename "$dir")"
+                [[ "$user" =~ ^[A-Za-z0-9._-]+$ ]] || { warn "not watching the home of $user: unsupported name"; continue; }
+                [ -e "$FSROOT${path//'<user>'/$user}" ] || continue
+                printf '%s\n' "${line//'<user>'/$user}"
+                found=1
+            done
+            [ "$found" -eq 1 ] || warn "not watching $path: no user has it yet"
+        # A folder must exist; a file may be missing, to see it being created, but its folder must exist.
+        elif { [[ "$path" == */ ]] && [ -d "$FSROOT$path" ]; } ||
+             { [[ "$path" != */ ]] && [ -d "$FSROOT$(dirname "$path")" ]; }; then
+            printf '%s\n' "$line"
+        else
+            warn "not watching $path: it does not exist on this server"
+        fi
+    done < "$AUDIT_RULES"
+}
+AUDIT_FILE="$AUDIT_DIR/99-watchpost.rules"
+if [ "$AUDIT" -eq 1 ]; then
+    command -v auditctl >/dev/null || install_packages auditd
+    systemctl enable --now auditd || true
+    systemctl is-active --quiet auditd || die "auditd does not run; see: journalctl -u auditd -n 30"
+    rules="$(audit_rules)"
+    install -d -m 0750 "$AUDIT_DIR"
+    printf '%s\n' "$rules" | install -m 0640 /dev/stdin "$AUDIT_FILE"
+    if auditctl -s 2>/dev/null | grep -qE '^enabled 2'; then
+        warn "the audit rules are locked (-e 2): the new rules are used after a restart of the server"
+    else
+        augenrules --load >/dev/null || warn "augenrules reported a problem; see: sudo augenrules --load"
+        auditctl -l | grep -F "wp_" >/dev/null ||
+            die "the audit rules did not load; see: sudo augenrules --load"
+        log "audit rules are loaded"
+    fi
+    log "a .ssh folder created later is watched after running this installer again"
+elif [ -e "$AUDIT_FILE" ]; then
+    log "-audit was not chosen; removing the WatchPost audit rules"
+    rm -f "$AUDIT_FILE"
+    augenrules --load >/dev/null || warn "could not reload the audit rules; they are gone after a restart"
 fi
 
 args=""

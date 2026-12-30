@@ -39,3 +39,4 @@ packages = ["watchpost"]
 "samples" = "watchpost/samples"
 "scripts/shipper.py" = "watchpost/scripts/shipper.py"
 "deploy/agent-install.sh" = "watchpost/deploy/agent-install.sh"
+"deploy/99-watchpost.rules" = "watchpost/deploy/99-watchpost.rules"

@@ -11,7 +11,12 @@ Each --file is PATH[:FORMAT[:SOURCE]]. FORMAT is passed to /api/ingest/upload (d
 "auto"); SOURCE defaults to "<hostname>-<file stem>". Only complete lines are sent.
 The byte offset of every file is saved in the position file after each accepted batch,
 so a restart resumes where it stopped. Rotation (rename + new file) is followed: the
-old file is drained before switching to the new one.
+old file is drained before switching to the new one, also when it was rotated more
+than once (path.1, path.2, ...) or while the shipper was stopped. Those files are the
+queue during an outage, so how much can wait is set by log rotation.
+
+For FORMAT auditd a batch never splits one audit event, and the files take turns, one
+batch each, so a busy audit log does not hold back the others.
 
 Network and 5xx errors retry the same batch with exponential backoff. A batch the
 server refuses as invalid (400, 413, 415, 422) is logged and skipped so one bad
@@ -24,6 +29,7 @@ import ipaddress
 import json
 import os
 import random
+import re
 import socket
 import ssl
 import sys
@@ -36,6 +42,9 @@ from pathlib import Path
 DEFAULT_STATE = "watchpost-shipper-positions.json"
 SKIP_STATUSES = {400, 413, 415, 422}   # the batch itself is bad; retrying cannot help
 MAX_BACKOFF = 60.0
+ROTATIONS = 20                         # how far back path.1, path.2, ... are looked for
+AUDIT_HOLD = 2.0                       # seconds to wait for the rest of an audit event
+_AUDIT_ID = re.compile(rb"^(?:node=(\S+) )?type=(\S+) msg=audit\(([\d.]+:\d+)\)")
 
 
 def log(message):
@@ -53,21 +62,39 @@ class TailedFile:
         self.path, self.fmt, self.source = path, fmt, source
         self.handle, self.inode, self.offset = None, None, 0
         self.pending = b""
+        self.hold, self.held = AUDIT_HOLD, None   # held: (audit event id, when it was first seen unfinished)
         saved = state.get(path)
         try:
             st = os.stat(path)
         except FileNotFoundError:
             return  # opened later when it appears
+        if saved and saved.get("inode") != st.st_ino:
+            rotated = self._rotated(saved.get("inode"))
+            if rotated and saved.get("offset", 0) <= os.stat(rotated[1]).st_size:
+                self._open(saved["offset"], rotated[1])
+                return
         if saved and saved.get("inode") == st.st_ino and saved.get("offset", 0) <= st.st_size:
             self._open(saved["offset"])
         else:
             # New file, or rotated while the shipper was down: start over (or at the end if tailing).
             self._open(0 if (saved or from_start) else st.st_size)
 
-    def _open(self, offset):
-        if not os.path.isfile(self.path):  # follows symlinks; rejects directories, devices, FIFOs
-            raise FatalError(f"{self.path}: not a regular file")
-        self.handle = open(self.path, "rb")
+    def _rotated(self, inode):
+        """(number, name) of the rotated file that has this inode, or None."""
+        for number in range(1, ROTATIONS + 1):
+            name = f"{self.path}.{number}"
+            try:
+                if inode is not None and os.stat(name).st_ino == inode:
+                    return number, name
+            except OSError:
+                continue
+        return None
+
+    def _open(self, offset, name=None):
+        name = name or self.path
+        if not os.path.isfile(name):  # follows symlinks; rejects directories, devices, FIFOs
+            raise FatalError(f"{name}: not a regular file")
+        self.handle = open(name, "rb")
         self.inode = os.fstat(self.handle.fileno()).st_ino
         self.handle.seek(offset)
         self.offset, self.pending = offset, b""
@@ -96,7 +123,42 @@ class TailedFile:
                 size += len(line)
         if not lines and position == self.offset and self._check_rotation():
             return self.read_lines(max_lines, max_bytes)
+        if lines and self.fmt == "auditd":
+            position = self._whole_events(lines, position, max_bytes)
         return lines, position
+
+    def _whole_events(self, lines, position, max_bytes):
+        """Finish the last audit event of a batch, or leave it for the next one. Returns the new end."""
+        last = _AUDIT_ID.match(lines[-1])
+        if not last:
+            return position
+        key = (last[1], last[3])
+        self.handle.seek(position)
+        complete = False
+        while True:
+            line = self.handle.readline(max_bytes)
+            if not line.endswith(b"\n"):
+                break  # nothing more is written yet
+            found = _AUDIT_ID.match(line)
+            if not found or (found[1], found[3]) != key:
+                complete = True
+                break
+            lines.append(line)
+            position += len(line)
+        kind = _AUDIT_ID.match(lines[-1])[2]
+        if complete or kind in (b"PROCTITLE", b"EOE") or not self.hold or self._rotated(self.inode):
+            return position
+        now = time.monotonic()
+        if self.held is None or self.held[0] != key:
+            self.held = (key, now)
+        if now - self.held[1] >= self.hold:
+            return position
+        while lines:
+            found = _AUDIT_ID.match(lines[-1])
+            if not found or (found[1], found[3]) != key:
+                break
+            position -= len(lines.pop())
+        return position
 
     def _check_rotation(self):
         """At EOF: if the path now names a different or truncated file, switch to it. True if switched."""
@@ -105,8 +167,11 @@ class TailedFile:
         except FileNotFoundError:
             return False
         if st.st_ino != self.inode:
+            older = self._rotated(self.inode)
+            # The next newer file: the one rotated after ours, or the live one.
+            following = f"{self.path}.{older[0] - 1}" if older and older[0] > 1 else self.path
             self.handle.close()
-            self._open(0)
+            self._open(0, following if os.path.isfile(following) else self.path)
             return True
         if st.st_size < self.offset:  # truncated in place (copytruncate)
             self.offset = 0
@@ -196,14 +261,16 @@ class Shipper:
     def ship_once(self, max_retries=None):
         """Send everything currently available. Returns the number of lines sent or skipped."""
         total = 0
-        for tailed in self.files:
-            while True:
+        waiting = list(self.files)
+        while waiting:
+            for tailed in list(waiting):  # one batch per file in turn
                 lines, end = tailed.read_lines(self.batch_lines, self.batch_bytes)
                 if not lines:
                     if end != tailed.offset:  # only blank lines: just advance
                         tailed.commit(end)
                         self.save_state()
-                    break
+                    waiting.remove(tailed)
+                    continue
                 self._send_with_backoff(tailed, lines, max_retries)
                 tailed.commit(end)
                 self.save_state()
@@ -311,6 +378,8 @@ def main(argv=None):
                           from_start=args.from_start, cafile=args.cafile)
         try:
             if args.once:
+                for tailed in shipper.files:
+                    tailed.hold = 0  # nothing will look again, so send what there is
                 sent = shipper.ship_once(max_retries=args.max_retries)
                 log(f"done: {sent} line(s) processed, {shipper.stats['skipped_batches']} batch(es) skipped")
                 return 0

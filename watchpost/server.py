@@ -736,6 +736,11 @@ def alerts(req):
     return [{**a, "sla_breach": triage.pending_breaches(a, now)} for a in rows]
 
 
+@route("GET", "/api/alerts/summary")
+def alert_summary(req):
+    return queries.alert_summary(req.conn, req.query)
+
+
 @route("GET", r"/api/alerts/(\d+)")
 def alert_detail(req, alert_id):
     return queries.get_alert(req.conn, int(alert_id))

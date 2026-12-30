@@ -483,7 +483,10 @@ const Live = {
     if (typeof refreshBanner === "function") refreshBanner();
   },
 
-  scheduleRefresh: debounce(() => { Live.refreshSummary(); Live.refreshIncidents(); }, 1200),
+  scheduleRefresh: debounce(() => {
+    Live.refreshSummary(); Live.refreshIncidents();
+    if (typeof refreshAlertAnalytics === "function") refreshAlertAnalytics();
+  }, 1200),
   async refreshSummary() {
     if (!state.user) return;
     if (this.summaryRequest) return this.summaryRequest;

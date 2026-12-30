@@ -33,6 +33,16 @@ FIELD_MAP = {
     "dest_port": "destination.port",
     "message": "message",
     "raw": "event.original",  # the redacted original record
+    "pid": "process.pid",
+    "ppid": "process.parent.pid",
+    "comm": "process.name",
+    "exe": "process.executable",
+    "cmdline": "process.command_line",
+    "cwd": "process.working_directory",
+    "file_path": "file.path",
+    "effective_user": "user.effective.name",
+    "protocol": "network.transport",
+    "exit_code": "process.exit_code",
 }
 UNMAPPED = ("severity", "bytes", "batch_id")  # see the module docstring
 ECS_OUTCOMES = {"success", "failure", "unknown"}

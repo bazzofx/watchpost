@@ -39,6 +39,8 @@ FIELDS = {
     "user": ("text", "user"), "host": ("text", "host"), "source": ("text", "source"),
     "outcome": ("text", "outcome"), "src_ip": ("text", "src_ip"), "dest_ip": ("text", "dest_ip"),
     "batch_id": ("text", "batch_id"), "ip": ("ip", None), "threat": ("text", "threat"),
+    "category": ("text", "category"), "operation": ("text", "operation"), "audit_key": ("text", "audit_key"),
+    "file_path": ("text", "file_path"), "exe": ("text", "exe"), "pid": ("text", "pid"),
     "event_type": ("enum", "event_type"), "severity": ("enum", "severity"),
     "dest_port": ("port", "dest_port"), "bytes": ("bytes", "bytes"),
     "synthetic": ("flag", "synthetic"), "message": ("message", "message"),
@@ -262,7 +264,8 @@ def _term_sql(term, now, resolved_ips=()):
     # Same matching as the Events filter: account, host, source, outcome, and batch_id
     # compare case-insensitively (ASCII, like SQLite NOCASE). Grouping by source, outcome,
     # and batch_id stays exact.
-    collate = " COLLATE NOCASE" if field in ("user", "host", "source", "outcome", "batch_id") else ""
+    folded = ("user", "host", "source", "outcome", "batch_id", "category", "operation", "audit_key")
+    collate = " COLLATE NOCASE" if field in folded else ""
     return f"{column} = ?{collate}", [value], f"{field} = {value}"
 
 

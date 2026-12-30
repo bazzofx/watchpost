@@ -1,0 +1,36 @@
+# Glossary
+
+Words for Watchpost's host telemetry.
+
+**Audit event**:
+One operation on a server, reported by auditd under one event ID.
+_Avoid_: audit log entry, audit record
+
+**Audit log**:
+Watchpost's own record of what its users and admins did.
+_Avoid_: using it for auditd
+
+**Auditd key**:
+The name a server's auditd configuration gives to what it watches, such as `wp_identity`.
+_Avoid_: rule key, detection rule
+
+**User**:
+The identity that logged in, or the service account when there was no login.
+_Avoid_: actor, account
+
+**Effective user**:
+The account an operation actually ran as, such as `root` after `sudo`.
+
+**Process cluster**:
+A visual grouping of the audit events of one process. It is not an event itself.
+_Avoid_: action, combined event
+
+**Category**:
+The security classification of an event, separate from its event type.
+_Avoid_: event type
+
+**File Replaced**:
+A rename onto a file that already existed.
+
+**File Renamed**:
+A rename to a new name.

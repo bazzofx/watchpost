@@ -292,6 +292,11 @@ def _recent_arrivals(conn, source, host, max_id=None):
     return [dict(r) for r in conn.execute(sql, args)][::-1]
 
 
+def _audit_sources(conn):
+    """Sources that carry auditd events."""
+    return {r["source"] for r in conn.execute("SELECT DISTINCT source FROM events WHERE audit_id IS NOT NULL")}
+
+
 def arrival_events(conn, max_id):
     """What the rule reads in a detection run: each pair's recent arrivals, as events with source and host.
 
@@ -299,7 +304,10 @@ def arrival_events(conn, max_id):
     enough to see every episode; older gaps in the sample are judged again but add nothing new.
     """
     out = []
+    quiet_by_nature = _audit_sources(conn)
     for p in _pairs(conn, max_id):
+        if p["source"] in quiet_by_nature:
+            continue   # nothing to report is normal for an audit log, so its silence means nothing
         for a in _recent_arrivals(conn, p["source"], p["host"], max_id):
             out.append({**a, "source": p["source"], "host": p["host"], "first_seen": p["first_seen"]})
     return out
@@ -346,12 +354,16 @@ def inventory(conn, now=None):
     windows = [{"source": w["source"], "host": w["host"], "start": _epoch(w["starts_at"]),
                 "end": _epoch(w["effective_end"])} for w in listed]
     rows = []
+    audit_sources = {_ascii_fold(s or "") for s in _audit_sources(conn)}
     for p in _folded_pairs(_pairs(conn, since=iso_from(now_s - 86400))):
         arrivals = _merged_arrivals(conn, p["members"])
         times = [_epoch(a["ingested_at"]) for a in arrivals]
         host = p["host"] or ""
         verdict = judge(times, _epoch(p["first_seen"]), now_s, _windows_for(windows, p["source"], host))
         active = [w for w in listed if w["active"] and _window_covers(w, p["source"], host)]
+        if p["source"] in audit_sources and verdict["status"] in ("late", "silent"):
+            verdict.update(status="healthy", reasons=["An audit log is quiet when nothing watched happens, "
+                                                      "so its silence is not judged"])
         rows.append({"source": p["source"], "host": p["host"], "first_seen": p["first_seen"],
                      "last_seen": p["last_seen"], "last_event_ts": arrivals[-1]["ts"], "events_24h": p["events_24h"],
                      "events": p["events"], "synthetic": all(a["synthetic"] for a in arrivals),
