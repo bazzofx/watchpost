@@ -98,6 +98,36 @@ class LearningTests(Base):
         with self.assertRaisesRegex(endpoints.EndpointError, "finish learning"):
             self.approve()
 
+    def test_approval_with_no_expiry_days_never_expires(self):
+        self.learn(audit_event(), audit_event())
+        pattern = next(p for p in self.patterns() if p["exe"] == PG)
+        made = process_learning.approve(self.conn, "web01", [pattern["id"]], "permanent health check", 0, "admin")
+        self.assertIsNone(made["expires_at"])
+        info = process_learning.detail(self.conn, "web01")
+        exception = info["exceptions"][0]
+        self.assertIsNone(exception["expires_at"])
+        self.assertEqual(exception["state"], "active")
+        self.assertEqual(info["statistics"]["active_exceptions"], 1)
+        # It still drops matching events now and would past any dated expiry.
+        self.assertEqual(self.send(audit_event(), audit_event())["suppressed"], 2)
+        self.assertEqual(self.stored(), 3)
+        self.assertEqual(process_learning.detail(self.conn, "web01")["exceptions"][0]["state"], "active")
+
+    def test_approval_without_an_expiry_arg_also_never_expires(self):
+        self.learn(audit_event(), audit_event())
+        pattern = next(p for p in self.patterns() if p["exe"] == PG)
+        made = process_learning.approve(self.conn, "web01", [pattern["id"]], "permanent health check", None, "admin")
+        self.assertIsNone(made["expires_at"])
+        self.assertIsNone(process_learning.detail(self.conn, "web01")["exceptions"][0]["expires_at"])
+
+    def test_approval_rejects_an_out_of_range_expiry(self):
+        self.learn(audit_event(), audit_event())
+        pattern = next(p for p in self.patterns() if p["exe"] == PG)
+        for bad in (91, -1, True, "30", 1.5):
+            with self.subTest(days=bad):
+                with self.assertRaises(endpoints.EndpointError):
+                    process_learning.approve(self.conn, "web01", [pattern["id"]], "bad expiry", bad, "admin")
+
     def test_a_rule_on_ordinary_executions_does_not_alert_while_learning(self):
         self.send(audit_event())
         gate_events = [dict(r) for r in self.conn.execute(f"SELECT {engine.RULE_EVENT_FIELDS} FROM events")]

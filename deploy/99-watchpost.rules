@@ -53,8 +53,8 @@
 -a always,exit -F arch=b32 -F dir=/etc/security/ -F perm=wa -F key=wp_security_config
 -a always,exit -F arch=b64 -F dir=/etc/ufw/ -F perm=wa -F key=wp_firewall_config
 -a always,exit -F arch=b32 -F dir=/etc/ufw/ -F perm=wa -F key=wp_firewall_config
--a always,exit -F arch=b64 -F dir=/etc/iptables/ -F perm=wa -F key=wp_firewall_config
--a always,exit -F arch=b32 -F dir=/etc/iptables/ -F perm=wa -F key=wp_firewall_config
+# -a always,exit -F arch=b64 -F dir=/etc/iptables/ -F perm=wa -F key=wp_firewall_config
+# -a always,exit -F arch=b32 -F dir=/etc/iptables/ -F perm=wa -F key=wp_firewall_config
 
 # Dynamic loader persistence
 -a always,exit -F arch=b64 -F path=/etc/ld.so.preload -F perm=wa -F key=wp_loader_persistence
@@ -64,8 +64,10 @@
 -a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k wp_kernel_modules
 -a always,exit -F arch=b32 -S init_module,finit_module,delete_module -k wp_kernel_modules
 
-# Optional: command execution monitoring. Very noisy: cron jobs and health checks run commands
-# all the time. Enable with "install.sh -execve", or remove the two "# " below and run
+# The below log will capture verbose execution of commands like cron jobs, and health checks, make sure to place the server on learning stage first
+# so you can identify these jobs and exclude them from the events, this will help reduce the database size, increase read times, and remove unnecessary
+# noise from the logs
+# Enable with "install.sh -execve", or remove the two "# " below and run
 # install.sh -audit again.
 
 # -a always,exit -F arch=b64 -S execve -k wp_exec

@@ -623,7 +623,8 @@ CREATE TABLE IF NOT EXISTS process_exceptions (
     pattern_id INTEGER,
     created_at TEXT NOT NULL,
     created_by TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
+    -- NULL means the exception never expires (process approval with no/0 expiry days).
+    expires_at TEXT,
     disabled_at TEXT,
     disabled_by TEXT,
     revoked_at TEXT,
@@ -801,6 +802,52 @@ def _ensure_column(conn, table, column, kind):
         conn.execute(f"ALTER TABLE {table_sql} ADD COLUMN {column_sql} {type_sql}")
 
 
+def _droppable_not_null(conn, table, column):
+    """Rebuild `table` so `column` no longer carries a NOT NULL constraint (SQLite cannot drop one in place).
+
+    Used to let a column become NULL on databases that first created it NOT NULL. Data and indexes are
+    preserved; the rebuilt table drops only the NOT NULL constraint on `column`. An already-nullable or
+    absent column is left alone, as are the sqlite_sequence bookkeeping for AUTOINCREMENT id columns.
+    """
+    table_sql = _sql_ident(table)
+    cols = {r["name"]: dict(r) for r in conn.execute(f"PRAGMA table_info({table_sql})")}
+    if column not in cols or not cols[column]["notnull"]:
+        return  # already nullable, or the column is owned elsewhere
+    ddl = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+    # Rebuild from the surviving columns with the constraint removed, so comments and AUTOINCREMENT keep.
+    kept = []
+    for name, c in cols.items():
+        part = f'{_sql_ident(name)} {c["type"] or "TEXT"}'
+        if c["notnull"] and name != column:
+            part += " NOT NULL"
+        if c.get("dflt_value") is not None:
+            part += f" DEFAULT {c['dflt_value']}"
+        if c["pk"]:
+            part += " PRIMARY KEY AUTOINCREMENT" if (ddl and ddl["sql"] and "AUTOINCREMENT" in ddl["sql"]) else " PRIMARY KEY"
+        kept.append(part)
+    temp_name = _sql_ident(table + "_rebuilt")
+    with transaction(conn):
+        conn.execute(f"CREATE TABLE {temp_name} ({', '.join(kept)})")
+        conn.execute(f"INSERT INTO {temp_name} SELECT * FROM {table_sql}")
+        for _, name, sql in _index_defs(conn, table):
+            conn.execute(f"DROP INDEX IF EXISTS {_sql_ident(name)}")
+            conn.execute(sql.replace(f'"{table}"', temp_name).replace(table, temp_name))
+        conn.execute(f"DROP TABLE {table_sql}")
+        conn.execute(f"ALTER TABLE {temp_name} RENAME TO {table_sql}")
+
+
+def _index_defs(conn, table):
+    """Auto and ordinary indexes on `table`, as (is_auto, name, ddl). Auto indexes have no name."""
+    for r in conn.execute(f"PRAGMA index_list({_sql_ident(table)})"):
+        if r["origin"] in ("pk", "u"):
+            continue  # handled by PRIMARY KEY / UNIQUE in the rebuilt column defs
+        name = r["name"]
+        sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?", (name,)).fetchone()
+        yield (False, name, sql["sql"] if sql else "")
+
+
 def _audit_columns_sql():
     return ", ".join(_sql_ident(name) for name in AUDIT_FIELDS)
 
@@ -911,6 +958,10 @@ def init_schema(conn):
     conn.execute("DROP INDEX IF EXISTS idx_events_batch_nocase")
     for table, column, kind in ADDED_COLUMNS:
         _ensure_column(conn, table, column, kind)
+    # A process exception approved with no/0 expiry days never expires: its expires_at is NULL.
+    # Older databases created expires_at NOT NULL; SQLite cannot drop the constraint in place, so rebuild
+    # the table once. Any NOT NULL value is a dated expiry, so NULL only becomes possible for new approvals.
+    _droppable_not_null(conn, "process_exceptions", "expires_at")
     # revoked_at is added above (it is not in the 1.0 CREATE TABLE), so this partial index cannot live in SCHEMA.
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_suppressions_active ON suppressions(expires_at) WHERE revoked_at IS NULL"

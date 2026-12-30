@@ -250,13 +250,13 @@ def change_password(conn, username, current_password, new_password, keep_token=N
     if not isinstance(username, str) or not 3 <= len(username) <= 32:
         raise AuthError("invalid username or password")
     if not isinstance(current_password, str):
-        raise AuthError("current password is not correct")
+        raise AuthError("current password is not correct", 400)
     validate_password_strength(new_password)
     user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
     if user is None or user["disabled"]:
         raise AuthError("invalid username or password")
     if not verify_password(current_password, user["pw_hash"]):
-        raise AuthError("current password is not correct")
+        raise AuthError("current password is not correct", 400)
     with transaction(conn):
         conn.execute("UPDATE users SET pw_hash = ? WHERE id = ?", (hash_password(new_password), user["id"]))
         if keep_token:

@@ -254,7 +254,7 @@ class Screen:
             if fold(p["host"]) == fold(self.host) and p["started_at"] <= now < p["end"]:
                 self.learning = p
         for row in conn.execute("SELECT * FROM process_exceptions WHERE revoked_at IS NULL AND disabled_at IS NULL"
-                                " AND expires_at > ?", (now,)):
+                                " AND (expires_at IS NULL OR expires_at > ?)", (now,)):
             if row["host"] is not None and (fold(row["host"]) != fold(self.host) or row["sender"] not in (None, self.sender)):
                 continue
             conditions = json.loads(row["conditions"])
@@ -481,7 +481,7 @@ def statistics(conn):
         "SELECT host, SUM(suppressed) AS suppressed, MIN(first_matched) AS first_matched,"
         " MAX(last_matched) AS last_matched FROM suppression_stats GROUP BY host COLLATE NOCASE ORDER BY 2 DESC")]
     active = conn.execute("SELECT COUNT(*) FROM process_exceptions WHERE revoked_at IS NULL AND disabled_at IS NULL"
-                          " AND expires_at > ?", (now_iso(),)).fetchone()[0]
+                          " AND (expires_at IS NULL OR expires_at > ?)", (now_iso(),)).fetchone()[0]
     return {"suppressed": sum(t["suppressed"] for t in totals), "active_exceptions": active, "servers": totals}
 
 
@@ -605,7 +605,7 @@ def detail(conn, host):
             step = health_checks.step(c["exe"], c["args"])
             if step and c.get("parent") in step[1]:
                 kept = None
-        item["state"] = ("removed" if item["revoked_at"] else "expired" if item["expires_at"] <= now
+        item["state"] = ("removed" if item["revoked_at"] else "expired" if item["expires_at"] and item["expires_at"] <= now
                          else "disabled" if item["disabled_at"] else "not applied" if kept else "active")
         exceptions.append(item)
     held = [dict(r) for r in conn.execute(
@@ -685,7 +685,8 @@ def clean_conditions(conditions, anywhere=False):
 def _insert_exception(conn, host, sender, conditions, reason, origin, pattern_id, actor, now, expires):
     stored = json.dumps(conditions, sort_keys=True)
     if conn.execute("SELECT 1 FROM process_exceptions WHERE host IS ? AND sender IS ? AND conditions = ?"
-                    " AND revoked_at IS NULL AND expires_at > ?", (host, sender, stored, now)).fetchone():
+                    " AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
+                    (host, sender, stored, now)).fetchone():
         raise EndpointError("this exception already exists", 409)
     new_id = conn.execute(
         "INSERT INTO process_exceptions(host, sender, conditions, reason, origin, pattern_id, created_at,"
@@ -704,8 +705,18 @@ def _ids(value):
 
 
 def _terms(reason, days):
-    days = endpoints._days(days, endpoints.DEFAULT_EXCEPTION_DAYS, endpoints.MAX_EXCEPTION_DAYS, "expiry in days")
+    # days 0 or absent means the exception never expires (NULL expires_at); otherwise a dated expiry.
+    if days is None or days == "":
+        days = None
+    elif isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= endpoints.MAX_EXCEPTION_DAYS:
+        raise EndpointError(f"expiry in days must be a whole number between 1 and "
+                            f"{endpoints.MAX_EXCEPTION_DAYS}, or 0 for no expiry")
     return endpoints._reason(reason), days
+
+
+def _expiry(now, days):
+    """The expires_at value for an exception approved at `now`: None when it never expires."""
+    return None if days is None else iso(parse_iso(now) + timedelta(days=days))
 
 
 def approve(conn, host, pattern_ids, reason, days, actor, acknowledge=False):
@@ -716,7 +727,7 @@ def approve(conn, host, pattern_ids, reason, days, actor, acknowledge=False):
         periods = [p for p in endpoints._periods(conn, CATEGORY) if fold(p["host"]) == fold(host)]
         if periods and endpoints._stage(periods[-1], now) == "learning":
             raise EndpointError("finish learning before approving what it found", 409)
-        expires = iso(parse_iso(now) + timedelta(days=days))
+        expires = _expiry(now, days)
         created, covered = [], set()
         for pattern_id in pattern_ids:
             if pattern_id in covered:   # the same command as one already chosen
@@ -838,7 +849,7 @@ def add_exception(conn, host, conditions, reason, days, actor, acknowledge=False
     with transaction(conn):
         host = None if host is None else endpoints._known_host(conn, host)
         now = now_iso()
-        expires = iso(parse_iso(now) + timedelta(days=days))
+        expires = _expiry(now, days)
         new_id = _insert_exception(conn, host, None, conditions, reason, "manual", None, actor, now, expires)
     return {"id": new_id, "host": host, "expires_at": expires}
 

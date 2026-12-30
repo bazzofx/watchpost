@@ -29,22 +29,18 @@ WRONG_CURRENT = "current password is not correct"
 WEAK = "short"
 
 
-def _session_user_ids(conn):
-    return [row[0] for row in conn.execute("SELECT user_id FROM sessions")]
-
-
-def _session_count(conn, username):
-    user_id = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
-    return conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (user_id,)).fetchone()[0]
-
-
+_SIGN_IN_COUNT = {"n": 0}
 def _sign_in(conn, username):
-    """A real session row for an account (token hash, csrf, sid)."""
+    """A real, distinct session row for an account; returns the plaintext token."""
+    _SIGN_IN_COUNT["n"] += 1
+    n = _SIGN_IN_COUNT["n"]
+    token = f"token-{username}-{n}"
     conn.execute(
         "INSERT INTO sessions(token_hash, user_id, csrf_token, created_at, expires_at, sid, last_seen_at)"
         " VALUES (?,?,?,?,?,?,?)",
-        (auth.sha256(f"token-{username}"), conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0],
-         "csrf", NOW, "2999-01-01T00:00:00.000Z", f"sid-{username}", NOW))
+        (auth.sha256(token), conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0],
+         "csrf", NOW, "2999-01-01T00:00:00.000Z", f"sid-{username}-{n}", NOW))
+    return token
 
 
 class ListUsersTests(unittest.TestCase):
@@ -144,18 +140,17 @@ class ChangePasswordTests(unittest.TestCase):
             "SELECT actor, target FROM audit_log WHERE action = 'password_changed'").fetchall()
 
     def test_self_change_keeps_the_changing_session_and_revokes_the_rest(self):
-        _sign_in(self.conn, "alice")
-        _sign_in(self.conn, "alice")
-        before = _session_count(self.conn, "alice")
-        keep = auth.sha256("token-alice")
-        result = auth.change_password(self.conn, "alice", PASSWORD, "brand-new-password-1", keep_token="token-alice")
+        keep = _sign_in(self.conn, "alice")
+        dropped = _sign_in(self.conn, "alice")
+        result = auth.change_password(self.conn, "alice", PASSWORD, "brand-new-password-1", keep_token=keep)
         self.assertEqual(result, {"ok": True})
         with self.assertRaises(AuthError):
-            auth.login(self.conn, "alice", PASSWORD, 3600)
-        auth.login(self.conn, "alice", "brand-new-password-1", 3600)
-        hashes = set(self.conn.execute("SELECT token_hash FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username='alice')"))
-        self.assertIn((keep,), hashes)  # this session survived
-        self.assertEqual(len(hashes), 1)
+            auth.login(self.conn, "alice", PASSWORD, 3600)  # old password is gone
+        auth.login(self.conn, "alice", "brand-new-password-1", 3600)  # new password works
+        hashes = set(self.conn.execute(
+            "SELECT token_hash FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username='alice')"))
+        self.assertIn(auth.sha256(keep), hashes)      # the changing session survived
+        self.assertNotIn(auth.sha256(dropped), hashes)  # the other session was revoked
         self.assertEqual(self.changed(), [("alice", "alice")])
 
     def test_a_wrong_current_password_stays_400_and_is_not_a_login_attempt(self):
@@ -238,9 +233,11 @@ class UserManagementApiTests(ServerTestCase):
                                            {"current_password": PASSWORD, "new_password": "rotated-password-1"})
         self.assertEqual(status, 200, body)
         self.assertEqual(headers["Cache-Control"], "no-store")
-        # This browser still works (its session survived); the other browser was signed out.
-        status, data = carol.post("/api/auth/me")
+        # This browser kept its session; the other browser was signed out; the old password is gone.
+        status, data, _ = carol.get("/api/auth/me")
         self.assertEqual(status, 200, data)
+        status, data, _ = other.get("/api/auth/me")
+        self.assertEqual(status, 401, data)
         status, data = self.client().login("carol", PASSWORD)
         self.assertEqual(status, 401, data)  # old password is gone
         status, data = self.client().login("carol", "rotated-password-1")
@@ -271,15 +268,17 @@ class UserManagementApiTests(ServerTestCase):
     def test_erin_stays_apart_from_erin(self):
         admin = self.client("admin")
         self._create(admin, username="Érin")
-        self._create(admin, username="érin", role="viewer")
+        status, _, _ = self._create(admin, username="érin", role="viewer")
+        self.assertEqual(status, 201)
         status, body, _ = admin.post("/api/users/" + quote("Érin") + "/password", {"new_password": "rotated-password-1"})
         self.assertEqual(status, 200, body)
-        with sqlite3.connect(self.db_path) as db:
-            self.assertTrue(db.execute(
-                "SELECT 1 FROM users WHERE username='érin' AND pw_hash='unused-hash'").fetchone())
+        # The lower-case account kept its password; it still signs in as before.
+        status, data = self.client().login("érin", PASSWORD)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["user"]["role"], "viewer")
 
     def test_docs_name_the_account_management(self):
-        text = REFERENCE.read_text()
+        text = REFERENCE.read_text(encoding="utf-8")
         self.assertIn("Access & audit", text)
         self.assertIn("`POST /api/users`", text)
         self.assertIn("`POST /api/users/<username>/password`", text)

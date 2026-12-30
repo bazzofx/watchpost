@@ -152,7 +152,7 @@ body:not(.authed) #view:empty { display: none; }
   background: radial-gradient(circle at 6px 50%, var(--muted) 4px, transparent 5px); }
 .search-mode[aria-pressed="true"]::before { border-color: var(--accent); background: radial-gradient(circle at 18px 50%, var(--accent) 4px, transparent 5px); }
 
-/* ---------- tabbed section bar (Rules & review) ---------- */
+/* ---------- tabbed section bar ---------- */
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .tabs button { background: none; color: var(--ink-2); border: 1px solid transparent; border-radius: 999px;
   padding: 5px 12px; min-height: 30px; display: inline-flex; align-items: center; gap: 6px;
@@ -169,7 +169,7 @@ body:not(.authed) #view:empty { display: none; }
   .tabs button { min-height: 44px; padding: 8px 14px; }
 }
 
-/* Rules-tab search box and its live match count (Rules & review > Rules). */
+/* Rules-tab search box and its live match count (Coverage + rules > Rules). */
 .rules-search .row { align-items: end; }
 .rule-filter-count { margin: 10px 0 0; font-size: 12px; }
 .rules-list .card[hidden] { display: none; }
@@ -689,7 +689,7 @@ fieldset.token-caps { border: 0; margin: 0; padding: 0; min-width: 0; }
 .token-caps legend { padding: 0; line-height: 18px; color: var(--ink-2, var(--muted)); }
 .token-caps > div { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; box-sizing: border-box; min-height: 36px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: rgb(9 11 14); }
 .token-caps label { flex-direction: row; align-items: center; gap: 4px; margin: 0; }
-/* Asset change requests: pending note on the inventory card, before/after diff under Rules & review */
+/* Asset change requests: pending note on the inventory card, before/after diff under Coverage + rules */
 .pending-note { font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
 .diff .before { text-decoration: line-through; color: var(--muted); } .diff .after { font-weight: 600; }
 .diff { min-width: 12em; }

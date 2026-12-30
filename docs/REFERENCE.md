@@ -530,7 +530,7 @@ A server runs the same programs all day (health checks, cron, agents). On its en
 
 1. **Start process learning** (admin). It runs apart from finding learning, for 7 days unless finished earlier. Every log is stored as before. Findings that rest only on ordinary successful executions (from Sigma rules or saved searches) are held on the card instead of alerting, with **Alert**.
 2. **Finish**, then review each pattern: command, user, number of runs, first and last seen, parent program when known, and what would have to match.
-3. **Approve** or **Reject**, under the **Candidate**, **Review** and **Keep** tabs. The tabs are advice: any pattern can be approved. Nothing is dropped until a pattern is approved. An approved one is a process exception for that server and the API token that sent it. It expires after at most 90 days and can be disabled or removed. A manual exception can apply to every server, when that is ticked.
+3. **Approve** or **Reject**, under the **Candidate**, **Review** and **Keep** tabs. The tabs are advice: any pattern can be approved. Nothing is dropped until a pattern is approved. An approved one is a process exception for that server and the API token that sent it. It expires after up to 90 days, or never if the expiry is left blank/0, and can be disabled or removed. A manual exception can apply to every server, when that is ticked.
 
 From the next batch on, a matching event is counted and not stored: no row, no detection, no alert. The response to the upload has `suppressed`. Counters are kept per exception and server.
 

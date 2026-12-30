@@ -129,7 +129,8 @@ Two lines mean it is on. Nothing else changes on the server.
 2. Under **Discovered processes**, check each command, its user and how often it
    ran.
 3. Press **Approve** on a routine command, or tick several, then give a reason
-   and press **Approve and stop storing**.
+   and press **Approve and stop storing**. The expiry is optional: blank or 0 never expires.
+
    Programs that can run other code, such as `find`, `awk` or `env`, also ask
    you to confirm that you know what they run. **Reject** keeps storing a command.
 4. **Process exceptions** lists what is approved and how many events each one

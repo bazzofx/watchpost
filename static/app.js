@@ -436,10 +436,10 @@ const phone = matchMedia("(max-width: 760px)");
 const CORE_VIEWS = ["dashboard", "graph", "incidents", "alerts"];
 // Menu labels are short; the page titles they open are longer. Hovering or a screen reader gets the full title.
 const PAGE_TITLES = { graph: "Investigation graph", overview: "Metrics overview",
-  rules: "Detection rules", coverage: "ATT&CK coverage", matrix: "Coverage and rules (trial)", endpoints: "Endpoints and learning", health: "System health", account: "Account security", admin: "Administration" };
+  coverage: "ATT&CK coverage", matrix: "Coverage and rules", endpoints: "Endpoints and learning", health: "System health", account: "Account security", admin: "Administration" };
 let moreLabel = "More";
 // The More tab takes the open tool's name; a few are too long for a fifth of a phone.
-const TAB_SHORT = { rules: "Rules", noise: "Noise", matrix: "Cov+rules" };
+const TAB_SHORT = { noise: "Noise", matrix: "Cov+rules" };
 function setMenu(open) {
   const rail = $("#rail");
   const wasOpen = rail.classList.contains("menu-open");
@@ -539,6 +539,11 @@ function route() {
   if (!state.user) return;
   let raw = location.hash === "#main" ? "" : location.hash.slice(1);
   if (raw === "live" || raw === "signin") { history.replaceState(null, "", "#dashboard"); raw = "dashboard"; }
+  if (raw === "rules" || raw.startsWith("rules/")) {  // the old Rules & review page is now part of Coverage + rules
+    if (raw === "rules") rulesActiveTab = "changes";  // the bare link is "change #N" on an asset
+    raw = `matrix${raw.slice(5)}`;
+    history.replaceState(null, "", `#${raw}`);
+  }
   showConsole();
   homeLinks();
   const [view, id, ...rest] = (raw || "dashboard").split("/");
@@ -568,8 +573,8 @@ function route() {
   const loading = el("p", { class: "route-state muted", role: "status" }, view === "graph" ? "Loading investigation graph…" : `Loading ${navLabel(view) || "view"}…`);
   render(loading);
   const views = { dashboard: socDashboard, graph: () => id === "incident" ? openGraph(null, Number(rest[0])) : openGraph(id), incidents: () => id ? incidentDetail(Number(id)) : incidentList(),
-    alerts: () => (id ? alertDetail(Number(id)) : alerts()), events, overview, ingest, rules: () => rules(id),
-    noise: noiseLab, coverage: coverageView, matrix: () => rules(), health,
+    alerts: () => (id ? alertDetail(Number(id)) : alerts()), events, overview, ingest,
+    noise: noiseLab, coverage: coverageView, matrix: () => rules(id), health,
     endpoints: () => (id ? endpointDetail(decodeURIComponent([id, ...rest].join("/"))) : endpointList()), admin, account, hunt: () => huntView(huntQueryFromHash([id, ...rest].join("/"))),
     entity: () => entityDetail(id, decodeURIComponent(rest.join("/"))) };
   const load = views[view] || socDashboard;
@@ -1056,7 +1061,7 @@ async function alertDetail(id) {
           el("div", { class: "explain" }, el("strong", {}, "Why this fired: "), a.explanation),
           el("p", { class: "muted" }, "Rule: ",
             el("a", { class: "alert-rule-link", href: `#rules/${encodeURIComponent(a.rule_id)}`,
-              title: "Open this rule in Rules & review to edit" }, a.rule?.name ?? a.rule_id),
+              title: "Open this rule in Coverage + rules to edit" }, a.rule?.name ?? a.rule_id),
             ` (v${a.rule_version}). `,
             a.rule?.name && a.rule.name !== a.rule_id ? el("code", { class: "alert-rule-id" }, a.rule_id) : null,
             a.rule?.description ?? ""),
@@ -2125,14 +2130,14 @@ function ruleLabMark(rule, labRules) {
 }
 
 // ---------- rules ----------
-// The open tab of the Rules & review view, remembered across same-view re-renders (a rule action
+// The open tab of the Coverage + rules view, remembered across same-view re-renders (a rule action
 // reloads the whole view, and we do not want the tab to jump back to Rules each time).
-let rulesActiveTab = "rules";
+let rulesActiveTab = "coverage";
 
-// Rules whose card is expanded on the Rules page; cards start collapsed and stay as left across re-renders.
+// Rules whose card is expanded in the Rules tab; cards start collapsed and stay as left across re-renders.
 const openRules = new Set();
 
-// The parts of one rule, shared by the Rules page cards and the Coverage + rules side panel.
+// The parts of one rule, shared by the Rules tab cards and the rule side panel.
 function ruleAbout(r) {
   return [el("p", { class: "muted" }, r.description),
     el("p", {}, el("strong", {}, "MITRE ATT&CK: "), techniques(r.techniques)),
@@ -2166,10 +2171,8 @@ function ruleButtons(r) {
 }
 
 async function rules(focus) {
-  // The Coverage + rules view is this page with the ATT&CK matrix in place of the card list,
-  // so every dialog that reloads "the rules page" refreshes whichever of the two is open.
-  const view = state.view === "matrix" ? "matrix" : "rules";
-  const result = await readView(view, () => Promise.all([api("/api/rules"), api("/api/changes"), api("/api/settings"), api("/api/evaluations"), api("/api/suppressions"), api("/api/rule-suppression-windows"), api("/api/noise-lab"), view === "matrix" ? api("/api/attack/coverage") : null]));
+  // The Coverage + rules view. Every dialog that changes a rule calls this to reload it.
+  const result = await readView("matrix", () => Promise.all([api("/api/rules"), api("/api/changes"), api("/api/settings"), api("/api/evaluations"), api("/api/suppressions"), api("/api/rule-suppression-windows"), api("/api/noise-lab"), api("/api/attack/coverage")]));
   if (!result) return;
   const [list, changes, settings, evals, exceptions, suppressionWindows, lab, cov] = result;
   const pending = changes.filter((c) => c.status === "pending");
@@ -2214,23 +2217,30 @@ async function rules(focus) {
   ] });
   const changeRows = changes.slice(0, 30).map(changeRow);
 
-  // A deep link to one rule (from the Coverage view) comes through `focus`: jump to the Rules tab and scroll to it.
+  // A deep link to one rule comes through `focus`: jump to the Rules tab and scroll to it.
   if (focus) rulesActiveTab = "rules";
 
-  const howChangesCard = el("div", { class: "card" },
+  // Both open from buttons beside the page title. The reload after an action would leave the dialog open, so close it first.
+  const openRulesDialog = (...body) => {
+    $("#modal-body").replaceChildren(...body,
+      el("div", { class: "row" }, el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Close")));
+    openModal();
+  };
+  const howChangesDialog = () => openRulesDialog(
     el("h2", {}, "How rules change"),
     el("p", {}, "Rule and security changes, plus asset edits that could lower severity, require ",
       el("strong", {}, "admin approval"), ". Proposals are tested against labeled scenarios. Two false positives with a shared cause can trigger a suggested exclusion or threshold change."),
+    el("p", { class: "muted" }, evals[0] ? `Last evaluation ${fmtTime(evals[0].created_at)} (${evals[0].trigger})` : "No evaluations yet"),
     el("div", { class: "row" },
-      can("analyst") ? el("button", { onclick: () => guarded(async () => { const r = await api("/api/rules/suggestions", { method: "POST" }); toast(r.message); rules(); }) }, "Suggest improvements from feedback") : null,
-      can("analyst") ? el("button", { class: "ghost", onclick: () => guarded(async () => { await api("/api/evaluations", { method: "POST" }); toast("Evaluation recorded"); rules(); }) }, "Run evaluation") : null,
-      el("span", { class: "muted" }, evals[0] ? `Last evaluation ${fmtTime(evals[0].created_at)} (${evals[0].trigger})` : "No evaluations yet")));
-  const importExportCard = el("div", { class: "card" }, el("h2", {}, "Export and import tuning"),
+      can("analyst") ? el("button", { type: "button", onclick: () => { $("#modal").close(); guarded(async () => { const r = await api("/api/rules/suggestions", { method: "POST" }); toast(r.message); rules(); }); } }, "Suggest improvements from feedback") : null,
+      can("analyst") ? el("button", { type: "button", class: "ghost", onclick: () => { $("#modal").close(); guarded(async () => { await api("/api/evaluations", { method: "POST" }); toast("Evaluation recorded"); rules(); }); } }, "Run evaluation") : null));
+  const importExportDialog = () => openRulesDialog(
+    el("h2", {}, "Export and import tuning"),
     el("p", { class: "muted" }, "The export holds each rule's parameters and enabled state as JSON. Detection logic is code and is not exported, so an import can only retune rules this instance already has. An import applies nothing: each rule that differs becomes a change request for the usual review and backtest."),
     el("div", { class: "row" },
       el("a", { class: "button", href: "/api/rules/export", download: "watchpost-rules.json" }, "Export rules (JSON)"),
-      can("analyst") ? el("button", { class: "ghost", onclick: () => importDialog() }, "Import rules…") : null,
-      can("analyst") ? el("button", { class: "ghost", onclick: () => sigmaDialog() }, "Import Sigma rule…") : null),
+      can("analyst") ? el("button", { type: "button", class: "ghost", onclick: () => importDialog() }, "Import rules…") : null,
+      can("analyst") ? el("button", { type: "button", class: "ghost", onclick: () => sigmaDialog() }, "Import Sigma rule…") : null),
     el("p", { class: "muted" }, "A Sigma rule (a documented subset; see the README) is the one way to add detection logic. It becomes a change request, is added disabled, and can be enabled only once its labeled sample passes."));
   const changesCard = el("div", { class: "card" }, el("h2", {}, `Change requests (${pending.length} pending)`),
     table(["ID", "Status", "Target", "Change", "Reason", "Scenario impact (before→after)", "Proposed by", "Reviewed", ""], changeRows));
@@ -2287,20 +2297,24 @@ async function rules(focus) {
     el("p", { class: "muted rule-filter-count", id: "rule-filter-count" }, `${list.length} rules`));
   rulesSearch.addEventListener("submit", (ev) => { ev.preventDefault(); applyRuleFilter(ruleFilterInput.value); });
 
-  const matrix = view === "matrix" ? matrixPanel({ cov, list, changes: pending, changeRow, exceptions, suppressionWindows, lab }) : null;
+  const matrix = matrixPanel({ cov, list, changes: pending, changeRow, exceptions, suppressionWindows, lab });
+  const sections = [
+    { id: "coverage", label: "Coverage", content: matrix.content },
+    { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, rulesSearch, rulesList) },
+    { id: "changes", label: `Change requests (${pending.length})`, content: changesCard },
+    { id: "exceptions", label: `Tuning exceptions (${activeExceptions})`, content: exceptionsCard },
+    { id: "windows", label: `Suppression windows (${activeWindows})`, content: windowsCard },
+    { id: "settings", label: "Security settings", content: settingsCard },
+    { id: "evaluations", label: "Evaluation history", content: evalsCard },
+  ];
   render(
-    el("h1", {}, view === "matrix" ? "Coverage + rules" : "Detection rules"),
-    tabs([
-      matrix ? { id: "rules", label: `Coverage (${list.length} rules)`, content: el("div", {}, matrix.content, howChangesCard, importExportCard) }
-        : { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, howChangesCard, importExportCard, rulesSearch, rulesList) },
-      { id: "changes", label: `Change requests (${pending.length})`, content: changesCard },
-      { id: "exceptions", label: `Tuning exceptions (${activeExceptions})`, content: exceptionsCard },
-      { id: "windows", label: `Suppression windows (${activeWindows})`, content: windowsCard },
-      { id: "settings", label: "Security settings", content: settingsCard },
-      { id: "evaluations", label: "Evaluation history", content: evalsCard },
-    ], { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; }, label: "Rules & review sections" }));
-  matrix?.restore();
-  const card = !matrix && focus && document.getElementById(`rule-${focus}`);  // linked from the Coverage view
+    el("div", { class: "page-head rules-head" }, el("h1", {}, "Coverage & rules"),
+      el("div", { class: "row rules-head-actions" },
+        el("button", { type: "button", class: "ghost", "aria-haspopup": "dialog", onclick: howChangesDialog }, "How rules change"),
+        el("button", { type: "button", class: "ghost", "aria-haspopup": "dialog", onclick: importExportDialog }, "Export / import"))),
+    tabs(sections, { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; }, label: "Coverage and rules sections" }));
+  matrix.restore();
+  const card = focus && document.getElementById(`rule-${focus}`);  // linked from an alert or the Coverage view
   if (card) { card.open = true; card.scrollIntoView({ block: "start" }); card.querySelector("summary").focus({ preventScroll: true }); }
 }
 
@@ -3010,7 +3024,7 @@ function coverageDetail(t, meaning) {
       : el("p", { class: "muted" }, "None: no labeled attack scenario proves that a running rule detects this technique."),
     el("h3", {}, "Rules"),
     t.rules.length ? table(["Rule", "State", "Noise-lab verdict", "Benign scenarios that fired", "Proves", "Alerts"], t.rules.map((r) => ({ cells: [
-      el("a", { href: `#rules/${encodeURIComponent(r.id)}`, title: "Open in Rules & review" }, r.name),
+      el("a", { href: `#rules/${encodeURIComponent(r.id)}`, title: "Open in Coverage + rules" }, r.name),
       r.enabled ? pill("enabled", "st-ok") : pill("disabled", "st-rejected"),
       r.verdict ? pill(r.verdict, VERDICT_CLASS[r.verdict] || "st-rejected") : "—",
       r.lookalikes_fired.length ? r.lookalikes_fired.join(", ") : `none (${r.lookalikes_tested.length} look-alike(s) tested)`,
@@ -3068,7 +3082,7 @@ async function coverageView() {
   );
 }
 
-// ---------- coverage + rules (trial page: the matrix and Rules & review in one) ----------
+// ---------- coverage + rules: the matrix panel ----------
 let matrixTech = null;  // technique whose rules are listed
 let matrixRule = null;  // rule open in the side panel
 
@@ -3207,9 +3221,11 @@ function matrixPanel({ cov, list, changes, changeRow, exceptions, suppressionWin
   const unmapped = list.filter((r) => !mapped.has(r.id));
   const content = el("div", {},
     el("div", { class: "card" },
-      el("p", {}, `${lv.validated} of ${cov.summary.techniques} catalog techniques validated · ${lv.mapped} mapped only · ${lv.disabled} disabled · ${lv.gap} gaps`),
-      el("div", { class: "legend", role: "list", "aria-label": "Levels" }, cov.levels.map((l) =>
-        el("span", { role: "listitem" }, levelPill(l), " ", cov.level_meaning[l])))),
+      el("div", { class: "cov-levels", role: "list", "aria-label": "Technique coverage by level" }, cov.levels.map((l) =>
+        el("div", { class: "cov-level", role: "listitem" },
+          el("div", { class: `cov-level-count lv-${l}` },
+            el("b", {}, l === "validated" ? `${lv[l]} / ${cov.summary.techniques}` : lv[l]), " ", LEVEL_WORD[l]),
+          el("p", {}, cov.level_meaning[l]))))),
     el("div", { class: "card" }, el("h2", {}, "Tactics × techniques"),
       el("div", { class: "cov-scroll" }, el("div", { class: "cov-grid" }, columns))),
     detail,
@@ -3785,6 +3801,12 @@ let processTab = "Candidate";
 let processSection = "discovered";
 
 // One command from its row. Same request as the bulk form below the list.
+// Reason is always required; an approval may be permanent (blank/0 days) or expire after up to the limit.
+const processApprovalTail = (limits) => [
+  el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
+  el("label", {}, `Expires after (days, 1–${limits.exception_days}). Blank or 0 never expires.`,
+    el("input", { name: "days", type: "number", min: 0, max: limits.exception_days, value: "" }))];
+
 function approveProcessDialog(e, p, x) {
   const confirmBox = confirmExclusion();
   confirmBox.hidden = !x.confirm;
@@ -3795,7 +3817,7 @@ function approveProcessDialog(e, p, x) {
     el("p", {}, el("code", {}, commandText(x.args))),
     el("p", { class: "muted" }, "Matching executions are dropped before they are stored. To keep storing them, cancel and choose Reject."),
     x.concerns.length ? el("ul", { class: "concerns" }, x.concerns.map((c) => el("li", {}, c))) : null,
-    exceptionTail({ limits: p.limits }), confirmBox, error,
+    processApprovalTail(p.limits), confirmBox, error,
     el("div", { class: "row" }, el("button", { type: "submit" }, "Approve and stop storing"),
       el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
   form.addEventListener("submit", async (ev) => {
@@ -3803,7 +3825,7 @@ function approveProcessDialog(e, p, x) {
     const f = new FormData(form);
     try {
       const r = await api("/api/endpoints/process/approve", { method: "POST", body: { host: e.host, pattern_ids: [x.id], reason: f.get("reason"),
-        days: Number(f.get("days")), acknowledge_interpreter: confirmBox.firstChild.checked } });
+        days: Number(f.get("days") || 0), acknowledge_interpreter: confirmBox.firstChild.checked } });
       $("#modal").close(); toast(`${countText(r.created.length, "exception")} active`); guarded(() => endpointDetail(e.host));
     } catch (err) {
       error.textContent = err.message;
@@ -3876,10 +3898,7 @@ function processPatterns(e, p, listed) {
         onclick: () => endpointAction(e.host, "/api/endpoints/process/reject", { host: e.host, pattern_ids: x.ids || [x.id] },
           (r) => `${countText(r.rejected, "pattern")} rejected`) }, "Reject") : null)), x);
   bulk = can("admin") ? el("div", { class: "proc-bulk" },
-    admin ? el("div", { class: "row" },
-      el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
-      el("label", {}, `Expires after (days, 1–${p.limits.exception_days})`,
-        el("input", { name: "days", type: "number", min: 1, max: p.limits.exception_days, value: p.limits.exception_days, required: true }))) : null,
+    admin ? el("div", { class: "row" }, ...processApprovalTail(p.limits)) : null,
     admin ? confirmBox : null,
     el("div", { class: "row suggestion-actions" }, admin ? [approve, reject] : null, forget)) : null;
   sync();
@@ -3888,7 +3907,7 @@ function processPatterns(e, p, listed) {
     ev.preventDefault();
     const f = new FormData(form);
     endpointAction(e.host, "/api/endpoints/process/approve", { host: e.host, pattern_ids: chosen().map((x) => x.id), reason: f.get("reason"),
-      days: Number(f.get("days")), acknowledge_interpreter: confirmBox.firstChild.checked }, (r) => `${countText(r.created.length, "exception")} active`);
+      days: Number(f.get("days") || 0), acknowledge_interpreter: confirmBox.firstChild.checked }, (r) => `${countText(r.created.length, "exception")} active`);
   });
   return form;
 }
@@ -3911,7 +3930,7 @@ function processCard(e, p) {
   const activeCount = p.exceptions.filter((x) => x.state === "active").length;
   const exceptions = p.exceptions.length ? el("ul", { class: "learn-items learn-scroll" }, p.exceptions.map((x) => el("li", {},
     el("div", { class: "learn-item-body process-command" }, el("code", {}, commandText(x.conditions.args)),
-      el("small", { class: "muted" }, `${x.origin}, ${x.reason}, by ${x.created_by}, expires ${fmtTime(x.expires_at).slice(0, 10)}. ${countText(x.suppressed, "event")} suppressed here.`),
+      el("small", { class: "muted" }, `${x.origin}, ${x.reason}, by ${x.created_by}, ${x.expires_at ? `expires ${fmtTime(x.expires_at).slice(0, 10)}` : "never expires"}. ${countText(x.suppressed, "event")} suppressed here.`),
       x.first_matched ? el("small", { class: "muted" }, `Matched ${fmtTime(x.first_matched).slice(0, 16)} to ${fmtTime(x.last_matched).slice(0, 16)}`) : null,
       el("details", {}, el("summary", {}, "Matching conditions"), el("p", { class: "muted" }, matchText(x.conditions)))),
     pill(x.host ? "Endpoint scope" : "Every server", "tag"), pill(x.state, PROCESS_STATE[x.state]),
@@ -4323,7 +4342,7 @@ function assetsCard(inv) {
     el("p", { class: "muted" }, "Give systems a weight of importance and tag the ones that process sensitive data. Alerts whose evidence touches a ",
       el("strong", {}, "high"), " asset gain one severity level, a ", el("strong", {}, "critical"), " asset two, and any sensitive-data tag one more (capped at two, never past critical). The rule's own severity stays visible on the alert. Changing the inventory re-weighs open alerts at once."),
     el("p", { class: "muted" }, "Edits that could lower alert severity (lower criticality, remove a tag or address, rename, delete, or claim another asset's address) are proposals until an ",
-      el("strong", {}, "admin"), " approves them under Rules & review. Everything else applies at once. Both are audited."),
+      el("strong", {}, "admin"), " approves them under Coverage + rules. Everything else applies at once. Both are audited."),
     el("div", { class: "row" }, el("button", { onclick: () => assetDialog(inv) }, "Add asset")),
     pending.filter((c) => c.kind === "asset_add").map(proposed),
     table(["Asset", "Kind", "Criticality", "Sensitive data", "Addresses", "Owner", "Updated", ""], inv.assets.map((a) => ({ cells: [
