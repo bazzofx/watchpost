@@ -508,7 +508,7 @@ A new server produces findings that are only its normal behaviour. Learning mode
 3. **Review.** Watchpost compares the pool with the endpoint's logs and earlier alerts and suggests exceptions. Two or more addresses in one /24 on the same port become one network. A suggestion **looks normal** when it was seen on two days or in three findings. It says **check first** when it is on a threat list, matches an alert closed as true positive, comes from the internet, belongs to a rule that describes a successful attack, or was seen on one day only. Nothing is applied until an admin adds it. **Remove** takes an entry out of the pool without an exception.
 4. **Mark as ready**, at any point of the review. The pool is emptied, the exceptions stay with the endpoint, and it gets the learned badge. Entries that were removed or had no decision will alert if the rule fires again.
 
-Exceptions can also be added by hand at any stage. **Raise as alert** turns a pool entry into a real alert.
+Exceptions can also be added by hand at any stage. **Alert** turns a pool entry into a real alert.
 
 **Remove endpoint** (admin, on the endpoint's page) cleans up a machine that is gone or was only a test. It permanently deletes its events (also those of its sources without a host), the alerts built only on them with their notes and playbooks, incidents left empty, and its learning and exceptions. An alert that also holds another machine's events stays, with less evidence. The audit log records the removal, and retention archive files are not changed. Nothing blocks the machine: if it sends again, it is back as a new endpoint. To stop it for good, remove its agent too.
 
@@ -528,7 +528,7 @@ What decides is when Watchpost received the evidence, so rescans give the same r
 
 A server runs the same programs all day (health checks, cron, agents). On its endpoint page, **Process behaviour** learns them from the audit log and, once approved, stops storing them. It needs `auditd` uploads that include process executions (`install.sh -execve`). The code is `watchpost/process_learning.py`.
 
-1. **Start process learning** (admin). It runs apart from finding learning, for 7 days unless finished earlier. Every log is stored as before. Findings that rest only on ordinary successful executions (from Sigma rules or saved searches) are held on the card instead of alerting, with **Raise as alert**.
+1. **Start process learning** (admin). It runs apart from finding learning, for 7 days unless finished earlier. Every log is stored as before. Findings that rest only on ordinary successful executions (from Sigma rules or saved searches) are held on the card instead of alerting, with **Alert**.
 2. **Finish**, then review each pattern: command, user, number of runs, first and last seen, parent program when known, and what would have to match.
 3. **Approve** or **Reject**, under the **Candidate**, **Review** and **Keep** tabs. The tabs are advice: any pattern can be approved. Nothing is dropped until a pattern is approved. An approved one is a process exception for that server and the API token that sent it. It expires after at most 90 days and can be disabled or removed. A manual exception can apply to every server, when that is ticked.
 

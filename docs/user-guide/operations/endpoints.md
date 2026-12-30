@@ -35,17 +35,18 @@ pool / exceptions.
 
 ### The endpoint page
 
-- **Header** — the host, its state, stage and demo pills, "last log", events in
-  24 hours, and a **Risk and history** link to `#entity/host/<host>`.
-- **Learning card** — a three-step **Learning → Review → Ready** diagram and the
-  stage-specific actions.
+- **Header** — `Learning / Endpoint: <host>`, the stage, the host's state, "last
+  log", events in 24 hours, a **Risk and history** link to `#entity/host/<host>`,
+  and the stage's button (such as **Finish learning**).
 - **Suggested exceptions** (during review) — Watchpost's suggestions, each
   tagged **looks normal** or **check first**.
-- **Learning pool** — what would have been alerts during learning, with its
-  decision state.
-- **Exceptions** — the endpoint's active tuning exceptions.
-- **Process behaviour** — routine programs learned from the audit log, and the
-  ones you approved to stop storing. See below.
+- **Learning pool** (left) — what would have been alerts during learning. Each
+  undecided entry has **Approve** (opens the exception form), **Alert** and
+  **Remove**.
+- **Approved exceptions** (right; below the pool on a narrow screen) — the
+  endpoint's active tuning exceptions.
+- **Process behaviour** — three tabs: **Behaviour groups**, **Discovered
+  processes** and **Process exceptions**. See below.
 - **Logs it sends** — per-source status.
 - **Audit events / Latest events** — host-telemetry and recent event lists.
 
@@ -63,14 +64,14 @@ Learning collects a new endpoint's findings for review instead of alerting:
    - **looks normal** — seen on two days or in three findings.
    - **check first** — on a threat list, matching an alert closed as a true
      positive, from the internet, or seen on one day only.
-   Only the admin's decisions apply: **Add exception** (with a reason and
+   Only the admin's decisions apply: **Add exception** or **Approve** (with a reason and
    expiry), or **Remove** to drop a finding without an exception.
 4. **Mark as ready** — empties the pool (including undecided findings), keeps
    the exceptions, and gives the endpoint the **Learned** badge. Anything
    removed or undecided will alert again if the rule fires.
 
-You can also **Raise as alert** a pool entry (analyst/admin) to turn a specific
-finding into a real alert, and **Add exception** by hand at any stage.
+You can also **Alert** a pool entry (analyst/admin) to turn a specific
+finding into a real alert, and **+ Add exception** by hand at any stage.
 
 ### What to know
 
@@ -114,7 +115,8 @@ Two lines mean it is on. Nothing else changes on the server.
    or until you press **Finish process learning**. All logs are still stored.
 2. Under **Discovered processes**, check each command, its user and how often it
    ran.
-3. Tick what is routine, give a reason, and press **Approve and stop storing**.
+3. Press **Approve** on a routine command, or tick several, then give a reason
+   and press **Approve and stop storing**.
    Programs that can run other code, such as `find`, `awk` or `env`, also ask
    you to confirm that you know what they run. **Reject** keeps storing a command.
 4. **Process exceptions** lists what is approved and how many events each one
