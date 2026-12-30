@@ -120,6 +120,14 @@ class LiveFeedTests(ServerTestCase):
         self.assertEqual(self.viewer.get("/api/dashboard/investigation")[1]["hq"],
                          {"name": demo["city"], "lat": demo["lat"], "lon": demo["lon"]})
 
+    def test_globe_spin_is_on_until_turned_off_and_survives_a_save_without_it(self):
+        self.assertIs(self.feed()["spin"], True)
+        status, saved, _ = self.admin.post("/api/live-feed/settings", {"enabled": False, "hq": "", "spin": False})
+        self.assertEqual((status, saved["spin"]), (200, False))
+        self.assertIs(self.save(hq="DE")[1]["spin"], False)
+        self.assertIs(self.feed()["spin"], False)
+        self.assertEqual(self.admin.post("/api/live-feed/settings", {"enabled": True, "hq": "", "spin": 1})[0], 400)
+
     def test_only_admins_change_the_settings_and_changes_are_audited(self):
         for client in (self.analyst, self.viewer):
             self.assertEqual(self.save(client=client)[0], 403)

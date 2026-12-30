@@ -18,7 +18,7 @@ open it (analysts and viewers are redirected away).
 Open **Admin** in the **Administration** group of the side rail.
 
 > Several advanced topics mentioned here (threat intelligence feeds, tiered
-> retention, agent installers, the live-feed "HQ" map settings) are covered in
+> retention, agent installers, the globe settings on the **UI** tab) are covered in
 > the technical reference ([`../../REFERENCE.md`](../../REFERENCE.md)) and
 > [`../../LIVE_INGEST.md`](../../LIVE_INGEST.md). The summaries below describe
 > what the UI actually shows.
@@ -66,7 +66,8 @@ the Account view).
 
 ## Agent installers
 
-Download a Linux agent bundle that lets a machine send its logs automatically.
+Open the **Agent installers** tab to download a Linux agent bundle that lets a
+machine send its logs automatically.
 
 1. Set the **Fully qualified domain name** of this Watchpost host, an optional
    **Server IP**, and a **TLS port**, then **Save**.

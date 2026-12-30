@@ -238,6 +238,7 @@ function openModal(trigger = document.activeElement) {
 
 // ---------- auth ----------
 function showLogin() {
+  closeRuleDrawer(true);
   Dash.unmount();
   graphModule?.unmount();
   viewRevision++;
@@ -435,10 +436,10 @@ const phone = matchMedia("(max-width: 760px)");
 const CORE_VIEWS = ["dashboard", "graph", "incidents", "alerts"];
 // Menu labels are short; the page titles they open are longer. Hovering or a screen reader gets the full title.
 const PAGE_TITLES = { graph: "Investigation graph", overview: "Metrics overview",
-  rules: "Detection rules", coverage: "ATT&CK coverage", endpoints: "Endpoints and learning", health: "System health", account: "Account security", admin: "Administration" };
+  rules: "Detection rules", coverage: "ATT&CK coverage", matrix: "Coverage and rules (trial)", endpoints: "Endpoints and learning", health: "System health", account: "Account security", admin: "Administration" };
 let moreLabel = "More";
 // The More tab takes the open tool's name; a few are too long for a fifth of a phone.
-const TAB_SHORT = { rules: "Rules", noise: "Noise" };
+const TAB_SHORT = { rules: "Rules", noise: "Noise", matrix: "Cov+rules" };
 function setMenu(open) {
   const rail = $("#rail");
   const wasOpen = rail.classList.contains("menu-open");
@@ -553,6 +554,7 @@ function route() {
   }
   state.view = view;
   state.viewId = id;
+  if (view !== "matrix") closeRuleDrawer(true);
   document.body.dataset.view = view;
   state.keys = null;  // per-view shortcut keys; the view that owns them sets them again
   setMenu(false);
@@ -567,7 +569,7 @@ function route() {
   render(loading);
   const views = { dashboard: socDashboard, graph: () => id === "incident" ? openGraph(null, Number(rest[0])) : openGraph(id), incidents: () => id ? incidentDetail(Number(id)) : incidentList(),
     alerts: () => (id ? alertDetail(Number(id)) : alerts()), events, overview, ingest, rules: () => rules(id),
-    noise: noiseLab, coverage: coverageView, health,
+    noise: noiseLab, coverage: coverageView, matrix: () => rules(), health,
     endpoints: () => (id ? endpointDetail(decodeURIComponent([id, ...rest].join("/"))) : endpointList()), admin, account, hunt: () => huntView(huntQueryFromHash([id, ...rest].join("/"))),
     entity: () => entityDetail(id, decodeURIComponent(rest.join("/"))) };
   const load = views[view] || socDashboard;
@@ -1124,11 +1126,14 @@ function threatCard(t) {
 const fmtBytes = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n ?? 0} B`);
 const TIER_PILL = { warm: "st-investigating", cold: "sev-info", deleted: "st-open" };
 
-// Admin: the policy, what each tier holds, and the controls.
+// Admin: the policy, what each tier holds, the editable settings and the capacity guidance.
 function retentionCard(r) {
   if (!r.enabled) {
     return el("div", { class: "card" }, el("h2", {}, "Retention"),
-      el("p", { class: "muted" }, `Retention is off: all ${r.hot.events.toLocaleString()} events stay in the database and nothing is deleted. Set SIEM_RETENTION_HOT_DAYS to move older events to archive files.`));
+      el("p", { class: "muted" }, `Retention is off: all ${r.hot.events.toLocaleString()} events stay in the database and nothing is deleted.`,),
+      can("admin") ? el("p", {}, "Use the form below to turn retention on by setting how long events stay in the database.") : null,
+      can("admin") ? retentionSettingsForm(r) : null,
+      capHint(r));
   }
   const p = r.policy, t = r.tiers, run = r.last_run;
   const act = (path, done) => guarded(async () => { const out = await api(path, { method: "POST", body: {} }); toast(done(out)); admin(); });
@@ -1136,6 +1141,7 @@ function retentionCard(r) {
     el("p", {}, `Events stay in the database for ${p.hot_days_in_force} days after they arrive`,
       p.hot_days_in_force !== p.hot_days ? ` (${p.hot_days} configured; the rules read further back)` : "",
       `, then move to one compressed file per day. The files ${p.warm_days ? `go to cold storage after ${p.warm_days} days` : "stay in warm storage"} and ${p.total_days ? `are deleted after ${p.total_days} days` : "are never deleted"}.`),
+    can("admin") ? retentionSettingsForm(r) : null,
     el("p", { class: "muted" }, `Database: ${r.hot.events.toLocaleString()} events. Warm: ${t.warm.archives} file(s), ${t.warm.events.toLocaleString()} events, ${fmtBytes(t.warm.bytes)}. Cold: ${t.cold.archives} file(s), ${t.cold.events.toLocaleString()} events, ${fmtBytes(t.cold.bytes)}. Deleted at the end of retention: ${t.deleted.archives} file(s), ${t.deleted.events.toLocaleString()} events.`),
     el("p", { class: "muted" }, run ? `Last run ${fmtTime(run.finished_at)}: ${run.archived_events} events archived, ${run.moved_to_cold} file(s) to cold, ${run.deleted_archives} deleted, ${run.errors.length} error(s).` : "No run yet."),
     run?.errors.length ? el("ul", { class: "error", role: "alert" }, run.errors.map((e) => el("li", {}, e))) : null,
@@ -1146,7 +1152,56 @@ function retentionCard(r) {
       r.archives.map((a) => ({ cells: [a.day, pill(a.tier, TIER_PILL[a.tier] ?? "sev-info"), { num: a.events }, a.tier === "deleted" ? "—" : fmtBytes(a.bytes),
         a.problem ? el("span", { class: "error" }, a.problem) : fmtTime(a.tier === "deleted" ? a.deleted_at : a.verified_at),
         el("code", { title: a.sha256 }, a.sha256.slice(0, 12)),
-        a.tier === "cold" ? el("button", { class: "ghost", onclick: () => act(`/api/retention/archives/${a.day}/thaw`, () => `${a.day} is searchable again for a week`) }, "Bring back") : ""] }))));
+        a.tier === "cold" ? el("button", { class: "ghost", onclick: () => act(`/api/retention/archives/${a.day}/thaw`, () => `${a.day} is searchable again for a week`) }, "Bring back") : ""] }))),
+    capHint(r));
+}
+
+// The settings form: hot/warm/total days, saved to /api/retention/settings (admins only).
+function retentionSettingsForm(r) {
+  const s = r.settings || { retention_hot_days: r.policy?.hot_days ?? 0, retention_warm_days: r.policy?.warm_days ?? 0, retention_total_days: r.policy?.total_days ?? 0 };
+  const daysInput = (name, label, help) => el("label", { style: { flexDirection: "column", alignItems: "flex-start" } }, label,
+    el("input", { type: "number", name, min: 0, max: 3650, value: s[name] ?? 0, style: { width: "88px" } }),
+    el("span", { class: "muted" }, help));
+  const form = el("form", { class: "row", onsubmit: (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    guarded(async () => {
+      await api("/api/retention/settings", { method: "POST", body: {
+        retention_hot_days: Number(f.get("retention_hot_days") || 0),
+        retention_warm_days: Number(f.get("retention_warm_days") || 0),
+        retention_total_days: Number(f.get("retention_total_days") || 0),
+      } });
+      toast("Retention settings saved and applied");
+      admin();
+    });
+  } },
+    daysInput("retention_hot_days", "Keep searchable (days)", "0 turns retention off"),
+    daysInput("retention_warm_days", "Keep warm (days)", "0 = never cold"),
+    daysInput("retention_total_days", "Delete after (days)", "0 = never deleted"),
+    el("button", { type: "submit" }, "Save"));
+  return el("div", { class: "retention-settings" }, el("h3", {}, "Retention settings"),
+    form,
+    el("p", { class: "muted" }, "Changes apply immediately without a restart. Archived files live in the archive directory (SIEM_ARCHIVE_DIR)."));
+}
+
+// Capacity guidance: what this instance handles well for common device counts at 5000 logs/hr each.
+function capHint(r) {
+  const c = r.capacity;
+  if (!c || !c.rows?.length) return null;
+  return el("div", { class: "cap-card" },
+    el("h3", {}, "Suggested limits"),
+    el("p", { class: "muted" }, `Reference ${c.as_of}. Read-heavy queries are cached; ingest is the ceiling. Rated per-device rate ≈ what this host takes without latency spikes.`),
+    table(["Devices", "Logs/hr (total)", "Logs/s", "Reads OK", "Ingest OK", "Rated per device/hr", "Rated total/hr"],
+      c.rows.map((row) => ({ cells: [
+        { num: row.devices },
+        { num: row.logs_per_hr },
+        { num: row.logs_per_s },
+        row.ok_read ? el("span", { class: "sev-info" }, "yes") : el("span", { class: "st-open" }, "no"),
+        row.ok_write ? el("span", { class: "sev-info" }, "yes") : el("span", { class: "st-open" }, "no"),
+        { num: row.rated_per_device_hr },
+        { num: row.rated_capacity_hr },
+      ] }))),
+    el("p", { class: "muted" }, `Hot table now holds ${c.hot_events?.toLocaleString() ?? 0} events. Ingest "OK" = sustained average within the measured ~${c.write_ok_per_s} logs/s single-process ceiling; reads "OK" = within the cached/queries budget of ~${c.read_ok_per_s} logs/s.`));
 }
 
 // Events view: search one archived day. Analysts and admins; archive files are not masked, so viewers only see the note.
@@ -2074,41 +2129,64 @@ function ruleLabMark(rule, labRules) {
 // reloads the whole view, and we do not want the tab to jump back to Rules each time).
 let rulesActiveTab = "rules";
 
+// Rules whose card is expanded on the Rules page; cards start collapsed and stay as left across re-renders.
+const openRules = new Set();
+
+// The parts of one rule, shared by the Rules page cards and the Coverage + rules side panel.
+function ruleAbout(r) {
+  return [el("p", { class: "muted" }, r.description),
+    el("p", {}, el("strong", {}, "MITRE ATT&CK: "), techniques(r.techniques)),
+    el("p", {}, el("strong", {}, "Alert grouping: "), r.grouping.length ? r.grouping.join(" + ") : "rule default",
+      el("span", { class: "muted" }, " · alert deduplication only; incident correlation is separate"))];
+}
+
+function ruleDefinition(r) {
+  return r.sigma ? sigmaDetail(r) : r.search ? searchDetail(r) : el("div", {}, el("h3", {}, `Parameters (v${r.version})`), el("pre", {}, JSON.stringify(r.params, null, 2)));
+}
+
+function ruleFeedback(r) {
+  const p = r.performance || {};
+  const ev = r.evaluation;
+  return el("div", {},
+    el("h3", {}, "Analyst feedback"),
+    el("dl", { class: "kv" }, ...[["Alerts", p.total], ["Open / investigating", `${p.open} / ${p.investigating}`], ["True positives", p.tp], ["False positives", p.fp], ["Benign", p.benign], ["Precision (TP / (TP+FP))", pct(p.precision)]]
+      .flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v ?? 0)])),
+    el("h3", {}, "Latest scenario evaluation"),
+    ev ? el("dl", { class: "kv" }, ...[["Detected", ev.detected.join(", ") || "—"], ["Missed", ev.missed.join(", ") || "none"], ["False positives on", ev.false_positives.join(", ") || "none"], ["Recall", pct(ev.recall)], ["Precision", pct(ev.precision)]]
+      .flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])) : el("p", { class: "muted" }, "Not evaluated yet — use 'Run evaluation'."));
+}
+
+function ruleButtons(r) {
+  return [
+    can("analyst") ? el("button", { class: "ghost", onclick: () => proposeDialog(r) }, "Propose change…") : null,
+    can("analyst") ? el("button", { class: "ghost", onclick: () => exceptionDialog(r) }, "Propose exception…") : null,
+    can("analyst") ? el("button", { class: "ghost", onclick: () => suppressionWindowDialog(r) }, "Schedule suppression…") : null,
+    can("analyst") && (r.sigma || r.search) ? el("button", { class: "ghost", onclick: () => sigmaSampleDialog(r) }, "Labeled sample…") : null,
+    el("button", { class: "ghost", onclick: () => guarded(() => historyDialog(r)) }, "History")];
+}
+
 async function rules(focus) {
-  const result = await readView("rules", () => Promise.all([api("/api/rules"), api("/api/changes"), api("/api/settings"), api("/api/evaluations"), api("/api/suppressions"), api("/api/rule-suppression-windows"), api("/api/noise-lab")]));
+  // The Coverage + rules view is this page with the ATT&CK matrix in place of the card list,
+  // so every dialog that reloads "the rules page" refreshes whichever of the two is open.
+  const view = state.view === "matrix" ? "matrix" : "rules";
+  const result = await readView(view, () => Promise.all([api("/api/rules"), api("/api/changes"), api("/api/settings"), api("/api/evaluations"), api("/api/suppressions"), api("/api/rule-suppression-windows"), api("/api/noise-lab"), view === "matrix" ? api("/api/attack/coverage") : null]));
   if (!result) return;
-  const [list, changes, settings, evals, exceptions, suppressionWindows, lab] = result;
+  const [list, changes, settings, evals, exceptions, suppressionWindows, lab, cov] = result;
   const pending = changes.filter((c) => c.status === "pending");
   // Everything the Rules-tab search box matches against (name, id, description, technique ids). Lowercased once so
   // the filter in the Rules tab can hide a card with a single indexOf(). Stored on the card in a data attribute.
   const searchTextOf = (r) => [r.name, r.id, r.description, (r.techniques || []).map((t) => `${t.id} ${t.name}`).join(" ")]
     .join(" ").toLowerCase();
   const ruleCards = list.map((r) => {
-    const p = r.performance || {};
-    const ev = r.evaluation;
-    return el("div", { class: "card", id: `rule-${r.id}`, tabindex: "-1", "data-search-text": searchTextOf(r) },
-      el("div", { class: "row rule-head", style: { justifyContent: "space-between" } },
+    const card = el("details", { class: "card rule-card", id: `rule-${r.id}`, open: openRules.has(r.id), "data-search-text": searchTextOf(r) },
+      el("summary", { class: "row rule-head", style: { justifyContent: "space-between" } },
         el("div", { class: "row rule-name" }, el("h2", {}, r.name), ruleLabPill(ruleLabMark(r, lab.rules))),
         el("span", {}, sev(r.severity), " ", r.enabled ? pill("enabled", "st-ok") : pill("disabled", "st-rejected"))),
-      el("p", { class: "muted" }, r.description),
-      el("p", {}, el("strong", {}, "MITRE ATT&CK: "), techniques(r.techniques)),
-      el("p", {}, el("strong", {}, "Alert grouping: "), r.grouping.length ? r.grouping.join(" + ") : "rule default",
-        el("span", { class: "muted" }, " · alert deduplication only; incident correlation is separate")),
-      el("div", { class: "grid" },
-        r.sigma ? sigmaDetail(r) : r.search ? searchDetail(r) : el("div", {}, el("h3", {}, `Parameters (v${r.version})`), el("pre", {}, JSON.stringify(r.params, null, 2))),
-        el("div", {},
-          el("h3", {}, "Analyst feedback"),
-          el("dl", { class: "kv" }, ...[["Alerts", p.total], ["Open / investigating", `${p.open} / ${p.investigating}`], ["True positives", p.tp], ["False positives", p.fp], ["Benign", p.benign], ["Precision (TP / (TP+FP))", pct(p.precision)]]
-            .flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v ?? 0)])),
-          el("h3", {}, "Latest scenario evaluation"),
-          ev ? el("dl", { class: "kv" }, ...[["Detected", ev.detected.join(", ") || "—"], ["Missed", ev.missed.join(", ") || "none"], ["False positives on", ev.false_positives.join(", ") || "none"], ["Recall", pct(ev.recall)], ["Precision", pct(ev.precision)]]
-            .flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])) : el("p", { class: "muted" }, "Not evaluated yet — use 'Run evaluation'."))),
-      el("div", { class: "row" },
-        can("analyst") ? el("button", { class: "ghost", onclick: () => proposeDialog(r) }, "Propose change…") : null,
-        can("analyst") ? el("button", { class: "ghost", onclick: () => exceptionDialog(r) }, "Propose exception…") : null,
-        can("analyst") ? el("button", { class: "ghost", onclick: () => suppressionWindowDialog(r) }, "Schedule suppression…") : null,
-        can("analyst") && (r.sigma || r.search) ? el("button", { class: "ghost", onclick: () => sigmaSampleDialog(r) }, "Labeled sample…") : null,
-        el("button", { class: "ghost", onclick: () => guarded(() => historyDialog(r)) }, "History")));
+      ...ruleAbout(r),
+      el("div", { class: "grid" }, ruleDefinition(r), ruleFeedback(r)),
+      el("div", { class: "row" }, ...ruleButtons(r)));
+    card.addEventListener("toggle", () => { if (card.open) openRules.add(r.id); else openRules.delete(r.id); });
+    return card;
   });
 
   // Exception evidence from this database: the labeled scenarios alone cannot show what a key hides.
@@ -2123,7 +2201,7 @@ async function rules(focus) {
   const lostNote = (c) => (["rule_update", "rule_suppression_add"].includes(c.kind) && detectionLoss(c).length
     ? el("div", {}, el("strong", {}, `Loses detection of labeled attack(s): ${detectionLoss(c).join(", ")}. `), "Approving requires an explicit acknowledgement.") : null);
 
-  const changeRows = changes.slice(0, 30).map((c) => ({ cells: [
+  const changeRow = (c) => ({ cells: [
     `#${c.id}`, status(c.status), el("code", {}, isAssetChange(c) ? `asset:${c.evaluation?.asset ?? c.target}` : `${{ rule_update: "rule", suppression_add: "exception", rule_suppression_add: "suppression window", sigma_add: "sigma", sigma_sample: "sample", search_add: "search", search_sample: "sample", maintenance_add: "maintenance" }[c.kind] || "setting"}:${c.target}`),
     isAssetChange(c) ? assetDiff(c) : isSigmaChange(c) ? (c.kind.endsWith("_add") ? el("code", {}, c.evaluation?.conditions ?? "—") : "labeled sample") : el("pre", {}, JSON.stringify(c.payload)), c.reason,
     isAssetChange(c) ? assetImpact(c) : isSigmaChange(c) ? sigmaEvidence(c) : c.evaluation ? el("span", {}, `FP ${c.evaluation.before.fp}→${c.evaluation.after.fp}, TP ${c.evaluation.before.tp}→${c.evaluation.after.tp}, missed ${c.evaluation.after.missed.join(", ") || "none"}`, lostNote(c), liveImpact(c.evaluation.live_impact),
@@ -2133,7 +2211,8 @@ async function rules(focus) {
     c.status === "pending" && can("admin") ? el("span", { class: "row" },
       el("button", { onclick: () => review(c, "approve") }, "Approve"),
       el("button", { class: "ghost", onclick: () => review(c, "reject") }, "Reject")) : "",
-  ] }));
+  ] });
+  const changeRows = changes.slice(0, 30).map(changeRow);
 
   // A deep link to one rule (from the Coverage view) comes through `focus`: jump to the Rules tab and scroll to it.
   if (focus) rulesActiveTab = "rules";
@@ -2208,18 +2287,21 @@ async function rules(focus) {
     el("p", { class: "muted rule-filter-count", id: "rule-filter-count" }, `${list.length} rules`));
   rulesSearch.addEventListener("submit", (ev) => { ev.preventDefault(); applyRuleFilter(ruleFilterInput.value); });
 
+  const matrix = view === "matrix" ? matrixPanel({ cov, list, changes: pending, changeRow, exceptions, suppressionWindows, lab }) : null;
   render(
-    el("h1", {}, "Detection rules"),
+    el("h1", {}, view === "matrix" ? "Coverage + rules" : "Detection rules"),
     tabs([
-      { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, howChangesCard, importExportCard, rulesSearch, rulesList) },
+      matrix ? { id: "rules", label: `Coverage (${list.length} rules)`, content: el("div", {}, matrix.content, howChangesCard, importExportCard) }
+        : { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, howChangesCard, importExportCard, rulesSearch, rulesList) },
       { id: "changes", label: `Change requests (${pending.length})`, content: changesCard },
       { id: "exceptions", label: `Tuning exceptions (${activeExceptions})`, content: exceptionsCard },
       { id: "windows", label: `Suppression windows (${activeWindows})`, content: windowsCard },
       { id: "settings", label: "Security settings", content: settingsCard },
       { id: "evaluations", label: "Evaluation history", content: evalsCard },
     ], { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; }, label: "Rules & review sections" }));
-  const card = focus && document.getElementById(`rule-${focus}`);  // linked from the Coverage view
-  if (card) { card.scrollIntoView({ block: "start" }); card.focus({ preventScroll: true }); }
+  matrix?.restore();
+  const card = !matrix && focus && document.getElementById(`rule-${focus}`);  // linked from the Coverage view
+  if (card) { card.open = true; card.scrollIntoView({ block: "start" }); card.querySelector("summary").focus({ preventScroll: true }); }
 }
 
 // Asset inventory change requests (asset_add / asset_update / asset_delete). Evidence: assets.change_evidence.
@@ -2986,6 +3068,163 @@ async function coverageView() {
   );
 }
 
+// ---------- coverage + rules (trial page: the matrix and Rules & review in one) ----------
+let matrixTech = null;  // technique whose rules are listed
+let matrixRule = null;  // rule open in the side panel
+
+function closeRuleDrawer(now = false) {
+  const drawer = document.getElementById("rule-drawer");
+  const scrim = document.getElementById("rule-scrim");
+  if (!drawer) return;
+  const opener = matrixRule;
+  matrixRule = null;
+  for (const node of [$("#main"), $("#rail")]) node.inert = false;
+  const drop = () => { drawer.remove(); scrim.remove(); };
+  if (now) return drop();
+  drawer.removeAttribute("id"); scrim.removeAttribute("id");  // a click while it slides out opens a fresh one
+  drawer.classList.remove("open"); scrim.classList.remove("open");
+  setTimeout(drop, 250);
+  document.querySelector(`#view [data-rule="${CSS.escape(opener || "")}"]`)?.focus();
+}
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape" || $("#modal").open || !document.getElementById("rule-drawer")) return;
+  ev.preventDefault();
+  closeRuleDrawer();
+});
+
+// Slides the panel in from the right, or swaps its content when it is already open.
+function showRuleDrawer(label, body) {
+  let drawer = document.getElementById("rule-drawer");
+  const fresh = !drawer;
+  if (fresh) {
+    const scrim = el("div", { id: "rule-scrim", class: "rule-scrim", onclick: () => closeRuleDrawer() });
+    drawer = el("aside", { id: "rule-drawer", class: "rule-drawer", role: "dialog", "aria-modal": "true", tabindex: "-1" });
+    document.body.append(scrim, drawer);
+    drawer.getBoundingClientRect();  // lay out off screen first, so the slide runs
+    scrim.classList.add("open");
+  }
+  const scroll = drawer.dataset.rule === matrixRule ? drawer.scrollTop : 0;
+  drawer.dataset.rule = matrixRule;
+  drawer.setAttribute("aria-label", label);
+  drawer.replaceChildren(...body.filter(Boolean));
+  drawer.classList.add("open");
+  drawer.scrollTop = scroll;
+  for (const node of [$("#main"), $("#rail")]) node.inert = true;
+  if (fresh) drawer.focus({ preventScroll: true });
+}
+
+function matrixPanel({ cov, list, changes, changeRow, exceptions, suppressionWindows, lab }) {
+  const byId = new Map(list.map((r) => [r.id, r]));
+  const ruleKinds = ["rule_update", "suppression_add", "rule_suppression_add", "sigma_sample", "search_sample"];
+  const pendingFor = (id) => changes.filter((c) => c.target === id && ruleKinds.includes(c.kind));
+  const lv = cov.summary.levels;
+
+  const openRule = (id) => {
+    const r = byId.get(id);
+    if (!r) return closeRuleDrawer(true);
+    matrixRule = id;
+    const noise = lab.rules.find((x) => x.rule_id === id);
+    const p = r.performance || {};
+    const waiting = pendingFor(id);
+    const excepted = exceptions.filter((x) => x.rule_id === id && x.active);
+    const windows = suppressionWindows.filter((x) => x.rule_id === id && ["active", "upcoming"].includes(x.state));
+    const stat = (label, value) => el("div", { class: "rd-stat" }, el("b", {}, value), el("span", {}, label));
+    showRuleDrawer(`Rule: ${r.name}`, [
+      el("div", { class: "rd-head" },
+        el("div", {}, el("h2", {}, r.name), el("code", {}, r.id)),
+        el("button", { type: "button", class: "ghost", "aria-label": "Close rule panel", onclick: () => closeRuleDrawer() }, "✕")),
+      el("div", { class: "row" }, sev(r.severity), r.enabled ? pill("enabled", "st-ok") : pill("disabled", "st-rejected"), ruleLabPill(ruleLabMark(r, lab.rules))),
+      el("div", { class: "rd-actions row" }, ...ruleButtons(r)),
+      ...ruleAbout(r),
+      el("h3", {}, `Pending review (${waiting.length})`),
+      waiting.length ? el("div", {}, waiting.map((c) => {
+        const cells = changeRow(c).cells;  // same change, evidence and buttons as the Change requests tab
+        return el("div", { class: "rd-change" },
+          el("p", {}, el("strong", {}, `#${c.id} `), cells[2], ` · proposed by ${c.proposed_by}`),
+          el("p", {}, c.reason), cells[3], cells[5],
+          can("admin") ? cells[8] : el("p", { class: "muted" }, "An admin approves or rejects it."));
+      })) : el("p", { class: "muted" }, "Nothing is waiting for review on this rule."),
+      el("h3", {}, "Current metrics"),
+      el("div", { class: "rd-stats" },
+        stat("Live alerts", p.total ?? 0), stat("Open", p.open ?? 0), stat("Live precision", pct(p.precision)),
+        noise ? stat("Lab recall", pct(noise.recall)) : null, noise ? stat("Lab precision", pct(noise.precision)) : null,
+        noise ? stat("Excepted", noise.suppressed) : null),
+      noise ? el("p", { class: "muted" }, noise.summary) : el("p", { class: "muted" }, "The noise lab has no result for this rule."),
+      ruleFeedback(r),
+      el("div", { class: "row" },
+        can("analyst") ? el("button", { type: "button", class: "ghost", onclick: () => guarded(async () => { await api("/api/evaluations", { method: "POST" }); toast("Evaluation recorded"); rules(); }) }, "Run evaluation") : null),
+      excepted.length || windows.length ? el("div", {}, el("h3", {}, "Exceptions and suppression"),
+        excepted.map((x) => el("p", {}, "Exception ", el("code", {}, x.group_key), ` until ${fmtTime(x.expires_at)}: ${x.reason}`)),
+        windows.map((x) => el("p", {}, `Suppression window (${x.state}) ${fmtTime(x.starts_at)} → ${fmtTime(x.expires_at)}: ${x.reason}`))) : null,
+      ruleDefinition(r)]);
+  };
+
+  const ruleRow = (r, hits) => {
+    const noise = lab.rules.find((x) => x.rule_id === r.id);
+    const waiting = pendingFor(r.id).length;
+    return el("button", { type: "button", class: "ghost rd-row", "data-rule": r.id, "aria-haspopup": "dialog", onclick: () => openRule(r.id) },
+      el("b", {}, r.name),
+      el("span", { class: "row" },
+        waiting ? pill(`${waiting} pending`, "st-pending") : null,
+        r.enabled ? pill("enabled", "st-ok") : pill("disabled", "st-rejected"),
+        noise ? pill(noise.verdict, VERDICT_CLASS[noise.verdict] || "st-rejected") : null,
+        el("span", { class: "muted" }, `${hits} alert(s)`)));
+  };
+
+  const detail = el("div", { class: "card", "aria-live": "polite" },
+    el("p", { class: "muted" }, "Select a technique to list its rules, then select a rule to review it, see its metrics and propose a change."));
+  const cells = new Map();
+  const show = (t) => {
+    matrixTech = t.id;
+    cells.forEach((b, id) => b.setAttribute("aria-pressed", String(id === t.id)));
+    detail.replaceChildren(...[el("h2", {}, `${t.id} ${t.name}`),
+      el("p", {}, levelPill(t.level), " ", cov.level_meaning[t.level]),
+      t.level === "mapped" && t.why ? el("p", { class: "cov-why" }, t.why) : null,
+      el("p", { class: "muted" }, `Tactic: ${t.tactic}. ${t.hits} live alert(s). Proving scenarios: ${t.scenarios.join(", ") || "none"}.`),
+      el("h3", {}, `Rules (${t.rules.length})`),
+      t.rules.length ? el("div", { class: "rd-list" }, t.rules.map((r) => ruleRow(r, r.hits)))
+        : el("p", { class: "muted" }, "No rule maps to this technique.")].filter(Boolean));
+  };
+
+  const columns = cov.tactics.map((tac) => [tac, cov.techniques.filter((t) => t.tactic === tac.name)])
+    .filter(([, in_tactic]) => in_tactic.length)
+    .map(([tac, in_tactic]) => el("div", { class: "cov-col", role: "group", "aria-label": `${tac.name}: ${in_tactic.length} technique(s)` },
+      el("div", { class: "cov-head" }, tac.name),
+      in_tactic.map((t) => {
+        const waiting = t.rules.reduce((n, r) => n + pendingFor(r.id).length, 0);
+        const b = el("button", { type: "button", class: `cov-cell lv-${t.level}`, "aria-pressed": "false",
+          "aria-label": `${t.id} ${t.name}: ${LEVEL_WORD[t.level]}, ${t.rules.length} rule(s), ${t.hits} alert(s)`,
+          onclick: () => { show(t); detail.scrollIntoView({ block: "nearest" }); } },
+        el("b", {}, t.id), el("span", {}, t.name.split(": ").pop()),
+        el("small", {}, LEVEL_WORD[t.level], ` · ${t.rules.length} rule(s)`, t.hits ? ` · ${t.hits} alerts` : "", waiting ? ` · ${waiting} pending` : ""));
+        cells.set(t.id, b);
+        return b;
+      })));
+
+  // Rules the matrix cannot show still need a way in.
+  const mapped = new Set(cov.techniques.flatMap((t) => t.rules.map((r) => r.id)));
+  const unmapped = list.filter((r) => !mapped.has(r.id));
+  const content = el("div", {},
+    el("div", { class: "card" },
+      el("p", {}, `${lv.validated} of ${cov.summary.techniques} catalog techniques validated · ${lv.mapped} mapped only · ${lv.disabled} disabled · ${lv.gap} gaps`),
+      el("div", { class: "legend", role: "list", "aria-label": "Levels" }, cov.levels.map((l) =>
+        el("span", { role: "listitem" }, levelPill(l), " ", cov.level_meaning[l])))),
+    el("div", { class: "card" }, el("h2", {}, "Tactics × techniques"),
+      el("div", { class: "cov-scroll" }, el("div", { class: "cov-grid" }, columns))),
+    detail,
+    unmapped.length ? el("div", { class: "card" }, el("h2", {}, `Rules with no ATT&CK technique (${unmapped.length})`),
+      el("div", { class: "rd-list" }, unmapped.map((r) => ruleRow(r, r.performance?.total ?? 0)))) : null);
+
+  // After a reload (an approval, a proposal) keep the same technique and rule on screen.
+  const restore = () => {
+    const t = cov.techniques.find((x) => x.id === matrixTech);
+    if (t) show(t);
+    if (matrixRule) openRule(matrixRule);
+  };
+  return { content, restore };
+}
+
 // ---------- health ----------
 // The server owns the sentence. A blank or non-string value draws nothing.
 function checkMeans(check) {
@@ -3743,7 +3982,7 @@ async function endpointDetail(host) {
 
 // ---------- admin ----------
 // Most actions on the page redraw it, so the open tab is kept here.
-let adminTab = "agents";
+let adminTab = "tokens";
 
 async function admin() {
   if (viewerRedirect()) return;
@@ -3754,12 +3993,13 @@ async function admin() {
   if (!result) return;
   const [tokens, audit, inventory, chain, sessions, kept, intel, agents, feed] = result;
   const tokenOut = el("div");
-  const tokenForm = el("form", { class: "row" },
+  const tokenExpired = (t) => Boolean(t.expires_at) && new Date(t.expires_at) <= new Date();
+  const tokenForm = el("form", { class: "row token-form" },
     el("label", {}, "Token name", el("input", { name: "name", required: true, maxlength: 64, placeholder: "e.g. web01-forwarder" })),
     el("label", {}, "Role", el("select", { name: "role" },
       el("option", { value: "analyst" }, "Analyst"), el("option", { value: "viewer" }, "Viewer"))),
-    el("fieldset", {}, el("legend", {}, "Capabilities"),
-      ...["read", "ingest", "triage"].map((name) => el("label", {}, el("input", { type: "checkbox", name: "capability", value: name, checked: name === "ingest" }), ` ${name}`))),
+    el("fieldset", { class: "token-caps" }, el("legend", {}, "Capabilities"),
+      el("div", {}, ["read", "ingest", "triage"].map((name) => el("label", {}, el("input", { type: "checkbox", name: "capability", value: name, checked: name === "ingest" }), ` ${name}`)))),
     el("label", {}, "Expires after (days, optional)", el("input", { name: "expires", type: "number", min: 1, max: 365 })),
     el("button", { type: "submit" }, "Create token"));
   tokenForm.elements.role.addEventListener("change", () => {
@@ -3795,13 +4035,16 @@ async function admin() {
   render(
     el("h1", {}, "Administration"),
     tabs([
-      { id: "agents", label: "Agents & tokens", content: [
+      { id: "tokens", label: "API tokens", content: [
         el("div", { class: "card" }, el("h2", {}, "Role-scoped API tokens"),
           el("p", { class: "muted" }, "Viewer tokens are read-only. Analyst tokens receive only the checked capabilities; bearer tokens can never use admin endpoints."), tokenForm, tokenOut,
           table(["Name", "Role / capabilities", "Prefix", "Created", "Expires", "Last used", "Status", ""], tokens.map((t) => ({ cells: [t.name, `${t.role}: ${t.capabilities.join(", ")}`, el("code", {}, `${t.prefix}…`), `${fmtTime(t.created_at)} by ${t.created_by}`, fmtTime(t.expires_at), fmtTime(t.last_used_at),
-            t.revoked_at ? pill("revoked", "st-rejected") : t.expires_at && new Date(t.expires_at) <= new Date() ? pill("expired", "st-rejected") : pill("active", "st-ok"),
-            t.revoked_at ? "" : el("button", { class: "danger", onclick: () => confirm(`Revoke token "${t.name}"?`) && guarded(async () => { await api(`/api/tokens/${t.id}/revoke`, { method: "POST" }); admin(); }) }, "Revoke")] })))),
-        agents ? agentsCard(agents) : null] },
+            t.revoked_at ? pill("revoked", "st-rejected") : tokenExpired(t) ? pill("expired", "st-rejected") : pill("active", "st-ok"),
+            t.revoked_at || tokenExpired(t)
+              ? el("button", { "aria-label": `Remove token ${t.name} from the list`, onclick: () => confirm(`Remove token "${t.name}" from this list? It stays in the database and the audit log.`) && guarded(async () => { await api(`/api/tokens/${t.id}/remove`, { method: "POST" }); toast("Token removed from the list"); admin(); }) }, "Remove")
+              : el("button", { class: "danger", onclick: () => confirm(`Revoke token "${t.name}"?`) && guarded(async () => { await api(`/api/tokens/${t.id}/revoke`, { method: "POST" }); admin(); }) }, "Revoke")] })))),
+      ] },
+      ...(agents ? [{ id: "installers", label: "Agent installers", content: [agentsCard(agents)] }] : []),
       { id: "assets", label: "Assets & threat intel", content: [
         inventoryCard,
         threatCard(intel)] },
@@ -3811,9 +4054,9 @@ async function admin() {
           sessionsTable(sessions, "/api/sessions", admin, true), resetForm),
         el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
           table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] }))))] },
+      ...(feed ? [{ id: "ui", label: "UI", content: [liveFeedCard(feed)] }] : []),
       { id: "system", label: "System", content: [
         storyCard(),
-        feed ? liveFeedCard(feed) : null,
         retentionCard(kept),
         el("div", { class: "card" }, el("h2", {}, "Demo data"),
           el("p", {}, "Loads office activity and attack scenarios dated on the latest weekday. Filter by source ", el("code", {}, "demo:*"), "."),
@@ -3835,7 +4078,7 @@ async function admin() {
   );
 }
 
-// HQ's place on the dashboard globe, and the streams of log traffic that flow to it.
+// The dashboard globe: whether it turns, HQ's place, and the streams of log traffic that flow to it.
 function liveFeedCard(feed) {
   const card = el("div", { class: "card", id: "live-feed-card" });
   const hq = el("select", { name: "hq" }, el("option", { value: "" }, `Demo site (${feed.default_hq})`),
@@ -3843,20 +4086,25 @@ function liveFeedCard(feed) {
   hq.value = feed.hq;
   const shown = el("select", { name: "enabled" }, el("option", { value: "on" }, "On"), el("option", { value: "off" }, "Off"));
   shown.value = feed.enabled ? "on" : "off";
+  // Absent until the server has been restarted after the update.
+  const spin = feed.spin === undefined ? null : el("select", { name: "spin" }, el("option", { value: "on" }, "On"), el("option", { value: "off" }, "Off"));
+  if (spin) spin.value = feed.spin ? "on" : "off";
   const form = el("form", { class: "row" },
+    spin ? el("label", {}, "Globe spin", spin) : null,
     el("label", {}, "HQ location", hq),
     el("label", {}, "Live Feed UI", shown),
     el("button", { type: "submit" }, "Save"));
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     guarded(async () => {
-      const next = await api("/api/live-feed/settings", { method: "POST", body: { enabled: shown.value === "on", hq: hq.value } });
+      const next = await api("/api/live-feed/settings", { method: "POST", body: { enabled: shown.value === "on", hq: hq.value, ...(spin ? { spin: spin.value === "on" } : {}) } });
+      if (spin) globalThis.WPSpin = next.spin;
       card.replaceWith(liveFeedCard(next));
-      toast("Live feed settings saved");
+      toast("Globe settings saved");
     });
   });
-  card.append(el("h2", {}, "Live Feed UI"),
-    el("p", { class: "muted" }, "Shows logs received in the last hour as streams from each source country to HQ on the dashboard globe. Countries come from public source IPs."),
+  card.append(el("h2", {}, "Dashboard globe"),
+    el("p", { class: "muted" }, "Globe spin turns the globe on its own. Live Feed UI shows logs received in the last hour as streams from each source country to HQ on the dashboard globe. Countries come from public source IPs."),
     form,
     el("p", {}, pill(feed.enabled ? "on" : "off", feed.enabled ? "st-ok" : "st-degraded"),
       ` Country lookup uses a list stored on this server, dated ${feed.data_date}. No address is sent anywhere.`));
@@ -3899,7 +4147,7 @@ function agentsCard(a) {
         : el("button", { disabled: true }, "Download installer for Linux"),
       el("button", { disabled: true }, "Windows (not available yet)")),
     ready ? el("div", {},
-      el("p", { class: "muted" }, `The bundle for ${a.fqdn} holds shipper.py, the CA certificate, install.sh and the auditd rules, 99-watchpost.rules. Create an API key above with the ingest capability, copy the bundle to the Linux server, check the rules (they say what -audit watches), then install:`),
+      el("p", { class: "muted" }, `The bundle for ${a.fqdn} holds shipper.py, the CA certificate, install.sh and the auditd rules, 99-watchpost.rules. Create a token with the ingest capability on the API tokens tab, copy the bundle to the Linux server, check the rules (they say what -audit watches), then install:`),
       el("pre", {}, "tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nnano 99-watchpost.rules\nsudo ./install.sh -auth -web -firewall -kernel -egress -audit"),
       el("p", { class: "muted" }, "Keep only the log types you want: -auth (logins, SSH, sudo), -web (nginx, Apache, Traefik, lighttpd), -firewall (UFW, iptables), -kernel, -egress (new outbound connections to public addresses), -audit (changes to watched files and kernel modules). Add -execve to also record every command run; it is very noisy. The options of the last run are the ones in force."),
       el("p", { class: "muted" }, "The installer sets up rsyslog and auditd when they are needed. If you added /etc/audit/rules.d/99-watchpost-test.rules by hand, remove it first. If it cannot read audit.log, set log_group = adm in /etc/audit/auditd.conf, restart auditd and run it again.")) : "");

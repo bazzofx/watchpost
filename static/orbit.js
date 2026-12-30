@@ -54,6 +54,17 @@ for (let lon = -180; lon < 180; lon += 10)
 for (let lat = -80; lat <= 80; lat += 10)
   graticule.push({ rank: lat === 0 ? 2 : lat % 30 ? 0 : 1, line: Array.from({ length: 121 }, (_, i) => position({ lon: -180 + i * 3, lat })) });
 const RINGS_KM = [1000, 2500, 5000];
+// A fixed starfield (the same every load). It drifts slightly with the camera, so it reads as far away.
+const SPIN_DEGREES_PER_SECOND = 5;
+const stars = (() => {
+  let seed = 7;
+  const next = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  return Array.from({ length: 320 }, () => {
+    const x = next(), y = next(), depth = next();
+    return { x, y, r: depth > .97 ? 1.6 : depth > .8 ? 1.1 : .6, alpha: .25 + next() * .55, beat: next() * 6.283,
+      drift: .5 + depth };
+  });
+})();
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 // Orthographic projection. The fragment and route overlay share the camera basis.
@@ -312,6 +323,18 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       }
       ctx.stroke();
     }
+    function drawStars() {
+      const clear = (radius + 26) ** 2;  // keep the globe and its compass bezel clean
+      ctx.fillStyle = "#dbe6ff";
+      for (const s of stars) {
+        const x = ((s.x * width - lon * s.drift) % width + width) % width;
+        const y = ((s.y * height + lat * s.drift) % height + height) % height;
+        if ((x - cx) ** 2 + (y - cy) ** 2 < clear) continue;
+        ctx.globalAlpha = s.alpha * (.8 + .2 * Math.sin(phase * 1.6 + s.beat));
+        ctx.beginPath(); ctx.arc(x, y, s.r, 0, 2*Math.PI); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     function drawGrid() {
       ctx.lineWidth = 1;
       const boost = tactical ? 1.6 : 1;
@@ -435,6 +458,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       const longitude = ((lon % 360 + 540) % 360) - 180;
       const coords = `${Math.abs(lat).toFixed(1)}°${lat < 0 ? "S" : "N"}  ${Math.abs(longitude).toFixed(1)}°${longitude < 0 ? "W" : "E"}  ×${zoom.toFixed(1)}`;
       if (bearing.textContent !== coords) bearing.textContent = coords;
+      drawStars();
       drawGrid();
       drawHud();
       routes.forEach((r, i) => beam(r, i));
@@ -529,10 +553,13 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
     function frame(now) {
       raf = 0;
       if (!active) return;
-      const dt = previous ? Math.min(.08, (now - previous)/1000) : 1/60;
+      const elapsed = previous ? (now - previous)/1000 : 1/60;
+      const dt = Math.min(.08, elapsed);
       previous = now;
       // A held globe freezes every motion (rotation, comets, ripples) so the loop can go idle.
-      if (running) { phase += dt; lon += dt * 1.725; }
+      // Admin > UI can stop the turning (WPSpin); routes and ripples keep moving.
+      // The turn follows the clock, so a slow renderer does not slow it (a long stall counts as one second).
+      if (running) { phase += dt; if (globalThis.WPSpin !== false) lon += Math.min(1, elapsed) * SPIN_DEGREES_PER_SECOND; }
       if (zoom !== targetZoom) {
         zoom = reduced || Math.abs(targetZoom - zoom) < .001 ? targetZoom :
           zoom + (targetZoom - zoom) * (1 - Math.exp(-dt * 18));

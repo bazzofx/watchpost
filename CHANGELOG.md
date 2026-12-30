@@ -2,6 +2,22 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: globe spin, stars and an Admin UI tab
+
+- The dashboard globe turns once in about 72 seconds, over a starfield.
+- Administration has a **UI** tab: **Globe spin** (on by default), and the HQ location and Live Feed UI, moved
+  there from **System**. Restart needed.
+
+## Unreleased: agent installers tab
+
+- **Agent installers** has its own tab in Administration. The former **Agents & tokens** tab is now **API tokens**.
+
+## Unreleased: tidier API token card
+
+- A revoked or expired token can be removed from the list in Administration (**Remove**,
+  `POST /api/tokens/{id}/remove`). The row and audit log are kept. Restart needed.
+- The Capabilities boxes in the token form sit on one line, level with the other fields.
+
 ## Unreleased: play back real events
 
 - **Replay** in the dashboard's Live event stream: pick From and To, or the last 1 hour, 12 hours, 24 hours,

@@ -316,6 +316,11 @@ class ApiTests(ServerTestCase):
 
 
 class OffTests(ServerTestCase):
+    def config_overrides(self):
+        # Explicitly turn retention off (hot=0) so this case proves "off" mode is intact and nothing
+        # is deleted. The product default is ON (hot=3d), so off must be opted into.
+        return {"retention_hot_days": 0}
+
     def test_with_retention_off_nothing_is_touched(self):
         admin = self.client("admin")
         conn = connect(self.db_path)

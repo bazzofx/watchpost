@@ -338,6 +338,7 @@ const LiveFeed = {
       if (user !== state.user) return;
       const seen = this.data?.enabled ? new Map(this.rows().map(r => [r.city, r.lastId])) : null;
       this.data = next;
+      globalThis.WPSpin = next.spin !== false;
       if (Dash.mounted) Dash.showLive(seen ? this.rows().filter(r => r.lastId > (seen.get(r.city) || 0)) : []);
     } catch (e) {
       if (e.status === 404) this.missing = true;  // the server was not restarted after an update

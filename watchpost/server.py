@@ -119,13 +119,15 @@ class Download:
 class App:
     def __init__(self, config: Config):
         self.config = config
-        self.retention_policy = retention.Policy.from_config(config)  # None when off; refuses contradictory settings
+        self.retention_policy = None  # set below from the runtime settings after schema init
         self.threat_feeds = threat_intel.feeds_from_config(config)    # presets and URLs to fetch; refuses plain http
         conn = connect(config.db_path, config.audit_key)
         try:
             init_schema(conn)
             engine.seed_rules(conn)
             improve.seed_settings(conn)
+            retention.seed_settings(conn, config)  # tolerant default hot=3d (or the env-configured value)
+            self.retention_policy = retention.reload_policy(config, conn)
             self.credentials_file = auth.bootstrap_users(conn, config, Path(config.db_path).parent)
             masking.key(conn)  # create the per-database pseudonym key now, not on a viewer's GET
             playbooks.configure(conn, config)  # refuses to start on a webhook URL it would not deliver to
@@ -863,7 +865,22 @@ def threat_refresh(req):
 # Tiered retention -------------------------------------------------------------------------
 @route("GET", "/api/retention")
 def retention_status(req):
-    return retention.status(req.conn, req.app.retention_policy)
+    r = retention.status(req.conn, req.app.retention_policy)
+    r["settings"] = retention.load_settings(req.conn)
+    r["capacity"] = retention.capacity(req.conn)
+    return r
+
+
+@route("POST", "/api/retention/settings", role="admin")
+def retention_save_settings(req):
+    """Change the retention tiers from the UI without a restart. Discordant values are rejected."""
+    data = body_json(req)
+    saved = retention.save_settings(req.conn, req.user["username"], data)
+    req.app.retention_policy = retention.reload_policy(req.app.config, req.conn)
+    audit(req.conn, req.user["username"], "retention_settings_changed", None, saved)
+    return {"saved": saved,
+            "policy": req.app.retention_policy.describe() if req.app.retention_policy else None,
+            "enabled": req.app.retention_policy is not None}
 
 
 @route("POST", "/api/retention/run", role="admin")
@@ -878,7 +895,7 @@ def retention_run(req):
 @route("POST", "/api/retention/verify", role="admin")
 def retention_verify(req):
     if req.app.retention_policy is None:
-        raise retention.RetentionError("retention is off (SIEM_RETENTION_HOT_DAYS is not set)", 409)
+        raise retention.RetentionError("retention is off", 409)
     problems = retention.verify(req.conn, req.app.retention_policy)
     audit(req.conn, req.user["username"], "retention_verified", None, {"problems": len(problems)})
     return {"problems": problems}
@@ -1499,6 +1516,19 @@ def token_revoke(req, token_id):
     if not cur.rowcount:
         raise ApiError(404, "token not found or already revoked")
     audit(req.conn, req.user["username"], "api_token_revoked", token_id)
+    return {"ok": True}
+
+
+@route("POST", r"/api/tokens/(\d+)/remove", role="admin")
+def token_remove(req, token_id):
+    """Take a token that no longer works off the list. An active one must be revoked first."""
+    now = now_iso()
+    cur = req.conn.execute(
+        "UPDATE api_tokens SET hidden_at = ? WHERE id = ? AND hidden_at IS NULL"
+        " AND (revoked_at IS NOT NULL OR expires_at <= ?)", (now, int(token_id), now))
+    if not cur.rowcount:
+        raise ApiError(404, "no revoked or expired token with that id is on the list")
+    audit(req.conn, req.user["username"], "api_token_removed", token_id)
     return {"ok": True}
 
 

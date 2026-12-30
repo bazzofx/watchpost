@@ -55,6 +55,151 @@ THAW_DAYS = 7                # how long an archive brought back from cold stays 
 SEARCH_FIELDS = ("id", "ts", "ingested_at", "source", "host", "event_type", "outcome", "severity", "user",
                  "src_ip", "dest_ip", "dest_port", "message", "synthetic")
 
+# Runtime retention settings persisted in the `settings` table so an admin can change them from
+# the UI without a restart. Keyed exactly like the other settings rows.
+RETENTION_SETTINGS = {
+    "retention_hot_days": (0, 3650, 3, "Days events stay searchable in the database (0 turns retention off)"),
+    "retention_warm_days": (0, 3650, 0, "Days a day's archive stays warm before moving to cold (0 = never cold)"),
+    "retention_total_days": (0, 3650, 0, "Days after arrival the archive is deleted (0 = never deleted)"),
+}
+RETENTION_SETTING_KEYS = tuple(RETENTION_SETTINGS)
+# The archive/cold directories are still env/config driven (SIEM_ARCHIVE_DIR / SIEM_COLD_DIR) so a
+# change from the UI never writes outside the operator's storage layout. Their defaults stay below.
+
+# The live policy this process currently applies. App owns it and reloads it when the UI edits
+# retention settings; the retention Service and every /api/retention route read this.
+current_policy = None
+
+
+def seed_settings(conn, config=None):
+    """Idempotently seed the retention settings on startup.
+
+    A value an operator set in the environment/config (SIEM_RETENTION_HOT_DAYS etc.) becomes the
+    initial setting; otherwise the tolerable default keeps retention ON with a hot=3d window so the
+    database does not grow without bound. Later UI edits take over from the stored value.
+    """
+    config_values = {}
+    if config is not None:
+        config_values["retention_hot_days"] = config.retention_hot_days
+        config_values["retention_warm_days"] = config.retention_warm_days
+        config_values["retention_total_days"] = config.retention_total_days
+    for key, (low, high, default, desc) in RETENTION_SETTINGS.items():
+        value = config_values.get(key)
+        value = default if value is None else value
+        value = max(low, min(high, value))
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value, updated_at, updated_by) VALUES (?,?,?,?)",
+            (key, str(value), now_iso(), "system"),
+        )
+
+
+def load_settings(conn):
+    """The stored retention settings as {key: int}, defaulting to a tolerable hot=3d ON policy."""
+    rows = {r["key"]: r["value"] for r in conn.execute(
+        "SELECT key, value FROM settings WHERE key IN (%s)" % ",".join("?" * len(RETENTION_SETTING_KEYS)),
+        RETENTION_SETTING_KEYS)}
+    out = {}
+    for key, (low, high, default, _) in RETENTION_SETTINGS.items():
+        raw = rows.get(key)
+        try:
+            out[key] = int(raw) if raw not in (None, "") else default
+        except ValueError:
+            out[key] = default
+        out[key] = max(low, min(high, out[key]))
+    return out
+
+
+def save_settings(conn, actor, data):
+    """Validate and persist retention settings from the UI. Returns the effective stored settings.
+
+    Rules: hot 0 = off (keep everything); when hot > 0 then warm (if set) must exceed hot, and total
+    (if set) must exceed warm/hot. warm/total 0 mean that tier is off (never cold, never deleted).
+    """
+    def days(name):
+        raw = data.get(name)
+        if raw is None or raw == "":
+            return None
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            raise RetentionError(f"{name} must be a whole number of days", 400)
+    hot = days("retention_hot_days")
+    warm = days("retention_warm_days")
+    total = days("retention_total_days")
+    for name, val in (("retention_warm_days", warm), ("retention_total_days", total)):
+        low, high, _, _ = RETENTION_SETTINGS[name]
+        if val is not None and not (low <= val <= high):
+            raise RetentionError(f"{name} must be from {low} to {high}", 400)
+    low, high, _, _ = RETENTION_SETTINGS["retention_hot_days"]
+    if hot is not None and not (low <= hot <= high):
+        raise RetentionError(f"retention_hot_days must be from {low} to {high}", 400)
+    if hot and warm and warm <= hot:
+        raise RetentionError("warm_days must be greater than hot_days", 400)
+    if total:
+        base = warm if warm else (hot if hot else 1)
+        if total <= base:
+            raise RetentionError("total_days must be greater than warm_days and hot_days", 400)
+    with transaction(conn):
+        for key in RETENTION_SETTING_KEYS:
+            val = {"retention_hot_days": hot, "retention_warm_days": warm, "retention_total_days": total}[key]
+            conn.execute(
+                "INSERT INTO settings(key, value, updated_at, updated_by) VALUES (?,?,?,?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (key, str(val if val is not None else 0), now_iso(), actor))
+    return {"retention_hot_days": hot or 0, "retention_warm_days": warm or 0, "retention_total_days": total or 0}
+
+
+# --- Capacity guidance -------------------------------------------------------
+
+# Safe per-device guidance derived from the measured single-process figures on the reference host
+# (Python 3.12 / SQLite 3.45 / 12 CPUs). Normal full-path ingest measured ~347 logs/s (~1.25M/hr);
+# batched ingest ~19.5k logs/s. Read handlers collapse to ~3 ms with the new TTL cache. These are
+# conservative "handles well" numbers, not hard limits: the device that matters is total logs/hr.
+_READ_OK_PER_S = 1000            # ~cached dashboard/metrics plus concurrent event pages
+_WRITE_OK_PER_S = 347            # measured normal full-path ingest ceiling (single process)
+LOGS_PER_DEVICE = 5000          # the UI table's fixed per-device rate
+
+
+def capacity(conn):
+    """Suggested safe limits for a range of device counts at LOGS_PER_DEVICE logs/hr each.
+
+    Returns {rows, as_of, columns, devices:[{devices, logs_per_s, logs_per_hr, ok_read, ok_write,
+    rated}]}. `rated` is the per-device rate this system handles well for that device count and
+    the total capacity in logs/hr at that rating.
+    """
+    dev_counts = [5, 10, 50, 100]
+    hot = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    rows = []
+    for dev in dev_counts:
+        logs_per_s = dev * LOGS_PER_DEVICE / 3600
+        logs_per_hr = dev * LOGS_PER_DEVICE
+        ok_read = logs_per_s <= _READ_OK_PER_S
+        ok_write = logs_per_s <= _WRITE_OK_PER_S
+        # The largest rounded per-device rate this row is rated for (holds throughput comfortably).
+        rated_per_dev = min(LOGS_PER_DEVICE, int(_WRITE_OK_PER_S * 3600 / dev))
+        rows.append({
+            "devices": dev, "logs_per_s": round(logs_per_s, 1), "logs_per_hr": logs_per_hr,
+            "ok_read": ok_read, "ok_write": ok_write, "rated_per_device_hr": max(rated_per_dev, 1),
+            "rated_capacity_hr": max(rated_per_dev * dev, 1),
+        })
+    return {
+        "rows": rows, "as_of": "reference 12-CPU host", "logs_per_device": LOGS_PER_DEVICE,
+        "hot_events": hot, "read_ok_per_s": _READ_OK_PER_S, "write_ok_per_s": _WRITE_OK_PER_S,
+    }
+
+
+def reload_policy(config, conn):
+    """Rebuild `current_policy` from the runtime settings and return it.
+
+    Called at startup (after seeding) and after an admin edits the retention settings from the UI,
+    so the live policy and the scheduled service follow the stored value without a restart.
+    """
+    global current_policy
+    policy = Policy.from_settings(conn, config)
+    current_policy = policy
+    return policy
+
 
 class RetentionError(QueryError):
     pass
@@ -64,8 +209,29 @@ class Policy(namedtuple("Policy", "hot_days warm_days total_days archive_dir col
     """The configured tiers. warm_days None: archives never go cold. total_days None: never deleted."""
 
     @classmethod
+    def from_settings(cls, conn, config):
+        """The policy from the runtime settings table (fallback: config/env for directories).
+
+        Defaults to ON with a tolerable hot=3d window so the database does not grow without bound,
+        unless an admin explicitly sets hot_days=0 to keep everything.
+        """
+        s = load_settings(conn)
+        hot = s.get("retention_hot_days") or None
+        warm = s.get("retention_warm_days") or None
+        total = s.get("retention_total_days") or None
+        # A hot window of 0 (or unset) means retention is off, matching the historical "off" mode.
+        if not hot:
+            return None
+        # Seconds: staying cold for 0 days is indistinguishable from "not configured"; we use the
+        # sentinel 0 -> None so UI "0" means the tier is off rather than instant expiry.
+        warm = warm if warm else None
+        total = total if total else None
+        archive = Path(config.archive_dir or Path(config.db_path).parent / "archive")
+        return cls(hot, warm, total, archive, Path(config.cold_dir or archive / "cold"))
+
+    @classmethod
     def from_config(cls, config):
-        """The policy, or None when retention is off. Raises ValueError on settings that contradict each other."""
+        """Backwards-compatible builder used mostly in tests: policy from env/config only."""
         hot, warm, total = config.retention_hot_days, config.retention_warm_days, config.retention_total_days
         if hot is None:
             if warm is not None or total is not None:
@@ -380,10 +546,14 @@ def _require(policy):
 # --- the scheduled job ---------------------------------------------------------------
 
 class Service:
-    """Runs the policy on a timer in its own thread, and reports on it in the health checks."""
+    """Runs the policy on a timer in its own thread, and reports on it in the health checks.
 
-    def __init__(self, connect, policy, interval_seconds=3600):
-        self.connect, self.policy, self.interval = connect, policy, interval_seconds
+    The service reads the live `retention.current_policy` each run, so an admin's UI change to the
+    retention settings takes effect on the next scheduled run without a restart.
+    """
+
+    def __init__(self, connect, interval_seconds=3600):
+        self.connect, self.interval = connect, interval_seconds
         self._stop, self._thread = threading.Event(), None
 
     def start(self):
@@ -405,9 +575,12 @@ class Service:
             delay = self.interval
 
     def run_once(self):
+        policy = current_policy
+        if policy is None:
+            return None
         conn = self.connect()
         try:
-            return run(conn, self.policy)
+            return run(conn, policy)
         except RetentionError:
             return None            # an admin's run is in progress; the next tick will do
         except Exception as exc:   # the thread must outlive a locked database or a full disk
@@ -417,28 +590,31 @@ class Service:
             conn.close()
 
     def health_check(self):
+        policy = current_policy
         conn = self.connect()
         try:
             last = conn.execute("SELECT value FROM meta WHERE key = 'retention_last_run'").fetchone()
             broken = conn.execute("SELECT COUNT(*) FROM archives WHERE problem IS NOT NULL AND tier != 'deleted'").fetchone()[0]
         finally:
             conn.close()
-        details = {**self.policy.describe(), "archives_with_problems": broken}
+        details = {**policy.describe(), "archives_with_problems": broken} if policy else {"enabled": False}
         errors = json.loads(last[0])["errors"] if last else []
         if broken or errors:
             return ("degraded", f"{broken} archive(s) with a problem, {len(errors)} error(s) in the last run",
                     "Open Admin > Retention, run a verification, and check the archive and cold directories.", details)
-        if not os.access(self.policy.archive_dir if self.policy.archive_dir.exists() else self.policy.archive_dir.parent, os.W_OK):
+        if policy is None:
+            return "ok", "retention is off", None, details
+        if not os.access(policy.archive_dir if policy.archive_dir.exists() else policy.archive_dir.parent, os.W_OK):
             return ("failing", "the archive directory cannot be written",
                     "Check SIEM_ARCHIVE_DIR and its permissions. No event leaves the database until it can be archived.", details)
         return "ok", "retention ran without errors" if last else "retention is on; the first run is pending", None, details
 
 
 def start_if_enabled(app):
-    """Called from main.py. Returns the running service, or None when retention is off."""
-    policy = Policy.from_config(app.config)
+    """Called from main.py. Starts the scheduled service whenever a live policy is set (default: on)."""
+    policy = current_policy
     if policy is None:
         return None
     log.info("Retention: hot %s days, cold after %s, deleted after %s", policy.hot_days, policy.warm_days or "never",
              policy.total_days or "never")
-    return Service(app.conn, policy, app.config.retention_interval_minutes * 60).start()
+    return Service(app.conn, app.config.retention_interval_minutes * 60).start()

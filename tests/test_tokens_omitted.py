@@ -10,6 +10,7 @@ the cap by id still works.
 import json
 import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from watchpost.auth import list_api_tokens
@@ -126,6 +127,27 @@ class TokensOmittedApiTests(ServerTestCase):
         with sqlite3.connect(self.db_path) as db:
             revoked = db.execute("SELECT revoked_at FROM api_tokens WHERE id = 1").fetchone()[0]
         self.assertIsNotNone(revoked)
+
+    def test_only_a_dead_token_can_be_removed_from_the_list(self):
+        self._load(_fill(3))
+        admin = self.client("admin")
+        status, _body, _ = admin.post("/api/tokens/1/remove")
+        self.assertEqual(status, 404)
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("UPDATE api_tokens SET revoked_at = '2026-06-01T00:00:00.000Z' WHERE id = 1")
+            db.execute("UPDATE api_tokens SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = 2")
+            db.execute("UPDATE api_tokens SET expires_at = '2999-01-01T00:00:00.000Z' WHERE id = 3")
+        for token_id, expected in ((1, 200), (2, 200), (3, 404), (1, 404)):
+            status, body, _ = admin.post(f"/api/tokens/{token_id}/remove")
+            self.assertEqual(status, expected, (token_id, body))
+        status, listed, headers = admin.get("/api/tokens")
+        self.assertEqual(status, 200, listed)
+        self.assertEqual([row["id"] for row in listed], [3])
+        self.assertEqual(headers[OMITTED], "0")
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM api_tokens").fetchone()[0], 3)
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM audit_log WHERE action = 'api_token_removed'").fetchone()[0], 2)
 
     def test_a_rejected_request_does_not_send_the_header(self):
         self._load(_fill(101))

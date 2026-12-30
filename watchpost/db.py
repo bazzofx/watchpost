@@ -213,7 +213,8 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     revoked_at TEXT,
     role TEXT NOT NULL DEFAULT 'analyst',
     capabilities TEXT NOT NULL DEFAULT '["ingest"]',
-    expires_at TEXT
+    expires_at TEXT,
+    hidden_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -669,6 +670,8 @@ ADDED_COLUMNS = [
     ("api_tokens", "role", "TEXT NOT NULL DEFAULT 'analyst'"),
     ("api_tokens", "capabilities", "TEXT NOT NULL DEFAULT '[\"ingest\"]'"),
     ("api_tokens", "expires_at", "TEXT"),
+    # A revoked or expired token an admin removed from the list; the row stays as history.
+    ("api_tokens", "hidden_at", "TEXT"),
     # 15.0: reviewed fields that replace a rule's built-in alert deduplication key.
     ("rules", "grouping", "TEXT NOT NULL DEFAULT '[]'"),
     ("rule_history", "grouping", "TEXT NOT NULL DEFAULT '[]'"),

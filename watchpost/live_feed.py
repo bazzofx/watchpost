@@ -1,10 +1,11 @@
-"""The Live Feed UI and the HQ location: two display settings an admin changes on the Admin page.
+"""The Live Feed UI, the HQ location and the globe spin: display settings an admin changes under Admin > UI.
 
 - `live_feed_ui`: when on, the dashboard globe draws a stream from each country whose public addresses appear
   as the source of recently received logs to HQ. Off by default.
 - `hq_country`: the country HQ is drawn in. Empty keeps the original demo site.
+- `globe_spin`: whether the dashboard globe turns by itself. On by default.
 
-Both change drawings only. Rules, alerts and the synthetic geo table (geo.py) never read them.
+All change drawings only. Rules, alerts and the synthetic geo table (geo.py) never read them.
 """
 
 import threading
@@ -19,7 +20,7 @@ WINDOW_MINUTES = 60
 SCAN_LIMIT = 50000      # newest events considered, so a busy hour cannot slow the dashboard
 COUNTRY_LIMIT = 30      # streams drawn; the rest are counted in countries_omitted
 CACHE_SECONDS = 2.0
-_KEYS = {"enabled": "live_feed_ui", "hq": "hq_country"}
+_KEYS = {"enabled": "live_feed_ui", "hq": "hq_country", "spin": "globe_spin"}
 _RANK = {name: rank for rank, name in RANK_SEVERITY.items()}
 _cache = {}
 _lock = threading.Lock()
@@ -31,9 +32,10 @@ class LiveFeedError(Exception):
 
 def get_settings(conn):
     rows = {r["key"]: r["value"] for r in conn.execute(
-        "SELECT key, value FROM settings WHERE key IN (?, ?)", tuple(_KEYS.values()))}
+        "SELECT key, value FROM settings WHERE key IN (?, ?, ?)", tuple(_KEYS.values()))}
     hq = rows.get(_KEYS["hq"], "")
-    return {"enabled": rows.get(_KEYS["enabled"]) == "1", "hq": hq if hq in geocountry.COUNTRIES else ""}
+    return {"enabled": rows.get(_KEYS["enabled"]) == "1", "hq": hq if hq in geocountry.COUNTRIES else "",
+            "spin": rows.get(_KEYS["spin"]) != "0"}
 
 
 def hq_site(code):
@@ -54,19 +56,22 @@ def overview(conn):
 
 
 def save_settings(conn, data, actor):
-    if set(data) != set(_KEYS):
-        raise LiveFeedError("expected enabled and hq")
+    if set(data) - {"spin"} != {"enabled", "hq"}:
+        raise LiveFeedError("expected enabled, hq and optionally spin")
     enabled, hq = data["enabled"], data["hq"]
+    spin = data.get("spin", get_settings(conn)["spin"])
+    if not isinstance(spin, bool):
+        raise LiveFeedError("spin must be true or false")
     if not isinstance(enabled, bool):
         raise LiveFeedError("enabled must be true or false")
     if not isinstance(hq, str) or (hq and hq not in geocountry.COUNTRIES):
         raise LiveFeedError("hq must be a country code from the list, or empty for the demo site")
     with transaction(conn):
-        for field, value in (("enabled", str(int(enabled))), ("hq", hq)):
+        for field, value in (("enabled", str(int(enabled))), ("hq", hq), ("spin", str(int(spin)))):
             conn.execute("INSERT INTO settings(key, value, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO "
                          "UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
                          (_KEYS[field], value, now_iso(), actor))
-        audit(conn, actor, "live_feed_settings_updated", hq or "demo site", {"live_feed_ui": enabled})
+        audit(conn, actor, "live_feed_settings_updated", hq or "demo site", {"live_feed_ui": enabled, "globe_spin": spin})
     return overview(conn)
 
 
@@ -97,7 +102,8 @@ def _traffic(conn):
 def snapshot(conn, config):
     """What the globe draws. The traffic is counted at most once per CACHE_SECONDS, and not at all when off."""
     settings = get_settings(conn)
-    result = {"enabled": settings["enabled"], "hq": hq_site(settings["hq"]), "window_minutes": WINDOW_MINUTES,
+    result = {"enabled": settings["enabled"], "spin": settings["spin"], "hq": hq_site(settings["hq"]),
+              "window_minutes": WINDOW_MINUTES,
               "countries": [], "countries_omitted": 0, "events_unknown": 0}
     if not settings["enabled"]:
         return result

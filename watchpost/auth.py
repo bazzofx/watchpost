@@ -680,13 +680,14 @@ def list_api_tokens(conn, limit=TOKEN_LIST_LIMIT):
 
     The second value is 0 when the list fits, including an empty table.
     A later created_at on a lower id is the one left out. A revoked row
-    in the page keeps revoked_at. The rows never include the secret or
-    its hash. Callers that return the bare array send that count as
+    in the page keeps revoked_at. A token an admin removed from the list
+    is neither a row nor part of that count. The rows never include the
+    secret or its hash. Callers that return the bare array send that count as
     X-Watchpost-Omitted.
     """
-    total = conn.execute("SELECT COUNT(*) FROM api_tokens").fetchone()[0]
+    total = conn.execute("SELECT COUNT(*) FROM api_tokens WHERE hidden_at IS NULL").fetchone()[0]
     rows = [row_to_dict(r, json_fields=("capabilities",)) for r in conn.execute(
-        "SELECT " + _TOKEN_LIST_COLUMNS + " FROM api_tokens ORDER BY id DESC LIMIT ?", (limit,))]
+        "SELECT " + _TOKEN_LIST_COLUMNS + " FROM api_tokens WHERE hidden_at IS NULL ORDER BY id DESC LIMIT ?", (limit,))]
     return rows, total - len(rows)
 
 
