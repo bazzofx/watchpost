@@ -739,15 +739,86 @@ async function alerts() {
           i.stages.length ? el("span", { class: "stages" }, i.stages.map((t) => pill(t, "stage"))) : "—",
           { num: i.alert_count }, status(i.status), stamp(i.last_seen)] })),
         (r) => go("incidents", r.id), null, "No active incidents.")),
-    filterToggle, form, el("div", { class: "card", "data-kbd-list": "alerts" }, table(
-    ["Severity", "Alert", "Rule", "Status", "Events", "Last seen"],
-    list.map((a) => ({ id: a.id, cells: [sev(a.severity), el("span", { class: "alert-title", title: a.title }, a.title), el("code", {}, a.rule_id),
-      el("span", { class: "cell-stack" }, status(a.status),
-        a.disposition ? el("span", { class: "disp" }, a.disposition.replace("_", " ")) : null, slaBadge(a.sla_breach)),
-      { num: a.event_count }, stamp(a.last_seen)] })),
-    (r) => go("alerts", r.id), "alert-results",
-    alertQueueCanReset(params) ? "No alerts match these filters. Change the status or severity to widen the queue." : "No alerts have been recorded.")));
+    filterToggle, form, el("div", { class: "card", "data-kbd-list": "alerts" },
+      bulkAlertBar(),
+      alertResultsTable(list, alertQueueCanReset(params) ? "No alerts match these filters. Change the status or severity to widen the queue." : "No alerts have been recorded.")));
   restoreSelection(`[data-kbd-list] tr[data-id="${state.restore}"]`);
+}
+
+// Bulk close from the alert queue: tick rows, then resolve them together. Analysts and admins.
+const selectedAlerts = new Set();
+const bulkAlertToggle = (a) => el("label", { class: "check-line bulk-check", "aria-label": `Select alert ${a.id}: ${a.title}` },
+  el("input", { type: "checkbox", checked: selectedAlerts.has(a.id),
+    onclick: (ev) => { ev.stopPropagation(); toggleBulkAlert(a.id, ev.currentTarget.checked); } }));
+function toggleBulkAlert(id, on) {
+  if (on) selectedAlerts.add(id); else selectedAlerts.delete(id);
+  const bar = $("#bulk-alert-bar");
+  const count = bar?.querySelector("#bulk-alert-count");
+  if (count) count.textContent = `${selectedAlerts.size.toLocaleString()} selected`;
+  const resolve = bar?.querySelector("#bulk-alert-resolve");
+  if (resolve) resolve.disabled = selectedAlerts.size === 0;
+}
+function bulkAlertBar() {
+  const bar = el("div", { id: "bulk-alert-bar", class: "bulk-bar" },
+    el("span", { id: "bulk-alert-count", class: "muted" }, `${selectedAlerts.size.toLocaleString()} selected`),
+    el("div", { class: "row" },
+      can("analyst") ? el("button", { id: "bulk-alert-resolve", disabled: selectedAlerts.size === 0, onclick: () => bulkResolveDialog() }, "Resolve selected…") : null,
+      can("analyst") ? el("button", { type: "button", class: "ghost", disabled: selectedAlerts.size === 0,
+        onclick: () => { selectedAlerts.clear(); guarded(alerts); } }, "Clear selection") : null));
+  if (!can("analyst")) bar.append(el("span", { class: "muted" }, "Select rows to bulk-resolve them. You are read-only."));
+  return bar;
+}
+function alertResultsTable(list, emptyMessage) {
+  const headings = ["Select", "Severity", "Alert", "Rule", "Status", "Events", "Last seen"];
+  if (!list.length) return el("p", { class: "table-empty muted" }, emptyMessage);
+  return el("div", { class: "table-wrap alert-results" },
+    el("table", {},
+      el("thead", {}, el("tr", {}, headings.map((h) => el("th", { scope: "col" }, h)))),
+      el("tbody", {}, list.map((a) => {
+        const row = el("tr", { class: "clickable", tabindex: "0", "data-id": a.id,
+          onclick: () => go("alerts", a.id), onkeydown: (ev) => {
+            if (ev.target !== ev.currentTarget || (ev.key !== "Enter" && ev.key !== " ")) return;
+            ev.preventDefault(); go("alerts", a.id);
+          } },
+          el("td", {}, bulkAlertToggle(a)),
+          el("td", {}, sev(a.severity)),
+          el("td", {}, el("span", { class: "alert-title", title: a.title }, a.title)),
+          el("td", {}, el("code", {}, a.rule_id)),
+          el("td", {}, el("span", { class: "cell-stack" }, status(a.status),
+            a.disposition ? el("span", { class: "disp" }, a.disposition.replace("_", " ")) : null, slaBadge(a.sla_breach))),
+          el("td", { class: "num" }, a.event_count),
+          el("td", {}, stamp(a.last_seen)));
+        return row;
+      }))));
+}
+function bulkResolveDialog() {
+  const ids = [...selectedAlerts].sort((a, b) => a - b);
+  const form = el("form", {},
+    el("h2", {}, "Resolve selected alerts"),
+    el("p", {}, `Mark ${countText(ids.length, "alert")} as resolved.`),
+    el("label", {}, "Verdict (feeds rule performance tracking)", el("select", { name: "disposition", required: true },
+      el("option", { value: "true_positive" }, "True positive — real malicious activity"),
+      el("option", { value: "false_positive" }, "False positive — rule fired on legitimate activity"),
+      el("option", { value: "benign" }, "Benign — real but expected/authorized"))),
+    el("label", {}, "Resolution note (applied to each)", el("textarea", { name: "note", maxlength: 5000 })),
+    el("div", { class: "row" }, el("button", { type: "submit" }, "Resolve"),
+      el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    const disposition = f.get("disposition"), note = f.get("note") || null;
+    $("#modal").close();
+    let done = 0;
+    for (const id of ids) {
+      try { await api(`/api/alerts/${id}/status`, { method: "POST", body: { status: "resolved", disposition, note } }); done++; }
+      catch { /* keep going; count what resolved */ }
+    }
+    toast(`${countText(done, "alert")} resolved as ${disposition.replace("_", " ")}`);
+    selectedAlerts.clear();
+    guarded(alerts);
+  });
+  $("#modal-body").replaceChildren(form);
+  openModal();
 }
 
 async function alertDetail(id) {
@@ -765,6 +836,9 @@ async function alertDetail(id) {
     if (a.status === "open") actions.append(el("button", { onclick: () => setStatus(id, { status: "investigating" }) }, "Start investigating"));
     if (a.status !== "resolved") actions.append(el("button", { onclick: () => resolveDialog(id) }, "Resolve…"));
     else actions.append(el("button", { class: "ghost", onclick: () => setStatus(id, { status: "open" }) }, "Reopen"));
+  }
+  if (can("admin") && (a.evidence || []).some((x) => x.host)) {
+    actions.append(el("button", { class: "ghost", onclick: () => guarded(() => alertExceptionDialog(a)) }, "Add exception to endpoint…"));
   }
   actions.append(reportLinks("alerts", id));
   const noteForm = can("analyst") ? el("form", {},
@@ -1222,6 +1296,102 @@ function resolveDialog(id) {
   });
   $("#modal-body").replaceChildren(form);
   openModal();
+}
+
+// Admin: add an endpoint exception for the rule that fired, seeded from the alert's IoC and
+// targeted at the endpoint that generated it. Reuses the Endpoints page's exception contract
+// (watchpost/endpoints.add_exceptions via POST /api/endpoints/exceptions). An investigation note
+// is added to the alert so the exception stays visible here too.
+async function alertExceptionDialog(alert) {
+  const hosts = [...new Set((alert.evidence || []).map((x) => x.host).filter(Boolean))];
+  const seed = (alert.evidence && alert.evidence[0]) || {};
+  const confirmBox = confirmTruePositive();
+  const error = el("p", { class: "error", role: "alert" });
+  const form = el("form", {}, el("h2", {}, "Add exception to endpoint"));
+  if (!hosts.length) {
+    form.append(
+      el("p", { class: "error" }, "This alert's evidence names no endpoint host, so no endpoint exception can be targeted."),
+      el("div", { class: "row" }, el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Close")));
+    $("#modal-body").replaceChildren(form);
+    openModal();
+    return;
+  }
+  let host = hosts[0];
+  const renderExceptionForm = (e) => {
+    if (!e) {
+      form.replaceChildren(el("h2", {}, "Add exception to endpoint"),
+        el("p", { class: "error" }, "Could not load this endpoint's exception options. Restart Watchpost if the Endpoints page is newer than this running server."),
+        el("div", { class: "row" }, el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Close")));
+      return;
+    }
+    const rule = el("select", { name: "rule_id", required: true }, e.rules.map((r) => el("option", { value: r.id }, r.name)));
+    const ruleKnown = e.rules.some((r) => r.id === alert.rule_id);
+    if (ruleKnown) rule.value = alert.rule_id;
+    const field = (name, label, attrs = {}) => el("label", {}, label,
+      el("input", { name, ...attrs, value: seed[name] ?? "" }));
+    // A host select only when the alert spans several endpoints; otherwise it is fixed.
+    const hostRow = hosts.length > 1
+      ? el("label", {}, "Endpoint (the server that generated this alert)",
+          el("select", { name: "host", required: true }, hosts.map((h) => el("option", { value: h }, h))))
+      : el("input", { type: "hidden", name: "host", value: host });
+    form.replaceChildren(
+      el("h2", {}, "Add exception to endpoint"),
+      el("p", { class: "muted" }, `${EXCEPTION_NOTE} The fields are filled from this alert's indications of compromise; you can edit them. All filled conditions must match.`),
+      hostRow,
+      el("label", {}, "Rule", rule,
+        ruleKnown ? null : el("span", { class: "muted" }, " The rule that fired here cannot take an endpoint exception (it is disabled or uses tuning exceptions on the Rules page); pick another or close.")),
+      field("dest_ip", "Destination address or network", { class: "mono", maxlength: 64, placeholder: "e.g. 91.189.91.0/24" }),
+      field("dest_port", "Destination port", { type: "number", min: 1, max: 65535 }),
+      field("src_ip", "Source address or network", { class: "mono", maxlength: 64 }),
+      field("user", "Account", { maxlength: 256 }),
+      ...exceptionTail(e), confirmBox, error,
+      el("div", { class: "row" }, el("button", { type: "submit" }, "Add to exception"),
+        el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
+    const hostSelect = form.querySelector("select[name='host']");
+    if (hostSelect) {
+      hostSelect.addEventListener("change", () => {
+        host = hostSelect.value;
+        guarded(load);
+      });
+    }
+  };
+  const load = async () => {
+    let e;
+    try { e = await api(`/api/endpoints?host=${encodeURIComponent(host)}`); }
+    catch { e = null; }
+    // Always allow the alert's own rule so the exception is meaningful, but the server still
+    // refuses rules that truly cannot take an endpoint exception.
+    if (e && !e.rules.some((r) => r.id === alert.rule_id)) e.rules = [{ id: alert.rule_id, name: alert.rule?.name ?? alert.rule_id }, ...e.rules];
+    renderExceptionForm(e);
+  };
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    const conditions = {};
+    for (const k of ["dest_ip", "src_ip", "user"]) if (String(f.get(k) ?? "").trim()) conditions[k] = String(f.get(k)).trim();
+    if (f.get("dest_port")) conditions.dest_port = Number(f.get("dest_port"));
+    const chosenHost = (f.get("host") || host);
+    let out;
+    try {
+      out = await api("/api/endpoints/exceptions", { method: "POST", body: { host: chosenHost, origin: "manual",
+        reason: f.get("reason"), days: Number(f.get("days")), acknowledge_true_positive: confirmBox.firstChild.checked,
+        exceptions: [{ rule_id: f.get("rule_id"), conditions }] } });
+    } catch (err) {
+      error.textContent = err.message;
+      if (err.status === 409 && /true positive/.test(err.message)) confirmBox.hidden = false;
+      return;
+    }
+    $("#modal").close();
+    toast(`${countText(out.created.length, "exception")} added to ${chosenHost}`);
+    const note = `Added an endpoint exception to ${chosenHost} for rule ${f.get("rule_id")} matching ${conditionText(conditions)}: ${f.get("reason")}`;
+    guarded(async () => {
+      try { await api(`/api/alerts/${alert.id}/notes`, { method: "POST", body: { body: note } }); } catch { /* note is best effort */ }
+      alertDetail(alert.id);
+    });
+  });
+  $("#modal-body").replaceChildren(form);
+  openModal();
+  load();
 }
 
 // ---------- events ----------

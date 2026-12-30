@@ -1073,7 +1073,7 @@ body[data-view="admin"] .sessions button.danger:focus-visible {
       overflow-wrap: anywhere;
     }
     .alert-results code, .alert-results .cell-stack .pill { white-space: normal; overflow-wrap: anywhere; }
-    body[data-view="alerts"] #view > .card[data-kbd-list] .alert-results :is(th, td):is(:first-child, :nth-child(5), :last-child) {
+    body[data-view="alerts"] #view > .card[data-kbd-list] .alert-results :is(th, td):is(:nth-child(2), :nth-child(6), :last-child) {
       white-space: nowrap;
     }
   }
@@ -1193,18 +1193,22 @@ body[data-view="admin"] .sessions button.danger:focus-visible {
     box-shadow: none;
     overflow-wrap: anywhere;
   }
-  .alert-results td:nth-child(2) { flex: 1; }
+  .alert-results td:nth-child(3) { flex: 1; }
   .alert-results .alert-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     white-space: normal; overflow: hidden; line-height: 1.35; }
-  .alert-results :is(th, td):nth-child(3) { display: none; }
+  .alert-results :is(th, td):nth-child(4) { display: none; }
   /* Put the overdue flag after the title, with status, count and time on the next line. */
-  .alert-results td:nth-child(4), body[data-view="alerts"] .alert-results .cell-stack { display: contents; }
+  .alert-results td:nth-child(5), body[data-view="alerts"] .alert-results .cell-stack { display: contents; }
   .alert-results .sla-badge > span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .alert-results tr.clickable::after { content: ""; order: 1; flex-basis: 100%; }
-  .alert-results .cell-stack > .pill:not(.sla-badge), .alert-results td:nth-child(n+5) { order: 2; margin-top: 5px; align-self: center; }
-  .alert-results td:nth-child(5)::before { content: "Events "; }
+  .alert-results .cell-stack > .pill:not(.sla-badge), .alert-results td:nth-child(n+6) { order: 2; margin-top: 5px; align-self: center; }
+  .alert-results td:nth-child(6)::before { content: "Events "; }
   .alert-results td:last-child { margin-left: auto; }
   body[data-view="alerts"] .alert-results .stamp { flex-direction: row; align-items: baseline; gap: 4px; }
+  /* The select checkbox stays a compact leading cell; it does not stretch with the title. */
+  .alert-results .bulk-check { margin: 0; width: auto; }
+  .alert-results .bulk-check input { margin: 0; }
+  body[data-view="alerts"] .alert-results td:first-child { flex: none; align-self: flex-start; }
   /* Detail columns keep their tracks and scroll inside the card. */
   body[data-view="alerts"] .split .table-wrap table,
   body[data-view="incidents"] .split .table-wrap table { min-width: 700px; }
@@ -1232,6 +1236,12 @@ body[data-view="admin"] .sessions button.danger:focus-visible {
 }
 #view .table-wrap tr.clickable:focus-visible,
 #view .table-wrap tr.kbd-selected:focus { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+
+/* Bulk resolve toolbar above the alert queue. */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.bulk-bar .row { flex-wrap: wrap; margin: 0; }
+.bulk-check { white-space: nowrap; }
+.bulk-check input { margin: 0; width: 18px; height: 18px; }
 
 .session-label { display: none; }
 @media (max-width: 760px) {
