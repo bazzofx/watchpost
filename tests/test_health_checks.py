@@ -173,11 +173,11 @@ class SuppressionTests(Base):
         self.assertEqual((pattern["parent_exe"], pattern["recommendation"]["decision"]),
                          ("/usr/sbin/nginx", "Review"))
 
-    def test_a_manual_exception_never_reaches_a_kept_program(self):
+    def test_an_unconfirmed_manual_exception_does_not_reach_a_kept_program(self):
         args = list(SHELL)
-        with self.assertRaisesRegex(endpoints.EndpointError, "cannot be suppressed"):
+        with self.assertRaisesRegex(endpoints.EndpointError, "confirm it"):
             process_learning.add_exception(self.conn, "web01", {"exe": "/usr/bin/dash", "args": args,
-                                                                "parent": "/usr/sbin/runc"}, "health", 30, "admin", True)
+                                                                "parent": "/usr/sbin/runc"}, "health", 30, "admin")
         conditions = json.dumps({"exe": "/usr/bin/dash", "args": args, "parent": "/usr/sbin/runc"})
         self.conn.execute("INSERT INTO process_exceptions(host, conditions, reason, origin, created_at, created_by,"
                           " expires_at) VALUES ('web01',?,'by hand','manual','x','x','2999-01-01T00:00:00Z')",
@@ -197,8 +197,8 @@ class SuppressionTests(Base):
         endpoints.finish_learning(self.conn, period["id"], "admin")
         pattern = self.by_exe("/usr/bin/dash")
         self.assertEqual(pattern["recommendation"]["decision"], "Keep")
-        with self.assertRaisesRegex(endpoints.EndpointError, "cannot be suppressed"):
-            process_learning.approve(self.conn, "web01", [pattern["id"]], "health", 30, "admin", True)
+        with self.assertRaisesRegex(endpoints.EndpointError, "confirm it"):
+            process_learning.approve(self.conn, "web01", [pattern["id"]], "health", 30, "admin")
 
     def test_relearning_unblocks_a_pattern_learned_under_the_old_rule(self):
         for table in ("process_patterns", "process_groups"):

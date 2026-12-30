@@ -3410,17 +3410,20 @@ const commandText = (args) => args.map((a) => (a === "" || /\s/.test(a) ? JSON.s
 const userText = (c) => ["uid", "euid", "auid"].filter((k) => c[k] !== undefined && c[k] !== null)
   .map((k) => `${k} ${c[k] === 4294967295 ? "unset" : c[k]}`).join(", ");
 const matchText = (c) => [`program ${c.exe}`, `arguments ${JSON.stringify(c.args)}`, userText(c),
-  "cwd" in c ? `folder ${c.cwd}` : "", c.parent ? `started by ${c.parent}` : "", "subject" in c ? `security label ${c.subject ?? "none"}` : "", c.comm ? `name ${c.comm}` : ""]
+  "cwd" in c ? `folder ${c.cwd}` : "", c.parent ? `started by ${c.parent}` : "", "subject" in c ? `security label ${c.subject ?? "none"}` : "", c.comm ? `name ${c.comm}` : "",
+  c.task_dir ? `container runtime folder ${c.task_dir}` : "", c.normalised ? "any value where one changes every run" : "",
+  c.outcome ? `result ${c.outcome}` : "", c.override ? "excluded although the advice is to keep it" : ""]
   .filter(Boolean).join("; ");
-const confirmInterpreter = () => el("label", { class: "check-line", hidden: true },
-  el("input", { type: "checkbox", name: "interpreter" }), "This program runs other code that its arguments may not show. I know what it runs.");
+// Asked when the advice is against excluding, the command runs other code, or its values change every run.
+const confirmExclusion = () => el("label", { class: "check-line", hidden: true },
+  el("input", { type: "checkbox", name: "confirmed" }), "Excluded events are never stored and cannot be recovered. I have read the warnings and want to exclude this.");
 
 function manualProcessDialog(e, limits) {
-  const confirmBox = confirmInterpreter();
+  const confirmBox = confirmExclusion();
   const error = el("p", { class: "error", role: "alert" });
   const form = el("form", {},
     el("h2", {}, `Add process exception: ${e.host}`),
-    el("p", { class: "muted" }, "Executions with exactly this program and these arguments are not stored. Failed or unusual ones are still kept."),
+    el("p", { class: "muted" }, "Executions with exactly this program and these arguments are not stored. Failed ones are still kept. You are asked to confirm when the advice is to keep the command."),
     el("label", {}, "Program (full path)", el("input", { name: "exe", class: "mono", required: true, placeholder: "/usr/bin/pg_isready" })),
     el("label", {}, "Arguments, one per line, the program name first", el("textarea", { name: "args", class: "mono", rows: 4, required: true })),
     el("label", {}, "User number (uid, optional)", el("input", { name: "uid", type: "number", min: 0 })),
@@ -3442,7 +3445,7 @@ function manualProcessDialog(e, limits) {
       $("#modal").close(); toast("Exception added"); guarded(() => endpointDetail(e.host));
     } catch (err) {
       error.textContent = err.message;
-      if (err.status === 409 && /runs other code/.test(err.message)) confirmBox.hidden = false;
+      if (err.status === 409 && /confirm it/.test(err.message)) confirmBox.hidden = false;
     }
   });
   $("#modal-body").replaceChildren(form);
@@ -3456,7 +3459,7 @@ const tagPills = (r) => (r?.tags || []).flatMap((t) => [" ", pill(t, "tag")]);
 const contextLines = (r) => (r?.global_rule
   ? el("small", { class: "muted" }, `Global rule: ${r.global_rule}. This context: recognised health check, ${r.decision}.`) : null);
 const suppressionText = (decision, approved) => (approved ? "Enabled: matching executions are not stored"
-  : decision === "Keep" ? "Not possible: always stored" : "Not enabled: administrator approval required");
+  : decision === "Keep" ? "Not enabled: advised to keep, an administrator can still exclude it" : "Not enabled: administrator approval required");
 const groupTitle = (g) => (g.operation ? `${g.name} ${g.operation}` : g.name);
 // The values that were replaced to make the group are marked in each original command.
 const markedCommand = (o) => el("code", {}, o.args.flatMap((a, i) => [i ? " " : "",
@@ -3506,12 +3509,22 @@ function processGroups(p) {
     ...p.groups.items.map((g) => processGroup(g, p.host))];
 }
 
-function processPatterns(e, p) {
-  // Always-stored commands that a group above already shows would only repeat it.
-  const grouped = new Set((p.groups?.items || []).map((g) => g.id));
-  const listed = p.patterns.filter((x) => !(x.blocked && grouped.has(x.group_id)));
-  if (p.patterns.length && !listed.length) return el("p", { class: "muted" }, "Nothing to decide: every command seen is always stored.");
-  if (!listed.length) return el("p", { class: "muted" }, p.learning ? "No process execution has been seen yet." : "Start learning to see which processes this server runs.");
+// Approving redraws the page, so the open tab is kept here.
+let processTab = "Candidate";
+
+// One tab per advice, in the advice's colour. The advice never limits what can be chosen.
+function processLists(e, p) {
+  if (!p.patterns.length) return el("p", { class: "muted" }, p.learning ? "No process execution has been seen yet." : "Start learning to see which processes this server runs.");
+  // A server older than this page sends no advice.
+  if (!p.advice) return processPatterns(e, p, p.patterns);
+  return tabs(Object.keys(ADVICE_PILL).reverse().map((name) => ({ id: name,
+    label: pill(`${name} (${p.advice[name].toLocaleString()})`, ADVICE_PILL[name]),
+    content: processPatterns(e, p, p.patterns.filter((x) => x.recommendation.decision === name)) })),
+  { active: processTab, onSelect: (id) => { processTab = id; }, label: "Recommendation", base: "process-tab" });
+}
+
+function processPatterns(e, p, listed) {
+  if (!listed.length) return el("p", { class: "muted" }, "No command here.");
   const admin = can("admin") && p.stage !== "learning";
   const boxes = listed.map((x) => (can("admin") && x.status !== "approved"
     ? el("input", { type: "checkbox", "aria-label": `Select ${commandText(x.args)}` }) : null));
@@ -3520,23 +3533,24 @@ function processPatterns(e, p) {
     tagPills(x.recommendation), el("small", { class: "muted" }, ` ${x.recommendation.reason}`)), contextLines(x.recommendation),
     el("small", { class: "muted" }, `Suppression: ${suppressionText(x.recommendation.decision, x.status === "approved")}.`)] : null);
   const chosen = () => listed.filter((_, i) => boxes[i]?.checked);
-  const confirmBox = confirmInterpreter();
+  // A row can stand for several patterns that differ only in generated values.
+  const chosenIds = () => chosen().flatMap((x) => x.ids || [x.id]);
+  const confirmBox = confirmExclusion();
   const approve = el("button", { type: "submit" }, "Approve and stop storing");
   const reject = el("button", { type: "button", class: "ghost", onclick: () => endpointAction(e.host, "/api/endpoints/process/reject",
-    { host: e.host, pattern_ids: chosen().map((x) => x.id) }, (r) => `${countText(r.rejected, "pattern")} rejected`) }, "Reject");
-  const forget = el("button", { type: "button", class: "ghost", onclick: () => removeLearned(e.host, { pattern_ids: chosen().map((x) => x.id) }) }, "Remove from learning");
+    { host: e.host, pattern_ids: chosenIds() }, (r) => `${countText(r.rejected, "pattern")} rejected`) }, "Reject");
+  const forget = el("button", { type: "button", class: "ghost", onclick: () => removeLearned(e.host, { pattern_ids: chosenIds() }) }, "Remove from learning");
   const sync = () => {
     const picked = chosen();
     forget.disabled = !picked.length;
-    approve.disabled = reject.disabled = !picked.length || picked.some((x) => x.blocked);
-    const risky = picked.some((x) => x.interpreter);
+    approve.disabled = reject.disabled = !picked.length;
+    const risky = picked.some((x) => x.confirm);
     confirmBox.hidden = !risky;
     confirmBox.firstChild.required = risky;
   };
   boxes.forEach((b) => b?.addEventListener("change", sync));
   sync();
-  const decision = (x) => (x.blocked ? el("span", { class: "muted" }, "Always stored")
-    : pill(x.status === "pending" ? "not decided" : x.status, x.status === "approved" ? "st-ok" : x.status === "pending" ? "st-pending" : "tag"));
+  const decision = (x) => (pill(x.status === "pending" ? "not decided" : x.status, x.status === "approved" ? "st-ok" : x.status === "pending" ? "st-pending" : "tag"));
   const form = el("form", {},
     table(["", "Command", "Runs", "Decision"], listed.map((x, i) => ({ cells: [boxes[i] || "",
       el("div", { class: "process-command" }, el("code", {}, commandText(x.args)), advice(x),
@@ -3586,16 +3600,16 @@ function processCard(e, p) {
     el("p", { class: "muted" }, `${countText(stats.suppressed, "event")} suppressed in total by ${countText(stats.active_exceptions, "active exception")}.`,
       stats.servers.length ? ` By server: ${stats.servers.map((s) => `${s.host} ${s.suppressed.toLocaleString()}`).join(", ")}.` : ""),
     p.guide ? el("details", {}, el("summary", {}, "Recommendation guide: which processes are safe to exclude"),
-      el("p", { class: "muted" }, "Keep is always stored. Review needs a closer look. Candidate can be approved if its user, arguments and origin are what you expect. A program not listed is Review, and anything run from a terminal or a user-writable folder, or that failed to start, is Keep. Tags only describe. Nothing is approved automatically."),
-      el("p", { class: "muted" }, "One exception to Keep: a PostgreSQL health check (pg_isready) run by a Docker healthcheck, with its shell and Perl wrapper, in that exact form. The audit log cannot show whether the check succeeded, which container ran it or its environment."),
+      el("p", { class: "muted" }, "Keep, Review and Candidate are advice, and you can exclude any command. Keep means excluding it hides something worth seeing; Review needs a closer look; Candidate is usually routine if its user, arguments and origin are what you expect. A program not listed is Review, and anything run from a terminal or a user-writable folder, or that failed to start, is Keep. Tags only describe. Nothing is excluded automatically, and events that match a detection rule or a threat list are still stored."),
+      el("p", { class: "muted" }, "A PostgreSQL health check (pg_isready) run by a Docker healthcheck, with its shell and Perl wrapper, in that exact form, counts as Candidate. The audit log cannot show whether the check succeeded, which container ran it or its environment."),
       table(["Advice", "Kind", "Tags", "Programs"], p.guide.map((r) => ({ cells: [pill(r.decision, ADVICE_PILL[r.decision]), r.category,
         el("span", {}, tagPills(r)), el("div", { class: "process-command" }, el("code", {}, r.processes.join(", ")))] })))) : null,
     admin && (p.groups?.total || p.patterns.length) ? el("div", { class: "row" },
       twiceButton("Remove everything learned", () => removeLearned(e.host, { everything: true }))) : null,
     processGroups(p),
-    el("h3", {}, `Discovered processes (${(p.counts.pending + p.counts.approved + p.counts.rejected).toLocaleString()})`),
-    p.advice ? el("p", { class: "muted" }, `${p.advice.Candidate.toLocaleString()} Candidate, ${p.advice.Review.toLocaleString()} Review, ${p.advice.Keep.toLocaleString()} Keep. Candidates are listed first.`) : null,
-    processPatterns(e, p),
+    el("h3", {}, `Discovered processes (${(p.advice ? p.advice.Candidate + p.advice.Review + p.advice.Keep : p.patterns.length).toLocaleString()})`),
+    el("p", { class: "muted" }, "The colour is a recommendation. Any command can be excluded."),
+    processLists(e, p),
     el("h3", {}, "Process exceptions"),
     table(["Command", "Suppressed here", "State"],
       p.exceptions.map((x) => ({ cells: [

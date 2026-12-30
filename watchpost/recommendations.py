@@ -57,7 +57,7 @@ def _plain_arguments(rule, args):
 def recommend(exe, args, count, parent_exe=None, blocked=None):
     """{decision, reason, tags, global_rule, health} for one learned pattern.
 
-    `blocked` is why it can never be suppressed. global_rule is the general rule a recognised health check is
+    `blocked` is why excluding it is advised against. global_rule is the general rule a recognised health check is
     an exception to; health says whether this is a recognised one.
     """
     rules = _rules(exe, args)

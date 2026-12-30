@@ -7,13 +7,17 @@ it ends an admin approves or rejects patterns, and an approved one becomes a pro
 `Screen` is the filter. engine.store_batch builds one for each batch: it reads the active exceptions once, so an
 event costs a dictionary lookup and no query, and a change takes effect with the next batch.
 
+Keep, Review and Candidate are advice. An admin may exclude any command; one the advice is against needs a
+confirmation, and its exception is marked `override`.
+
 An event is dropped only when all of these hold. Anything unclear is stored.
 - It is a native `auditd` upload made with an API token, from the source `<host>-audit`.
-- The audit event is complete and successful, has the key `wp_exec` alone, and is not on a threat list.
-- `never_reason` finds nothing against it.
-- An active exception matches the executable, every argument and the rest of its conditions.
-- For a command the table always keeps: it is a recognised health check (health_checks.py), and the exception was
-  learned on this server and names the same parent.
+- The audit event is complete and is not on a threat list.
+- An active exception matches the executable, every argument and the rest of its conditions. A `normalised`
+  exception compares the command with its generated values replaced (process_groups.normalise).
+- Without `override`: `never_reason` finds nothing against it, and for a command the table advises keeping it is a
+  recognised health check (health_checks.py) under an exception learned on this server that names the same parent.
+  With `override`: its outcome is the one that was learned.
 - No enabled Sigma rule or promoted search matches it.
 """
 
@@ -34,6 +38,10 @@ FIELDS = ("exe", "args", "uid", "euid", "auid", "cwd", "subject", "comm", "paren
 UNSEEN_PARENT = "the parent program was not seen, so it cannot be recognised as a health check"
 OTHER_PARENT = "it was also started by a parent that a health check does not have"
 NUMBERS = ("uid", "euid", "auid")
+# Conditions that say how to compare, not what to compare.
+_META = ("override", "normalised", "outcome")
+# What two patterns must share for one normalised exception to cover both.
+_SHARED = ("exe", "args", "uid", "euid", "auid", "cwd", "subject", "task_dir")
 PATTERN_LIMIT = 2000       # patterns kept per server: arguments that change every run must not grow the table
 SHOWN = 300
 DROPPED_KEYS = 20000
@@ -93,6 +101,12 @@ def _command(args):
 
 def _writable(value):
     return value.startswith(WRITABLE) or posixpath.normpath(value).startswith(WRITABLE)
+
+
+def _generic(f):
+    """The execution with the values that change every run replaced."""
+    n = process_groups.normalise(f["exe"], f["args"], f["cwd"])
+    return {**f, "args": n["args"], "cwd": n["cwd"], "task_dir": n["task_dir"]}
 
 
 def never_reason(event, f):
@@ -227,6 +241,7 @@ class Screen:
         self.host = auditd.source_host(source or "")
         self.on = bool(fmt == "auditd" and not synthetic and self.host and self.sender.startswith("token:"))
         self.learning, self.exceptions, self.hits, self.seen = None, {}, {}, {}
+        self.normalised = {}   # exe -> exceptions whose arguments change every run
         self.store, self.parents, self.vouchers, self._matchers = "", {}, {}, None
 
     def load(self):
@@ -243,10 +258,13 @@ class Screen:
             if row["host"] is not None and (fold(row["host"]) != fold(self.host) or row["sender"] not in (None, self.sender)):
                 continue
             conditions = json.loads(row["conditions"])
-            key = (conditions["exe"], _command(conditions["args"]))
-            # Only what was learned on one server may reach a command the table otherwise keeps.
+            # Without an override, only what was learned on one server reaches a command the table advises keeping.
             learned = row["origin"] == "learned" and row["host"] is not None
-            self.exceptions.setdefault(key, []).append((row["id"], conditions, learned))
+            option = (row["id"], conditions, learned)
+            if conditions.get("normalised"):
+                self.normalised.setdefault(conditions["exe"], []).append(option)
+            else:
+                self.exceptions.setdefault((conditions["exe"], _command(conditions["args"])), []).append(option)
         self.store = conn.execute("PRAGMA database_list").fetchone()[2]
         return self
 
@@ -264,18 +282,15 @@ class Screen:
         if self._fragment_of_dropped(event):   # part of an execution already counted
             self.dropped_keys.add(event["dedup_key"])
             return True
-        options = self.exceptions.get((event.get("exe"), event.get("cmdline")))
+        options = (self.exceptions.get((event.get("exe"), event.get("cmdline")), [])
+                   + self.normalised.get(event.get("exe"), []))
         if not options or not _is_execution(event) or fold(event.get("host")) != fold(self.host):
             return False
         f = facts(event)
         if f is None:
             return False
         f["parent"] = parent
-        if never_reason(event, f):
-            return False
-        if recommendations.keep_reason(f["exe"], f["args"]):
-            options = [o for o in options if o[2] and o[1].get("parent")]
-        found = next((i for i, c, _ in options if all(f[k] == v for k, v in c.items())), None)
+        found = self._match(event, f, options)
         if found is None:
             return False
         if self._matchers is None:
@@ -286,6 +301,26 @@ class Screen:
         self.suppressed += 1
         self.dropped_keys.add(event["dedup_key"])
         return True
+
+    def _match(self, event, f, options):
+        """The id of the first exception that covers this execution, or None."""
+        if event.get("threat"):
+            return None
+        refused = never_reason(event, f)
+        kept = recommendations.keep_reason(f["exe"], f["args"])
+        generic = None
+        for exception_id, c, learned in options:
+            if c.get("override"):
+                if event.get("outcome") != c.get("outcome"):
+                    continue
+            elif refused or (kept and not (learned and c.get("parent"))):
+                continue
+            seen = f
+            if c.get("normalised"):
+                generic = seen = generic or _generic(f)
+            if all(seen.get(k) == v for k, v in c.items() if k not in _META):
+                return exception_id
+        return None
 
     def observe(self, event, parent=None):
         """Count an execution towards the server's baseline while it is learning."""
@@ -428,6 +463,10 @@ def _concerns(row, matchers):
     out = []
     if _interpreter(row["exe"]):
         out.append("it runs other code, which the arguments may not show")
+    if row.get("varies"):
+        out.append("values that change every run are ignored, so excluding it excludes every run of this command")
+    if row["blocked"] == "it is on a threat list":
+        out.append("events on a threat list will still be stored")
     rule = _rule_matching(matchers, {
         "event_type": "process_start", "message": row["message"], "host": row["host"], "outcome": row["outcome"],
         "severity": "info", "ts": row["last_seen"]})
@@ -449,6 +488,35 @@ def statistics(conn):
 _ADVICE_ORDER = {"Candidate": 0, "Review": 1, "Keep": 2}
 
 
+def decision_of(item):
+    return item["recommendation"]["decision"]
+
+
+def _rows(conn, host):
+    """The server's patterns. Those that differ only in values made fresh each run are one row."""
+    rows, merged = [], {}
+    for r in conn.execute("SELECT * FROM process_patterns WHERE host = ? COLLATE NOCASE ORDER BY id", (host,)):
+        item = dict(r)
+        item["args"] = json.loads(item["args"])
+        item["ids"] = [item["id"]]
+        conditions = _conditions_of(item)
+        if not conditions.get("normalised"):
+            rows.append(item)
+            continue
+        key = json.dumps([item["sender"], item["status"], item["outcome"], *[conditions.get(k) for k in _SHARED]])
+        first = merged.get(key)
+        if first is None:
+            merged[key] = item
+            rows.append(item)
+            continue
+        first["ids"].append(item["id"])
+        first["count"] += item["count"]
+        first["first_seen"] = min(first["first_seen"], item["first_seen"])
+        first["last_seen"] = max(first["last_seen"], item["last_seen"])
+        first["blocked"] = first["blocked"] or item["blocked"]
+    return rows
+
+
 def detail(conn, host):
     """GET /api/endpoints/process?host=: the learning state, patterns, exceptions and what they saved.
 
@@ -460,28 +528,33 @@ def detail(conn, host):
     periods = [p for p in endpoints._periods(conn, CATEGORY) if fold(p["host"]) == fold(host)]
     period = periods[-1] if periods else None
     matchers = _custom_matchers(conn)
-    judged = []
-    for r in conn.execute("SELECT * FROM process_patterns WHERE host = ? COLLATE NOCASE", (host,)):
-        item = dict(r)
-        item["args"] = json.loads(item["args"])
+    judged = _rows(conn, host)
+    for item in judged:
         # Judged when read, so a changed table also applies to patterns learned before.
         item["recommendation"] = recommendations.recommend(item["exe"], item["args"], item["count"],
                                                            item["parent_exe"], item["blocked"])
         item["health"] = item["recommendation"]["health"]
-        if item["recommendation"]["decision"] == "Keep":
-            item["blocked"] = item["recommendation"]["reason"]
-        judged.append(item)
-    # What can be acted on comes first, so that a long list of kept commands never hides it.
     judged.sort(key=lambda i: (i["status"] != "pending", _ADVICE_ORDER[i["recommendation"]["decision"]],
                                -i["count"], i["id"]))
     advice = {name: 0 for name in _ADVICE_ORDER}
+    patterns = []
     for item in judged:
-        advice[item["recommendation"]["decision"]] += 1
-    patterns = judged[:SHOWN]
+        decision = item["recommendation"]["decision"]
+        advice[decision] += 1
+        # The page has a list per decision, so a long list of one never hides another.
+        if advice[decision] <= SHOWN:
+            patterns.append(item)
     for item in patterns:
-        item["concerns"] = _concerns(item, matchers)
-        item["interpreter"] = _interpreter(item["exe"])
         item["conditions"] = _conditions_of(item)
+        item["override"] = bool(item["conditions"].get("override"))
+        item["varies"] = bool(item["conditions"].get("normalised"))
+        item["interpreter"] = _interpreter(item["exe"])
+        item["confirm"] = item["override"] or item["varies"] or item["interpreter"]
+        item["concerns"] = _concerns(item, matchers)
+        if item["varies"]:
+            item["args"] = item["conditions"]["args"]
+        if decision_of(item) == "Keep":
+            item["blocked"] = item["recommendation"]["reason"]
         del item["signature"], item["message"]
     counts = {"pending": 0, "approved": 0, "rejected": 0}
     counts.update((r[0], r[1]) for r in conn.execute(
@@ -496,7 +569,7 @@ def detail(conn, host):
         item = dict(r)
         item["conditions"] = json.loads(item["conditions"])
         c = item["conditions"]
-        kept = recommendations.keep_reason(c["exe"], c["args"])
+        kept = None if c.get("override") else recommendations.keep_reason(c["exe"], c["args"])
         if kept and item["origin"] == "learned" and item["host"] is not None:
             step = health_checks.step(c["exe"], c["args"])
             if step and c.get("parent") in step[1]:
@@ -519,21 +592,47 @@ def detail(conn, host):
 
 # --- Changing (admins) ------------------------------------------------------------------------
 
+def _flag(pattern):
+    """Why the advice is against excluding this pattern, or None. It does not stop an admin."""
+    return pattern["blocked"] or (None if _health_parent(pattern)
+                                  else recommendations.keep_reason(pattern["exe"], pattern["args"]))
+
+
 def _conditions_of(pattern):
     """What a learned exception compares: everything known about the execution except the context."""
     out = {"exe": pattern["exe"], "args": pattern["args"]}
     out.update({k: pattern[k] for k in ("uid", "euid", "auid", "cwd", "subject")})
-    parent = _health_parent(pattern)
-    if parent:
-        out["parent"] = parent
+    n = process_groups.normalise(pattern["exe"], pattern["args"], pattern["cwd"])
+    if n["variables"]:   # exact arguments would never match a second time
+        out.update(args=n["args"], cwd=n["cwd"], task_dir=n["task_dir"], normalised=True)
+    if _flag(pattern):
+        out.update(override=True, outcome=pattern["outcome"])
+    else:
+        parent = _health_parent(pattern)
+        if parent:
+            out["parent"] = parent
     return out
 
 
-def clean_conditions(conditions):
+def _covered(conn, host, sender, conditions):
+    """The patterns a normalised exception covers."""
+    found = []
+    for r in conn.execute("SELECT * FROM process_patterns WHERE host = ? COLLATE NOCASE AND sender = ? AND exe = ?",
+                          (host, sender, conditions["exe"])):
+        pattern = dict(r)
+        pattern["args"] = json.loads(pattern["args"])
+        theirs = _conditions_of(pattern)
+        if theirs.get("normalised") and all(theirs.get(k) == conditions.get(k) for k in _SHARED) \
+                and conditions.get("outcome", pattern["outcome"]) == pattern["outcome"]:
+            found.append(pattern)
+    return found
+
+
+def clean_conditions(conditions, anywhere=False):
     if not isinstance(conditions, dict) or set(conditions) - set(FIELDS):
         raise EndpointError(f"conditions must be an object with any of {', '.join(FIELDS)}")
     exe, args = conditions.get("exe"), conditions.get("args")
-    if not isinstance(exe, str) or not exe.startswith("/") or _writable(exe):
+    if not isinstance(exe, str) or not exe.startswith("/") or (_writable(exe) and not anywhere):
         raise EndpointError("exe must be the full path of a program outside user-writable folders")
     if not isinstance(args, list) or not args or not all(isinstance(a, str) for a in args) \
             or len(" ".join(args)) > ARGS_LIMIT:
@@ -587,25 +686,41 @@ def approve(conn, host, pattern_ids, reason, days, actor, acknowledge=False):
         if periods and endpoints._stage(periods[-1], now) == "learning":
             raise EndpointError("finish learning before approving what it found", 409)
         expires = iso(parse_iso(now) + timedelta(days=days))
-        created = []
+        created, covered = [], set()
         for pattern_id in pattern_ids:
+            if pattern_id in covered:   # the same command as one already chosen
+                continue
             row = conn.execute("SELECT * FROM process_patterns WHERE id = ? AND host = ? COLLATE NOCASE",
                                (pattern_id, host)).fetchone()
             if row is None or row["status"] == "approved":
                 raise EndpointError("a chosen pattern is gone or already approved; reload the page", 409)
-            args = json.loads(row["args"])
-            kept = row["blocked"] or (None if _health_parent({**dict(row), "args": args})
-                                      else recommendations.keep_reason(row["exe"], args))
-            if kept:
-                raise EndpointError(f"{row['exe']} cannot be suppressed: {kept}")
-            if _interpreter(row["exe"]) and acknowledge is not True:
-                raise EndpointError(f"{row['exe']} runs other code that its arguments may not show; confirm it "
-                                    "to continue", 409)
             pattern = dict(row)
             pattern["args"] = json.loads(pattern["args"])
-            exception_id = _insert_exception(conn, host, row["sender"], clean_conditions(_conditions_of(pattern)),
-                                             reason, "learned", pattern_id, actor, now, expires)
-            conn.execute("UPDATE process_patterns SET status = 'approved' WHERE id = ?", (pattern_id,))
+            conditions, same = _conditions_of(pattern), [pattern]
+            if conditions.get("normalised"):
+                same = _covered(conn, host, row["sender"], conditions)
+                # The advice against any one of them is advice against the exception that covers them all.
+                flagged = next((p for p in same if _flag(p)), None)
+                if flagged:
+                    conditions = _conditions_of(flagged)
+            if acknowledge is not True:
+                if conditions.get("override"):
+                    why = f"the advice is to keep {row['exe']}: {_flag(pattern) or 'other runs of it are advised against'}"
+                elif conditions.get("normalised"):
+                    why = f"values that change every run of {row['exe']} are ignored, so every run is excluded"
+                elif _interpreter(row["exe"]):
+                    why = f"{row['exe']} runs other code that its arguments may not show"
+                else:
+                    why = None
+                if why:
+                    raise EndpointError(f"{why}; confirm it to continue", 409)
+            if not (conditions.get("override") or conditions.get("normalised")):
+                conditions = clean_conditions(conditions)
+            exception_id = _insert_exception(conn, host, row["sender"], conditions, reason, "learned", pattern_id,
+                                             actor, now, expires)
+            for p in same:
+                conn.execute("UPDATE process_patterns SET status = 'approved' WHERE id = ?", (p["id"],))
+                covered.add(p["id"])
             created.append(exception_id)
     return {"host": host, "created": created, "expires_at": expires}
 
@@ -678,11 +793,16 @@ def remove(conn, host, actor, pattern_ids=None, group_ids=None, everything=False
 
 def add_exception(conn, host, conditions, reason, days, actor, acknowledge=False):
     """A manual exception. host None means every server, and must be asked for by name."""
-    conditions, (reason, days) = clean_conditions(conditions), _terms(reason, days)
+    conditions, (reason, days) = clean_conditions(conditions, anywhere=True), _terms(reason, days)
     kept = recommendations.keep_reason(conditions["exe"], conditions["args"])
+    if not kept and (_writable(conditions["exe"])
+                     or any(a.startswith("/") and _writable(a) for a in conditions["args"])):
+        kept = "it uses a place that users can write to"
     if kept:
-        raise EndpointError(f"{conditions['exe']} cannot be suppressed: {kept}")
-    if _interpreter(conditions["exe"]) and acknowledge is not True:
+        if acknowledge is not True:
+            raise EndpointError(f"the advice is to keep {conditions['exe']}: {kept}; confirm it to continue", 409)
+        conditions.update(override=True, outcome="success")
+    elif _interpreter(conditions["exe"]) and acknowledge is not True:
         raise EndpointError("this program runs other code that its arguments may not show; confirm it to continue", 409)
     with transaction(conn):
         host = None if host is None else endpoints._known_host(conn, host)
@@ -704,7 +824,11 @@ def change_exception(conn, exception_id, action, actor):
         if action == "revoke":
             conn.execute("UPDATE process_exceptions SET revoked_at = ?, revoked_by = ? WHERE id = ?",
                          (now, actor, exception_id))
-            conn.execute("UPDATE process_patterns SET status = 'pending' WHERE id = ?", (row["pattern_id"],))
+            conditions = json.loads(row["conditions"])
+            ids = [row["pattern_id"]]
+            if conditions.get("normalised"):
+                ids = [p["id"] for p in _covered(conn, row["host"], row["sender"], conditions)]
+            conn.executemany("UPDATE process_patterns SET status = 'pending' WHERE id = ?", [(i,) for i in ids])
         else:
             conn.execute("UPDATE process_exceptions SET disabled_at = ?, disabled_by = ? WHERE id = ?",
                          (None, None, exception_id) if action == "enable" else (now, actor, exception_id))

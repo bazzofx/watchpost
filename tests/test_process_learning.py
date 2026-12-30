@@ -251,15 +251,21 @@ class ReviewTests(Base):
         self.learn(event[:4] + [link] + event[4:])
         self.assertIsNone(next(p for p in self.patterns() if p["exe"] == "/usr/lib/check/run")["blocked"])
 
-    def test_what_can_never_be_approved(self):
+    def test_what_is_advised_against_needs_confirmation(self):
         self.learn(audit_event(("/tmp/x",), "/tmp/x"), audit_event(success="no", exit_code=-1),
                    audit_event(("/usr/bin/tool", "--password", "hunter2"), "/usr/bin/tool"))
         blocked = [p for p in self.patterns() if p["blocked"]]
         self.assertEqual(len(blocked), 3)
         for p in blocked:
-            with self.assertRaisesRegex(endpoints.EndpointError, "cannot be suppressed"):
+            with self.assertRaisesRegex(endpoints.EndpointError, "confirm it"):
                 process_learning.approve(self.conn, "web01", [p["id"]], "because reasons", 30, "admin")
         self.assertNotIn("hunter2", json.dumps(self.patterns()))
+        process_learning.approve(self.conn, "web01", [p["id"] for p in blocked], "because reasons", 30, "admin", True)
+        out = self.send(audit_event(("/tmp/x",), "/tmp/x"), audit_event(success="no", exit_code=-1),
+                        audit_event(("/usr/bin/tool", "--password", "hunter2"), "/usr/bin/tool"))
+        self.assertEqual(out["suppressed"], 3)
+        # Only the outcome that was learned: the program that started is a different pattern from one that failed.
+        self.assertNotIn("suppressed", self.send(audit_event(("/tmp/x",), "/tmp/x", success="no", exit_code=-2)))
 
     def test_an_interpreter_needs_confirmation(self):
         self.learn(audit_event(("/usr/bin/awk", "-f", "/etc/check.awk"), "/usr/bin/awk"))
@@ -280,7 +286,7 @@ class ReviewTests(Base):
                                        "health checks everywhere", 30, "admin")
         self.assertEqual(self.send(audit_event(), host="db01", sender="token:db01")["suppressed"], 1)
         self.assertEqual(self.send(audit_event())["suppressed"], 1)
-        for bad in ({"exe": PG}, {"args": [PG]}, {"exe": "/tmp/a", "args": ["/tmp/a"]}):
+        for bad in ({"exe": PG}, {"args": [PG]}, {"exe": "relative", "args": ["relative"]}):
             with self.assertRaises(endpoints.EndpointError):
                 process_learning.add_exception(self.conn, None, bad, "too broad to allow", 30, "admin")
 
@@ -317,23 +323,41 @@ class RecommendationTests(Base):
         self.assertEqual(self.advice("/usr/bin/uname", blocked="it was run from a terminal"), "Keep")
         self.assertEqual(self.advice("/usr/bin/sudo", count=100000), "Keep")
 
-    def test_keep_cannot_be_approved_added_or_applied(self):
+    def test_keep_is_advice_an_admin_can_override(self):
         args = ["/bin/sh", "-c", "pg_isready"]
         self.learn(audit_event(args, "/usr/bin/dash"), audit_event(args, "/usr/bin/dash"))
         pattern = next(p for p in self.patterns() if p["exe"] == "/usr/bin/dash")
         self.assertEqual(pattern["recommendation"]["decision"], "Keep")
         self.assertEqual(process_learning.detail(self.conn, "web01")["advice"]["Keep"], 1)
-        with self.assertRaisesRegex(endpoints.EndpointError, "cannot be suppressed"):
-            process_learning.approve(self.conn, "web01", [pattern["id"]], "health check", 30, "admin", True)
-        with self.assertRaisesRegex(endpoints.EndpointError, "cannot be suppressed"):
+        self.assertTrue(pattern["override"] and pattern["confirm"])
+        with self.assertRaisesRegex(endpoints.EndpointError, "advice is to keep.*confirm it"):
+            process_learning.approve(self.conn, "web01", [pattern["id"]], "health check", 30, "admin")
+        with self.assertRaisesRegex(endpoints.EndpointError, "advice is to keep.*confirm it"):
             process_learning.add_exception(self.conn, "web01", {"exe": "/usr/bin/dash", "args": args},
-                                           "health check", 30, "admin", True)
-        # One approved before the table said Keep stops applying.
+                                           "health check", 30, "admin")
+        # One made without that confirmation, before the table said Keep, stops applying.
         self.conn.execute("INSERT INTO process_exceptions(host, conditions, reason, origin, created_at, created_by,"
                           " expires_at) VALUES ('web01',?,'old one','manual','x','x','2999-01-01T00:00:00Z')",
                           (json.dumps({"exe": "/usr/bin/dash", "args": args}),))
         self.assertNotIn("suppressed", self.send(audit_event(args, "/usr/bin/dash")))
         self.assertEqual(process_learning.detail(self.conn, "web01")["exceptions"][0]["state"], "not applied")
+
+        made = process_learning.approve(self.conn, "web01", [pattern["id"]], "noisy check", 30, "admin", True)
+        self.assertEqual(self.send(audit_event(args, "/usr/bin/dash"))["suppressed"], 1)
+        states = {e["id"]: e["state"] for e in process_learning.detail(self.conn, "web01")["exceptions"]}
+        self.assertEqual(states[made["created"][0]], "active")
+        process_learning.change_exception(self.conn, made["created"][0], "revoke", "admin")
+        self.assertNotIn("suppressed", self.send(audit_event(args, "/usr/bin/dash")))
+
+    def test_a_manual_exception_for_a_kept_program_applies_once_confirmed(self):
+        args = ["/bin/sh", "-c", "pg_isready"]
+        self.learn(audit_event())
+        process_learning.add_exception(self.conn, "web01", {"exe": "/usr/bin/dash", "args": args},
+                                       "noisy check", 30, "admin", True)
+        self.assertEqual(self.send(audit_event(args, "/usr/bin/dash"))["suppressed"], 1)
+        with self.assertRaises(endpoints.EndpointError):   # the override mark is the server's to set
+            process_learning.add_exception(self.conn, "web01", {"exe": PG, "args": [PG], "override": True},
+                                           "sneaked in", 30, "admin", True)
 
 
 class ApiTests(ServerTestCase):
