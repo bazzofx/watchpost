@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
 from . import (__version__, aggcache, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
-               live_feed, masking, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
+               live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
 from .ratelimit import TokenBucketLimiter
@@ -373,6 +373,12 @@ def endpoint_list(req):
     """Every endpoint, or with ?host= one endpoint with its latest logs, learning pool and suggestions."""
     host = req.query.get("host")
     return endpoints.overview(req.conn) if host is None else endpoints.detail(req.conn, host)
+
+
+@route("GET", "/api/playback")
+def playback_window(req):
+    """The real events of a time window, for all endpoints or one (?host=). Reads only."""
+    return playback.window(req.conn, req.query)
 
 
 @route("POST", "/api/endpoints/remove", role="admin")

@@ -574,11 +574,13 @@ const Dash = {
     this.mapView = new AttackMapView();
     this.feedCount = 0;
     const pause = el("button", { class: "mini ghost", id: "feed-pause", type: "button", "aria-pressed": "false", onclick: () => this.togglePause() }, "Pause");
+    const playback = globalThis.Playback?.mount();   // range and Replay beside Pause, progress above the stream
     render(el("div", { class: "view-bar", id: "dashboard-view-bar", hidden: true }),
       el("div", { id: "dash-empty", hidden: true }),
       el("div", { class: "soc", id: "soc", hidden: true },
       this.mapView.card,
-      panel("p-feed", "Live event stream", [el("span", { class: "muted", id: "feed-poll", hidden: true }), el("span", { class: "muted", id: "feed-rate" }), pause],
+      panel("p-feed", "Live event stream", [el("span", { class: "muted", id: "feed-poll", hidden: true }), el("span", { class: "muted", id: "feed-rate" }), ...(playback?.before || []), pause, ...(playback?.after || [])],
+        playback?.bar,
         el("div", { class: "feed-head" }, el("span", {}, "Time"), el("span", {}, "Sev"), el("span", {}, "Event")),
         el("p", { class: "empty-note feed-filter-empty", role: "status" }, "No matching events."),
         el("div", { class: "feed", id: "feed", tabindex: "0", role: "region", "aria-label": "Live event stream",
@@ -607,6 +609,8 @@ const Dash = {
   },
   unmount() {
     if (!this.mounted) return;
+    globalThis.Playback?.unmount();
+    this.replayRows = null;
     this.mounted = false;
     this.mapView.dispose();
     this.mapView = null;
@@ -787,7 +791,9 @@ const Dash = {
     const soc = $("#soc");
     if (!soc) return;
     for (const severity of SEV_ORDER) {
-      for (const node of soc.querySelectorAll(`.sev-${severity}`)) node.hidden = !this.severities.includes(severity);
+      // A replay shows every log: info goes with low, as on the map.
+      const shown = this.replayRows ? mapSeverityVisible(severity, this.severities) : this.severities.includes(severity);
+      for (const node of soc.querySelectorAll(`.sev-${severity}`)) node.hidden = !shown;
     }
   },
   applyView() {
@@ -797,10 +803,19 @@ const Dash = {
     this.showLive();
   },
   liveRows() {
-    return LiveFeed.rows().filter(r => mapSeverityVisible(r.sev, this.severities));
+    return (this.replayRows || LiveFeed.rows()).filter(r => mapSeverityVisible(r.sev, this.severities));
+  },
+  // Replayed traffic on the globe: rows so far, and those to flash. null goes back to the live picture.
+  showReplay(rows, unknown = 0, fresh = []) {
+    this.replayRows = rows;
+    this.replayUnknown = unknown;
+    if (this.mapView) this.mapView.replaying = !!rows;
+    if (!rows) this.mapView?.setLive(!!LiveFeed.data?.enabled, this.liveRows(), []);
+    else this.mapView?.setLive(true, this.liveRows(), fresh.filter(r => mapSeverityVisible(r.sev, this.severities)));
+    this.renderMarks();
   },
   showLive(fresh = []) {
-    if (!LiveFeed.data) return;
+    if (!LiveFeed.data || this.replayRows) return;
     this.mapView?.setLive(LiveFeed.data.enabled, this.liveRows(), fresh.filter(r => mapSeverityVisible(r.sev, this.severities)));
     this.renderMarks();
   },
@@ -851,7 +866,8 @@ const Dash = {
     if (!svg || !this.mapDims || !this.mapView) return;
     const [w, h] = this.mapDims;
     const hq = this.hq();
-    const routes = this.data?.map || { arcs: [], unmapped: 0 };
+    // A replay draws only what it has played, not the routes of all stored alerts.
+    const routes = (!this.replayRows && this.data?.map) || { arcs: [], unmapped: 0 };
     let unknown = routes.unmapped;
     if (!hq) {
       this.mapView.update([], null, unknown);
@@ -891,6 +907,7 @@ const Dash = {
     setSvgChildren(svg.querySelector("g.marks"), marks);
     // With the feed on, a real address counts as unknown only when no country is known for it.
     if (LiveFeed.data?.enabled) unknown = LiveFeed.data.events_unknown;
+    if (this.replayRows) unknown = this.replayUnknown;
     this.mapView.update(ranked, hq, unknown);
     this.mapView.tick(new Date(), Live.rollingEpm(), this.lastMapEvent);
   },
@@ -932,6 +949,7 @@ const Dash = {
     this.applySeverity();
   },
   enqueue(events) {
+    if (this.replayRows) return;   // the stream is showing a replay; it is refilled on return
     // Batches arrive newest-first; drip them in oldest-first so the stream reads in order.
     for (const e of [...events].reverse()) this.queue.push(e);
     if (this.queue.length > 600) this.queue.splice(0, this.queue.length - 600);
@@ -944,7 +962,7 @@ const Dash = {
   drip() {
     const rate = $("#feed-rate");
     if (rate) rate.textContent = this.queue.length ? `${this.queue.length} queued` : "";
-    if (this.paused || !this.queue.length) return;
+    if (this.replayRows || this.paused || !this.queue.length) return;
     const feed = $("#feed");
     if (!feed) return;
     feed.querySelector(".empty-note")?.remove();
@@ -973,7 +991,7 @@ const Dash = {
   },
   alertRow(a) {
     const feed = $("#feed");
-    if (!feed) return;
+    if (!feed || this.replayRows) return;
     const row = el("a", { class: `fr alert-row sev-${sevOf(a.severity)} new`, href: `#alerts/${a.id}` },
       el("span", { class: "ft" }, clock(a.last_seen)), sevTag(a.severity),
       el("span", { class: "fy" }, el("span", { class: "fn" }, a.title)),

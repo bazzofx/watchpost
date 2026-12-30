@@ -127,3 +127,30 @@ body.authed .view-bar a:not(.button):not(.chip) { padding: 6px 12px; border-radi
   body.authed #banner { grid-column: 2; grid-row: 2; }
   html body.authed[data-view] main { grid-column: 2; grid-row: 3; padding: 22px 28px 28px; }
 }
+
+/* Replay in the Live event stream (playback.js), and the admin's synthetic replay. */
+.pb-head { align-items: center; gap: 10px; }
+.pb-head h2 { margin: 0; }
+.pb-synthetic { font: 700 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; border: 1px solid;
+  color: var(--high); border-color: rgb(var(--high-rgb) / .5); background: rgb(var(--high-rgb) / .12); }
+#p-feed .ph { display: flex; flex-wrap: wrap; height: auto; padding-block: 6px; }
+#p-feed-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; flex: 1 1 100%; overflow: visible; }
+#p-feed-meta select, #p-feed-meta input { width: auto; margin: 0; padding: 3px 6px; min-height: 30px; font-size: 12px; }
+#p-feed-meta input[type="datetime-local"] { flex: 1 1 150px; max-width: 190px; }
+.pb-bar { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.pb-bar[hidden], #p-feed-meta [hidden] { display: none; }
+.pb-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pb-line strong { font: 600 12px var(--mono); }
+.pb-line select { width: auto; margin: 0 0 0 auto; padding: 2px 6px; min-height: 28px; font-size: 12px; }
+.pb-bar input[type="range"] { width: 100%; margin: 6px 0; padding: 0; accent-color: var(--accent); }
+.pb-stages { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.pb-stages li { font-size: 11px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.pb-stages li.on { color: var(--ink); border-color: rgb(var(--crit-rgb) / .6); background: rgb(var(--crit-rgb) / .18); }
+.pb-note { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); }
+.fr.alert-row.sev-low, .fr.alert-row.sev-info { background: rgb(255 255 255 / .03); }
+.endpoint-cell { display: flex; flex-direction: column; gap: 6px; }
+.endpoint-cell > .card { flex: 1; margin: 0; }
+.synthetic-card { border: 1px dashed rgb(var(--high-rgb) / .6); }
+html body .synthetic-go { color: #1a1204; font-weight: 700; border: 1px solid var(--high);
+  background: repeating-linear-gradient(135deg, #f5a623 0 10px, #e2950f 10px 20px); }
+html body .synthetic-go:hover { color: #1a1204; filter: brightness(1.1); }

@@ -3130,6 +3130,12 @@ function endpointCard(e) {
       e.exceptions ? el("span", {}, countText(e.exceptions, "exception")) : null));
 }
 
+// Replays one endpoint's events in the dashboard's Live event stream.
+const replayButton = (host) => el("button", { type: "button", class: "ghost", "aria-label": `Play back ${host}`, onclick: () => {
+  globalThis.Playback.playHost(host);
+  location.hash = "#dashboard";
+} }, "▶ Play back");
+
 async function endpointList() {
   const data = await readView("endpoints", () => api("/api/endpoints").catch((e) => {
     if (e.status === 404) throw new Error("Restart Watchpost to use the Endpoints page: the running server is older than this page.");
@@ -3141,7 +3147,7 @@ async function endpointList() {
     el("div", { class: "page-head row" }, el("h1", {}, "Endpoints"),
       el("button", { type: "button", class: "ghost", onclick: () => guarded(endpointList) }, "Refresh")),
     el("p", { class: "muted" }, `${reporting} of ${countText(data.endpoints.length, "endpoint")} sending logs. The number beside each log is events in the last 24 hours.`),
-    data.endpoints.length ? el("div", { class: "endpoint-grid" }, data.endpoints.map(endpointCard))
+    data.endpoints.length ? el("div", { class: "endpoint-grid" }, data.endpoints.map((e) => el("div", { class: "endpoint-cell" }, endpointCard(e), replayButton(e.host))))
       : el("div", { class: "card" }, el("p", { class: "muted" }, "No endpoint has sent logs yet. Install an agent from the Admin page to add one.")),
     data.unassigned.length ? el("div", { class: "card" }, el("h2", {}, "Logs without an endpoint"),
       el("p", { class: "muted" }, "These logs name no host. Start the source name with the endpoint's name, sent with the same API key, to place them."),
@@ -3719,7 +3725,7 @@ async function endpointDetail(host) {
   const pool = poolCard(e);
   render(
     el("div", { class: "learn-view" },
-      el("p", {}, el("a", { href: "#endpoints" }, "← Endpoints")),
+      el("div", { class: "row" }, el("a", { href: "#endpoints" }, "← Endpoints"), replayButton(e.host)),
       learningHeader(e),
       suggestionsCard(e),
       el("div", { class: `learn-split${pool ? "" : " no-pool"}` }, pool, endpointExceptionsCard(e)),
@@ -3806,6 +3812,7 @@ async function admin() {
         el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
           table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] }))))] },
       { id: "system", label: "System", content: [
+        storyCard(),
         feed ? liveFeedCard(feed) : null,
         retentionCard(kept),
         el("div", { class: "card" }, el("h2", {}, "Demo data"),
@@ -3823,8 +3830,7 @@ async function admin() {
             const fresh = assetsCard(await api("/api/assets"));
             inventoryCard.replaceWith(fresh);
             inventoryCard = fresh;
-          }) }, "Load demo data"), demoOut),
-        storyCard()] },
+          }) }, "Load demo data"), demoOut)] },
     ], { active: adminTab, onSelect: (id) => { adminTab = id; }, label: "Administration sections", base: "admin-tab" }),
   );
 }
@@ -4076,11 +4082,13 @@ function storyCard() {
   };
   const poll = () => api("/api/storyline/status").then(render).catch(() => {});
   poll();
-  return el("div", { class: "card" }, el("h2", {}, "Attack storyline"),
-    el("p", { class: "muted" }, "Follow recon, credential attack, foothold, escalation, lateral movement and exfiltration on the dashboard during replay."),
+  return el("div", { class: "card synthetic-card" },
+    el("div", { class: "row pb-head" }, el("h2", {}, "Attack storyline"), el("span", { class: "pb-synthetic" }, "Synthetic data")),
+    el("p", { class: "muted" }, "Replays a made-up intrusion: recon, credential attack, foothold, escalation, lateral movement and exfiltration. It writes synthetic events and alerts into this instance. To replay what really happened, use Play back on the dashboard or an endpoint."),
     el("div", { class: "row" }, speed,
-      el("button", { onclick: () => guarded(async () => { render(await api("/api/storyline/start", { method: "POST", body: { speed: Number(speed.value) } })); }) }, "Start storyline"),
-      el("button", { class: "danger", onclick: () => guarded(async () => { render(await api("/api/storyline/stop", { method: "POST" })); }) }, "Stop")),
+      el("button", { type: "button", class: "synthetic-go", onclick: () => guarded(async () => { render(await api("/api/storyline/start", { method: "POST", body: { speed: Number(speed.value) } })); }) }, "▶ Replay synthetic data"),
+      el("button", { class: "danger", onclick: () => guarded(async () => { render(await api("/api/storyline/stop", { method: "POST" })); }) }, "Stop"),
+      el("a", { href: "#dashboard" }, "Watch on the dashboard")),
     out);
 }
 

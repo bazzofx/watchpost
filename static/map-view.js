@@ -179,11 +179,12 @@ class AttackMapView {
 
   renderInvestigation() {
     if (!this.composite || !this.pulse) return;
-    const pulse = investigationForView(this.pulse, this.severities);
+    let pulse = investigationForView(this.pulse, this.severities);
+    if (this.replaying) pulse = { ...pulse, arcs: [], graph: { nodes: [], edges: [] } };
     this.composite.data(pulse);
     this.composite.live(this.liveRows || []);
     const incidents = pulse.graph.nodes.filter(n => n.type === "incident").length;
-    this.overviewText = `${pulse.arcs.length} routes · ${incidents} incident${incidents === 1 ? "" : "s"}` +
+    this.overviewText = this.replaying ? `Replay · ${this.liveRows.length} ${this.liveRows.length === 1 ? "country" : "countries"}` : `${pulse.arcs.length} routes · ${incidents} incident${incidents === 1 ? "" : "s"}` +
       (this.liveOn ? ` · ${this.liveRows.length} live ${this.liveRows.length === 1 ? "country" : "countries"}` : "");
     this.nextCase.disabled = !incidents;
     this.showCase(this.composite.selection());
@@ -203,7 +204,7 @@ class AttackMapView {
   }
 
   showCase({ incident, city, arc }) {
-    this.stageStatus.textContent = arc?.live ? `${city} · ${fmtN(arc.count)} events in the last hour` : city || this.overviewText;
+    this.stageStatus.textContent = arc?.live ? `${city} · ${fmtN(arc.count)} events ${this.replaying ? "in this replay" : "in the last hour"}` : city || this.overviewText;
     this.caseLink.hidden = incident == null;
     this.graphLink.href = incident != null ? `#graph/incident/${incident}` : "#graph";
     if (incident != null) {

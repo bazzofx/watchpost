@@ -2,6 +2,14 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: play back real events
+
+- **Replay** in the dashboard's Live event stream: pick From and To, or the last 1 hour, 12 hours, 24 hours,
+  3, 7 or 30 days, beside Pause. Logs, alerts and incidents replay in order in their severity colours, and the
+  globe draws the links to each address's country as they happen. An endpoint's Play back button replays that
+  endpoint only. Read-only (`GET /api/playback`); synthetic data is left out. Restart needed.
+- The storyline card in Administration is marked **Synthetic data** and its button reads **Replay synthetic data**.
+
 ## Unreleased
 
 ### Changed

@@ -258,7 +258,7 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
     },
     // Rows from the Live Feed UI: [{city, lat, lon, events, ips, sev}]. An empty list removes the streams.
     live(next) {
-      live = next.map(r => ({ city: r.city, lat: r.lat, lon: r.lon, count: r.events, ips: r.ips, severity: r.sev, live: true }));
+      live = next.map(r => ({ city: r.city, lat: r.lat, lon: r.lon, count: r.events, ips: r.ips, severity: r.sev, outbound: !!r.outbound, live: true }));
       if (!pulse) return;
       if (city && !source(city)) city = null;
       orbit?.data(rows(), hq());
