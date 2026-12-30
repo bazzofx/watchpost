@@ -6,6 +6,8 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 
 ### Changed
 
+- The signed-in Investigation map names real countries, looked up in the local IP-to-country table, in place of the fictional demo cities. A public source is drawn towards HQ; a public destination (for example a new egress destination) is drawn from HQ. Private, documentation and unlisted addresses are not placed, so the bundled demo data draws no routes. The map has a titanium and crimson style. Detection and the signed-out public demo are unchanged.
+
 - The Administration page is split into tabs: **Agents & tokens**, **Assets & threat intel**, **Access & audit** and **System** (live feed, retention, demo data and storyline). The open tab is kept while you work on the page.
 
 - Hunt results can show more columns and be sorted. In an event's details, **+** next to a field adds it to the table and **−** removes it; the choice is kept in the browser. Click a column header to sort all matches by it, again to reverse. `/api/events` and `/api/hunt` take `columns`, `sort` and `dir`. Restart Watchpost for this.

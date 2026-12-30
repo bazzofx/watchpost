@@ -644,7 +644,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
         target = hq && position(hq);
         rings = hq ? RINGS_KM.map(km => ({ km, label: position(destination(hq, 0, km / 6371)),
           line: Array.from({ length: 91 }, (_, i) => position(destination(hq, i * 4, km / 6371))) })) : [];
-        routes = hq ? rows.map(r => ({ ...r, source: position(r), path: track(r, hq), weight: .65 + .19*Math.log2(1+r.events) })) : [];
+        routes = hq ? rows.map(r => ({ ...r, source: position(r), path: r.outbound ? track(hq, r) : track(r, hq), weight: .65 + .19*Math.log2(1+r.events) })) : [];
         invalidate();
       },
       state(visible, rotate, reducedMotion) {

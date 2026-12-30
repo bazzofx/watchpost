@@ -147,7 +147,7 @@ class PublicDemoTests(ServerTestCase):
         self.assertEqual(codes[10], 429)
 
     def test_city_incident_uses_distinct_evidence_across_source_addresses(self):
-        viewer = self.client("viewer")
+        visitor = Client(self.base)
         with sqlite3.connect(self.db_path) as conn:
             six = [add_event(conn, n, src_ip=ip) for ip in ("192.0.2.1", "192.0.2.2") for n in range(3)]
             first = add_incident(conn, [add_alert(conn, six)])
@@ -157,7 +157,7 @@ class PublicDemoTests(ServerTestCase):
 
         def northhaven_incident():
             public.clear_cache()
-            status, data, _ = viewer.get("/api/dashboard/investigation")
+            status, data, _ = visitor.get("/api/public/pulse")
             self.assertEqual(status, 200, data)
             return next(arc["incident"] for arc in data["arcs"] if arc["city"] == "Northhaven")
 

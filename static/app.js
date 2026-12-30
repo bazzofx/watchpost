@@ -209,7 +209,7 @@ function tabs(items, { active = items[0]?.id, onSelect, label = "Sections", base
     const on = it.id === active;
     panels.set(it.id, el("div", { class: "tab-panel", role: "tabpanel", id: `${base}-panel-${it.id}`,
       "aria-labelledby": `${base}-btn-${it.id}`, "data-tab-id": it.id, hidden: !on }, it.content));
-    buttons.set(it.id, el("button", { type: "button", id: `${base}-btn-${it.id}`, role: "tab", "data-tab-id": it.id,
+    buttons.set(it.id, el("button", { type: "button", id: `${base}-btn-${it.id}`, role: "tab", "data-tab-id": it.id, class: on ? "active" : null,
       "aria-selected": String(on), "aria-controls": `${base}-panel-${it.id}`,
       onclick: () => { select(it.id); onSelect?.(it.id); } }, it.label));
   }
@@ -1082,6 +1082,7 @@ async function alertDetail(id) {
 
 // ---------- threat intelligence (see watchpost/threat_intel.py) ----------
 // A marker for an event whose source or destination address is on a feed.
+const synth = (flag) => (flag ? pill("synthetic", "synthetic") : null);
 const threatMark = (label) => (label ? el("span", { class: "pill sev-critical", title: label }, "listed") : null);
 
 function threatCard(t) {
@@ -3399,7 +3400,7 @@ async function endpointDetail(host) {
 }
 
 // ---------- admin ----------
-// Every action on the page redraws it, so the open tab is kept here.
+// Most actions on the page redraw it, so the open tab is kept here.
 let adminTab = "agents";
 
 async function admin() {

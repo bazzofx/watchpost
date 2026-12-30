@@ -296,28 +296,7 @@ function boardColumn(status) {
 }
 
 // ---------- synthetic geo cache ----------
-// Side list for the attack map. Each arc is one fictional city aimed at HQ, busiest first.
-// `unknown` counts source IPs the synthetic geo table does not know.
-// A locate() of undefined is still in flight and is neither an arc nor unknown.
-function mapSide(sources, locate, limit = 5) {
-  const cities = new Map();
-  let unknown = 0;
-  for (const s of sources || []) {
-    const loc = locate(s.ip);
-    if (loc === undefined) continue;
-    if (loc === null) { unknown += 1; continue; }
-    if (loc.internal || !loc.city) continue;
-    const row = cities.get(loc.city) || { city: loc.city, lon: loc.lon, lat: loc.lat, events: 0, sev: "info", ips: 0 };
-    row.events += Number(s.events) || 0;
-    row.ips += 1;
-    row.sev = maxSev(row.sev, s.sev);
-    cities.set(loc.city, row);
-  }
-  const ranked = [...cities.values()].sort((a, b) =>
-    b.events - a.events || SEV_RANK[b.sev] - SEV_RANK[a.sev] || a.city.localeCompare(b.city));
-  return { arcs: ranked.slice(0, limit), locations: ranked.length, unknown };
-}
-
+// Only the HQ fallback site comes from here now; the map's countries come from the server (alert_map.py).
 const Geo = {
   cache: new Map(),  // ip -> location | null (null = no table entry: "unknown")
   get(ip) { return this.cache.get(ip); },
@@ -872,13 +851,18 @@ const Dash = {
     if (!svg || !this.mapDims || !this.mapView) return;
     const [w, h] = this.mapDims;
     const hq = this.hq();
-    const summary = mapSide(this.sources(), ip => Geo.get(ip), Infinity);
+    const routes = this.data?.map || { arcs: [], unmapped: 0 };
+    let unknown = routes.unmapped;
     if (!hq) {
-      this.mapView.update([], null, summary.unknown);
+      this.mapView.update([], null, unknown);
       return;
     }
-    const ranked = [...summary.arcs.filter(c => mapSeverityVisible(c.sev, this.severities)), ...this.liveRows()]
-      .sort((a, b) => b.events - a.events);
+    const alerted = routes.arcs.map(c => ({ city: c.city, lat: c.lat, lon: c.lon, events: c.count, ips: c.ips,
+      sev: sevOf(c.severity), outbound: c.outbound }));
+    // A country with an alert route is not drawn a second time as a live stream.
+    const named = new Set(alerted.map(c => c.city));
+    const ranked = [...alerted.filter(c => mapSeverityVisible(c.sev, this.severities)),
+      ...this.liveRows().filter(c => !named.has(c.city))].sort((a, b) => b.events - a.events);
     const esc = WPCharts.esc;
     const [hx, hy] = WPMap.project(hq.lon, hq.lat, w, h);
     const placed = [{ x: hx, y: hy }];
@@ -888,7 +872,8 @@ const Dash = {
       const radius = 2.5 + Math.min(3, Math.log2(1 + c.events) * 0.4);
       const label = placed.every(p => Math.hypot(p.x - x, p.y - y) > 42);
       if (label) placed.push({ x, y });
-      const d = WPMap.arcPath([c.lon, c.lat], [hq.lon, hq.lat], w, h);
+      const ends = [[c.lon, c.lat], [hq.lon, hq.lat]];
+      const d = WPMap.arcPath(...(c.outbound ? ends.reverse() : ends), w, h);
       arcs += `<path class="arc" stroke-width="${1.4 + Math.log2(1 + c.events) / 4}" d="${d}"/><path class="flow" pathLength="100" d="${d}"/>`;
       const end = x > w - 130, tx = x + (end ? -11 : 11), ty = Math.max(14, y - 8);
       const pill = WPMap.labelPill(tx, ty, `${c.city} ${c.events}`.length, end);
@@ -905,8 +890,8 @@ const Dash = {
     setSvgChildren(svg.querySelector("g.arcs"), arcs);
     setSvgChildren(svg.querySelector("g.marks"), marks);
     // With the feed on, a real address counts as unknown only when no country is known for it.
-    if (LiveFeed.data?.enabled) summary.unknown = LiveFeed.data.events_unknown;
-    this.mapView.update(ranked, hq, summary.unknown);
+    if (LiveFeed.data?.enabled) unknown = LiveFeed.data.events_unknown;
+    this.mapView.update(ranked, hq, unknown);
     this.mapView.tick(new Date(), Live.rollingEpm(), this.lastMapEvent);
   },
   noteMapTime(events) {
@@ -918,10 +903,11 @@ const Dash = {
     const view = this.mapView;
     const s = sevOf(e.severity);
     if (!view || view.motion.matches || !view.near || !this.severities.includes(s)) return;
-    const loc = Geo.get(e.src_ip);
-    if (!loc || loc.internal) return;
-    const dest = Geo.get(e.dest_ip);
-    const target = LiveFeed.hq() || (dest?.internal ? dest : this.hq());
+    // Flash only from a country already on the map for this source address.
+    const country = this.data?.attackers?.find(a => a.ip === e.src_ip)?.country;
+    const loc = this.data?.map?.arcs.find(c => c.city === country && !c.outbound);
+    if (!loc) return;
+    const target = this.hq();
     if (!target) return;
     if (view.active) { view.orbit.pulse(loc, target, s); return; }
     const fx = $("#map g.fx");
@@ -1034,11 +1020,10 @@ const Dash = {
     const box = $("#atk-chart");
     if (!box || !this.data) return;
     const rows = (this.data.attackers || []).slice(0, 6).map((a) => {
-      const loc = Geo.get(a.ip);
-      return { label: a.ip, value: a.events, cls: sevOf(a.max_severity),
-        sub: loc === undefined ? "…" : loc === null ? "no geo entry" : loc.city,
-        subCls: loc === null ? "unknown" : "",
-        title: `${a.ip}: ${a.events} evidence events in ${a.alerts} alerts (${a.open_alerts} open)${loc && loc.city ? ` · ${loc.city}` : ""}` };
+      const country = a.country || "no country";
+      return { label: a.ip, value: a.events, cls: sevOf(a.max_severity), sub: country,
+        subCls: country === "no country" ? "unknown" : "",
+        title: `${a.ip}: ${a.events} evidence events in ${a.alerts} alerts (${a.open_alerts} open) · ${country}` };
     });
     if (!rows.length) { box.replaceChildren(el("p", { class: "empty-note" }, "No attacker IPs in alert evidence yet.")); return; }
     mountSvg(box, WPCharts.hbars(rows, { w: this.width("#atk-chart"), rowH: 26, labelW: 140, label: `top attacker IPs by evidence events: ${rows.map((r) => `${r.label} ${r.value}`).join(", ")}` }));

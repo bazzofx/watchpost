@@ -1,6 +1,6 @@
 // The dashboard's investigation stage: the attack globe and its arcs. Until the globe is ready the stage
 // shows only its dark background; the flat map is drawn only when WebGL is unavailable or the context is lost.
-// It reads the investigation pulse: incidents, their alerts and the fictional source cities.
+// It reads the investigation pulse: incidents, their alerts and the countries of their public addresses.
 // The graph itself lives only on the Graph page; nothing is drawn over the globe.
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 const CRIMSON = "#ff2e3b", CRIMSON_MID = "#dc2626";  // as in orbit.js
@@ -27,10 +27,11 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
   root.dataset.render = "loading";
 
   // ---------- data ----------
-  const sources = () => [...(pulse?.arcs || []), ...live];
+  // A country with an alert route is not drawn a second time as a live stream.
+  const sources = () => [...(pulse?.arcs || []), ...live.filter(l => !pulse?.arcs.some(a => a.city === l.city))];
   const source = (name) => sources().find(a => a.city === name);
   const visibleArcs = () => sources().filter(a => !severity || a.severity === severity);
-  const rows = () => visibleArcs().map(a => ({ city: a.city, lat: a.lat, lon: a.lon, events: a.count, ips: a.ips || 1, live: !!a.live,
+  const rows = () => visibleArcs().map(a => ({ city: a.city, lat: a.lat, lon: a.lon, events: a.count, ips: a.ips || 1, live: !!a.live, outbound: !!a.outbound,
     sev: SEVERITIES.includes(a.severity) ? a.severity : "info" }));
   const hq = () => (pulse?.hq ? { city: pulse.hq.name, lat: pulse.hq.lat, lon: pulse.hq.lon } : null);
 
@@ -93,7 +94,8 @@ export function createStage(root, { onSelect = () => {}, stallMs = STALL_MS } = 
     reserveMarker(hx, hy);
     for (const a of visibleArcs()) {
       const [x, y] = WPMap.project(a.lon, a.lat, mw, mh), dim = city && a.city !== city;
-      const d = WPMap.arcPath([a.lon, a.lat], [site.lon, site.lat], mw, mh);
+      const ends = [[a.lon, a.lat], [site.lon, site.lat]];
+      const d = WPMap.arcPath(...(a.outbound ? ends.reverse() : ends), mw, mh);
       arcs.append(make("path", { class: "arc", d, fill: "none", stroke: CRIMSON_MID,
         "stroke-width": 1.4 + Math.log2(1 + a.count) / 4, opacity: dim ? .25 : .95 }),
       make("path", { class: "flow", d, fill: "none", stroke: CRIMSON, pathLength: 100, opacity: dim ? .25 : 1 }));

@@ -320,7 +320,7 @@ class AttackMapView {
       old.delete(r.city);
       button.firstChild.className = `dot sev-${r.sev}`;
       button.lastChild.textContent = fmtN(r.events);
-      button.setAttribute("aria-label", `${r.city} to ${hq.city}, ${r.events} events, ${r.ips} source IPs, ${r.sev} severity`);
+      button.setAttribute("aria-label", `${r.outbound ? `${hq.city} to ${r.city}` : `${r.city} to ${hq.city}`}, ${r.events} events, ${r.ips} source IPs, ${r.sev} severity`);
       if (this.list.children[i] !== button) this.list.insertBefore(button, this.list.children[i] || null);
     });
     old.forEach(b => b.remove());
@@ -341,7 +341,7 @@ class AttackMapView {
     this.detailKey = signature;
     this.detail.replaceChildren(el("span", { class: "orbit-caption" }, r ? "Selected source" : "Destination"),
       el("strong", {}, r?.city || this.hq.city),
-      ...(r ? [el("span", {}, `${r.events} events · ${r.ips} ${r.ips === 1 ? "IP" : "IPs"} · ${r.sev}`)] : []));
+      ...(r ? [el("span", {}, `${r.outbound ? "Outbound · " : ""}${r.events} events · ${r.ips} ${r.ips === 1 ? "IP" : "IPs"} · ${r.sev}`)] : []));
   }
 
   tick(now, rate, last) {

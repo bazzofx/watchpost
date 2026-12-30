@@ -58,7 +58,7 @@ def _arcs(summary, incidents):
     return ranked[:ARC_LIMIT]
 
 
-def _graph(conn):
+def _graph(conn, locate=_city):
     snap = graph.snapshot(conn)
     incident_of = {}
     for edge in snap["edges"]:
@@ -75,7 +75,7 @@ def _graph(conn):
         if node.get("severity"):
             item["severity"] = node["severity"]
         if kind == "src_ip":
-            loc = _city(node["label"])
+            loc = locate(node["label"])
             if loc is not None:
                 item["city"] = loc["city"]
         nodes.append(item)

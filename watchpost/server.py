@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_bundle, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
+from . import (__version__, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
                live_feed, masking, playbooks, portability, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -968,16 +968,21 @@ def dashboard(req):
     # The entity list already drops false positives. Keep that score, and say how many
     # scored entities sit past the eight shown.
     ranked = entities.list_entities(req.conn, {"limit": DASHBOARD_ENTITIES})
-    return {**queries.dashboard(req.conn),
+    summary = queries.dashboard(req.conn)
+    for attacker in summary["attackers"]:
+        attacker["country"] = alert_map.name_of(attacker["ip"])
+    return {**summary,
+            "map": alert_map.snapshot(req.conn, req.app.config),
             "risky_entities": ranked["entities"],
             "risky_entities_omitted": ranked["entities_omitted"]}
 
 
 @route("GET", "/api/dashboard/investigation")
 def dashboard_investigation(req):
-    pulse = public.pulse(req.conn, req.app.config, req.app.storyline.snapshot().get("running", False))
+    routes = alert_map.snapshot(req.conn, req.app.config)
     hq = live_feed.hq_site(live_feed.get_settings(req.conn)["hq"])
-    return {"arcs": pulse["arcs"], "hq": {key: hq[key] for key in ("name", "lat", "lon")}, "graph": pulse["graph"]}
+    return {"arcs": routes["arcs"], "hq": {key: hq[key] for key in ("name", "lat", "lon")},
+            "graph": public._graph(req.conn, alert_map.locate)}
 
 
 @route("GET", "/api/live-feed")
