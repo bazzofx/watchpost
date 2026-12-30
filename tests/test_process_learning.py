@@ -136,6 +136,30 @@ class SuppressionTests(Base):
                                   (result["batch_id"],)).fetchone()
         self.assertEqual(tuple(batch), (3, 3))
 
+    def test_a_command_shows_its_drops_apart_from_what_was_stored(self):
+        def command():
+            return next(p for p in self.patterns() if p["exe"] == PG)
+        before = command()
+        self.assertEqual((before["dropped"], before["last_dropped"]), (0, None))
+        self.send(audit_event(), audit_event())
+        self.send(audit_event())
+        after = command()
+        self.assertEqual(after["dropped"], 3)
+        self.assertTrue(after["last_dropped"])
+        self.assertEqual((after["count"], after["last_seen"]), (before["count"], before["last_seen"]))
+        # Removing the exception keeps what it had dropped.
+        exception_id = process_learning.detail(self.conn, "web01")["exceptions"][0]["id"]
+        process_learning.change_exception(self.conn, exception_id, "revoke", "admin")
+        self.assertEqual(command()["dropped"], 3)
+
+    def test_drops_by_a_manual_exception_show_on_the_command(self):
+        exception_id = process_learning.detail(self.conn, "web01")["exceptions"][0]["id"]
+        process_learning.change_exception(self.conn, exception_id, "revoke", "admin")
+        process_learning.add_exception(self.conn, "web01", {"exe": PG, "args": [PG, "-U", "postgres"]},
+                                       "database health check", 30, "admin")
+        self.send(audit_event())
+        self.assertEqual({p["exe"]: p["dropped"] for p in self.patterns()}[PG], 1)
+
     def test_only_the_matching_event_of_a_mixed_batch_is_dropped(self):
         other = audit_event(("/usr/bin/id",), "/usr/bin/id")
         result = self.send(audit_event(), other)

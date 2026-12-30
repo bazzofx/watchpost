@@ -85,6 +85,19 @@ finding into a real alert, and **+ Add exception** by hand at any stage.
   window for planned silence.
 - `data_exfil_volume` takes its exceptions on the **Rules** page instead.
 
+## Right-click menu
+
+Right-click a log row (Hunt, Events, an alert's evidence, an endpoint's latest
+logs), an alert in the queue, a learning pool entry or a learned command. A ring
+of actions opens around the mouse: move toward one and click. Each direction
+means the same on every row, and an action that does not apply is greyed out.
+From the keyboard, press **Shift+F10** on a row, then use the arrows or 1–8.
+Shift+right-click opens the browser's own menu.
+
+**Add exception** opens the usual form, filled from the log. An endpoint
+exception hides matching **findings**; the logs are still stored. Only excluding
+a command under process behaviour learning stops storage.
+
 ## Process behaviour learning
 
 A server runs the same programs all day: health checks, cron jobs, agents.

@@ -151,10 +151,13 @@ function table(headers, rows, onClick, wrapClass, emptyMessage) {
   return el("div", { class: wrapClass ? `table-wrap ${wrapClass}` : "table-wrap" },
     el("table", {},
       el("thead", {}, el("tr", {}, headers.map((h) => el("th", { scope: "col" }, h)))),
-      el("tbody", {}, rows.length ? rows.map((r) =>
-        el("tr", { class: [onClick ? "clickable" : "", r.cls || ""].join(" "), onclick: onClick ? (ev) => onClick(r, ev.currentTarget) : null,
+      el("tbody", {}, rows.length ? rows.map((r) => {
+        const row = el("tr", { class: [onClick ? "clickable" : "", r.cls || ""].join(" "), onclick: onClick ? (ev) => onClick(r, ev.currentTarget) : null,
           tabindex: onClick ? "0" : null, onkeydown: onClick ? onKey(r) : null, "data-id": onClick && r.id !== undefined ? r.id : null },
-          r.cells.map((c) => (c && c.num !== undefined ? el("td", { class: "num" }, c.num) : el("td", {}, c)))))
+          r.cells.map((c) => (c && c.num !== undefined ? el("td", { class: "num" }, c.num) : el("td", {}, c))));
+        if (r.menu) globalThis.Radial?.attach(row, r.menu);
+        return row;
+      })
         : el("tr", {}, el("td", { colspan: headers.length, class: "muted" }, "Nothing to show.")))));
 }
 
@@ -976,6 +979,7 @@ function alertResultsTable(list, emptyMessage) {
             a.disposition ? el("span", { class: "disp" }, a.disposition.replace("_", " ")) : null, slaBadge(a.sla_breach))),
           el("td", { class: "num" }, a.event_count),
           el("td", {}, stamp(a.last_seen)));
+        globalThis.Radial?.attach(row, () => RadialMenus.alert(a));
         return row;
       }))));
 }
@@ -1061,11 +1065,12 @@ async function alertDetail(id) {
         playbookCard(a),
         el("div", { class: "card" }, el("h2", {}, `Evidence (${a.evidence.length} events)`),
           table(["Time", "Type", "User", "Source IP", "Host", "Message"],
-            a.evidence.map((e) => ({ cells: [stamp(e.ts), e.event_type, entityLink("user", e.user), el("span", {}, el("code", {}, entityLink("src_ip", e.src_ip)), " ", threatMark(e.threat)), entityLink("host", e.host), eventMessage(e)] })))),
+            a.evidence.map((e) => ({ menu: (row) => RadialMenus.event(e, row, { rule_id: a.rule_id, title: a.title }), cells: [stamp(e.ts), e.event_type, entityLink("user", e.user), el("span", {}, el("code", {}, entityLink("src_ip", e.src_ip)), " ", threatMark(e.threat)), entityLink("host", e.host), eventMessage(e)] })))),
         el("div", { class: "card" }, el("h2", {}, "Related timeline"),
           el("p", { class: "muted" }, "Every event involving these IPs or accounts from 30 minutes before to 30 minutes after. Highlighted rows are evidence."),
           table(["Time", "Type", "User", "Source IP", "Source", "Message"],
-            a.timeline.map((e) => ({ cls: e.is_evidence ? "evidence" : "", cells: [stamp(e.ts), e.event_type, entityLink("user", e.user), el("code", {}, entityLink("src_ip", e.src_ip)), e.source, eventMessage(e)] }))))),
+            a.timeline.map((e) => ({ cls: e.is_evidence ? "evidence" : "",
+            menu: (row) => RadialMenus.event(e, row, e.is_evidence ? { rule_id: a.rule_id, title: a.title } : null), cells: [stamp(e.ts), e.event_type, entityLink("user", e.user), el("code", {}, entityLink("src_ip", e.src_ip)), e.source, eventMessage(e)] }))))),
       el("div", {},
         el("div", { class: "card" }, el("h2", {}, "Details"), el("dl", { class: "kv" },
           ...[["Alert", `#${a.id}`], ["Group", a.group_key], ["First seen", fmtTime(a.first_seen)], ["Last seen", fmtTime(a.last_seen)],
@@ -1464,7 +1469,7 @@ async function entityDetail(kind, value) {
 }
 
 async function setStatus(id, body) {
-  await guarded(async () => { await api(`/api/alerts/${id}/status`, { method: "POST", body }); alertDetail(id); });
+  await guarded(async () => { await api(`/api/alerts/${id}/status`, { method: "POST", body }); await (state.view === "alerts" && !state.viewId ? alerts() : alertDetail(id)); });
 }
 
 function resolveDialog(id) {
@@ -1710,7 +1715,8 @@ function eventResults(data, filtered) {
   const headers = keys.map((key) => el("button", { type: "button", class: "sort", title: `Sort by ${columnTitle(key)}`,
     onclick: () => guarded(() => sortEvents(key)) }, columnTitle(key),
   eventSort.key === key ? el("span", { class: "sort-arrow", "aria-hidden": "true" }, eventSort.dir === "asc" ? "▲" : "▼") : null));
-  const wrap = tagColumns(table(headers, data.events.map((e) => ({ id: e.id, cells: keys.map((key) => eventCell(key, e)) })),
+  const wrap = tagColumns(table(headers, data.events.map((e) => ({ id: e.id, cells: keys.map((key) => eventCell(key, e)),
+    menu: (row) => RadialMenus.event(e, row) })),
     (r, row) => guarded(() => eventDialog(r.id, row)), "event-log event-results", empty), keys);
   for (const th of wrap.querySelectorAll("th")) {
     if (th.dataset.col === eventSort.key) th.setAttribute("aria-sort", eventSort.dir === "asc" ? "ascending" : "descending");
@@ -3304,20 +3310,24 @@ function suggestionsCard(e) {
 }
 
 // `from` is a pool finding: the dialog opens with its rule chosen.
-function endpointExceptionDialog(e, from = null) {
+function endpointExceptionDialog(e, from = null, seed = null) {
   const confirmBox = confirmTruePositive();
-  const rule = el("select", { name: "rule_id", required: true }, e.rules.map((r) => el("option", { value: r.id }, r.name)));
-  if (from) rule.value = from.rule_id;
+  const rule = el("select", { name: "rule_id", required: true },
+    // Filled from a log with no rule of its own: the rule must be picked, not left on the first one.
+    seed && !e.rules.some((r) => r.id === from?.rule_id) ? el("option", { value: "" }, "Choose a rule…") : null,
+    e.rules.map((r) => el("option", { value: r.id }, r.name)));
+  if (from && e.rules.some((r) => r.id === from.rule_id)) rule.value = from.rule_id;
+  const filled = (label, name, attrs = {}) => el("label", {}, label, el("input", { name, ...attrs, value: seed?.[name] ?? null }));
   const error = el("p", { class: "error", role: "alert" });
   const form = el("form", {},
     el("h2", {}, `Add exception: ${e.host}`),
     from ? el("p", {}, from.title) : null,
     el("p", { class: "muted" }, `${EXCEPTION_NOTE} Fill in at least one condition; all of them must match.`),
     el("label", {}, "Rule", rule),
-    el("label", {}, "Destination address or network", el("input", { name: "dest_ip", class: "mono", placeholder: "e.g. 91.189.91.0/24", maxlength: 64 })),
-    el("label", {}, "Destination port", el("input", { name: "dest_port", type: "number", min: 1, max: 65535 })),
-    el("label", {}, "Source address or network", el("input", { name: "src_ip", class: "mono", maxlength: 64 })),
-    el("label", {}, "Account", el("input", { name: "user", maxlength: 256 })),
+    filled("Destination address or network", "dest_ip", { class: "mono", placeholder: "e.g. 91.189.91.0/24", maxlength: 64 }),
+    filled("Destination port", "dest_port", { type: "number", min: 1, max: 65535 }),
+    filled("Source address or network", "src_ip", { class: "mono", maxlength: 64 }),
+    filled("Account", "user", { maxlength: 256 }),
     exceptionTail(e), confirmBox, error,
     el("div", { class: "row" }, el("button", { type: "submit" }, "Add exception"),
       el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
@@ -3355,7 +3365,7 @@ function poolCard(e) {
     boxes.size ? el("div", { class: "row" }, removeTicked,
       twiceButton("Remove all without a decision", () => removeFindings(e, [...boxes.keys()]))) : null,
     table([...(boxes.size ? [el("span", { class: "sr-only" }, "Select")] : []), "Severity", "Finding", "Rule", "Events", "Last seen", "Decision"],
-      e.pool.map((p) => ({ cells: [...(boxes.size ? [boxes.get(p.id) || ""] : []), sev(p.severity),
+      e.pool.map((p) => ({ menu: () => RadialMenus.finding(e, p), cells: [...(boxes.size ? [boxes.get(p.id) || ""] : []), sev(p.severity),
         el("span", { class: "pool-finding", title: p.explanation }, p.title, " ", p.threat.length ? pill("threat list", "sev-critical") : null),
         el("span", { class: "pool-rule", title: p.rule_name || p.rule_id }, p.rule_name || p.rule_id),
         el("span", { class: "pool-count" }, countText(p.event_count, "event")), stamp(p.last_seen),
@@ -3406,7 +3416,8 @@ function endpointAuditCard(e) {
       el("a", { href: hunt(o) }, o.operation), o.category ?? "—", { num: o.events.toLocaleString() }, { num: o.failed.toLocaleString() }] }))) : null,
     el("h3", {}, "Latest audit events"),
     table(["Time", "Severity", "Operation", "User", "File or command"],
-      audit.recent_events.map((x) => ({ id: x.id, cells: [stamp(x.ts), sev(x.severity),
+      audit.recent_events.map((x) => ({ id: x.id,
+      menu: (row) => RadialMenus.event({ ...x, host: e.host, message: x.cmdline || x.file_path || x.exe || x.operation }, row), cells: [stamp(x.ts), sev(x.severity),
         el("span", {}, x.operation, x.outcome === "failure" ? [" ", pill("failed", "st-failing")] : null),
         el("span", {}, x.user ?? "—", x.effective_user && x.effective_user !== x.user ? el("small", { class: "muted" }, ` as ${x.effective_user}`) : null),
         el("div", {}, el("code", { class: "audit-target" }, x.file_path || x.cmdline || x.exe || "—"),
@@ -3521,6 +3532,9 @@ function processGroups(p) {
     ...p.groups.items.map((g) => processGroup(g, p.host))];
 }
 
+// What an exception dropped, never part of the observations. A server older than this page sends neither.
+const dropText = (x) => (x.dropped === undefined ? "" : `, logs dropped: ${x.dropped > 9999 ? "9999+" : x.dropped.toLocaleString()}, last drop: ${x.last_dropped ? fmtTime(x.last_dropped).slice(0, 16) : "never"}`);
+
 // Approving redraws the page, so the open tabs are kept here.
 let processTab = "Candidate";
 let processSection = "discovered";
@@ -3597,12 +3611,13 @@ function processPatterns(e, p, listed) {
   let bulk = null;   // the reason and buttons for ticked rows, shown once a row is ticked
   boxes.forEach((b) => b?.addEventListener("change", sync));
   const decision = (x) => (pill(x.status === "pending" ? "not decided" : x.status, x.status === "approved" ? "st-ok" : x.status === "pending" ? "st-pending" : "tag"));
-  const row = (x, i) => el("li", { class: "proc-row" },
+  const menu = (node, x) => { globalThis.Radial?.attach(node, () => RadialMenus.command(e, p, x, node)); return node; };
+  const row = (x, i) => menu(el("li", { class: "proc-row" },
     boxes[i] || el("span", {}),
     el("details", { class: "learn-item-body" },
       el("summary", {}, el("code", { class: "proc-name" }, commandText(x.args)), " ",
         x.recommendation ? pill(x.recommendation.decision, ADVICE_PILL[x.recommendation.decision]) : null, ...tagPills(x.recommendation),
-        el("small", { class: "muted" }, `${countText(x.count, "observation")}, last ${fmtTime(x.last_seen).slice(0, 16)}`)),
+        el("small", { class: "muted" }, `${countText(x.count, "observation")}, last received ${fmtTime(x.last_seen).slice(0, 16)}${dropText(x)}`)),
       el("div", { class: "process-command" }, el("code", {}, commandText(x.args)), advice(x),
         el("small", { class: "muted" }, `${x.exe}${x.parent_exe ? `, started by ${x.parent_exe}` : ""}`),
         el("small", { class: "muted" }, `${userText(x)}. Seen ${fmtTime(x.first_seen).slice(0, 16)} to ${fmtTime(x.last_seen).slice(0, 16)}`),
@@ -3614,7 +3629,7 @@ function processPatterns(e, p, listed) {
         onclick: () => approveProcessDialog(e, p, x) }, "Approve") : null,
       admin && x.status === "pending" ? el("button", { type: "button", class: "ghost", "aria-label": `Reject: keep storing ${commandText(x.args)}`,
         onclick: () => endpointAction(e.host, "/api/endpoints/process/reject", { host: e.host, pattern_ids: x.ids || [x.id] },
-          (r) => `${countText(r.rejected, "pattern")} rejected`) }, "Reject") : null));
+          (r) => `${countText(r.rejected, "pattern")} rejected`) }, "Reject") : null)), x);
   bulk = can("admin") ? el("div", { class: "proc-bulk" },
     admin ? el("div", { class: "row" },
       el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
@@ -3716,7 +3731,7 @@ async function endpointDetail(host) {
     endpointAuditCard(e),
     el("div", { class: "card" }, el("h2", {}, "Latest events"),
       table(["Time", "Severity", "Type", "User", "Source IP", "Destination", "Log", "Message"],
-        e.recent_events.map((x) => ({ cells: [stamp(x.ts), sev(x.severity), x.event_type, entityLink("user", x.user), entityLink("src_ip", x.src_ip),
+        e.recent_events.map((x) => ({ menu: (row) => RadialMenus.event(x, row), cells: [stamp(x.ts), sev(x.severity), x.event_type, entityLink("user", x.user), entityLink("src_ip", x.src_ip),
           x.dest_ip ? `${x.dest_ip}${x.dest_port ? `:${x.dest_port}` : ""}` : "—", x.source, eventMessage(x)] })), null, "endpoint-events")));
 }
 
@@ -4080,7 +4095,7 @@ const isTyping = (t) => !!t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SE
 function shortcutsAllowed(ev) {
   const m = $("#modal");
   // A field inside the just-closed dialog can hold focus until its close event runs: that is not typing.
-  return !!state.user && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !m.open && (!isTyping(ev.target) || m.contains(ev.target));
+  return !!state.user && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !m.open && !globalThis.Radial?.isOpen() && (!isTyping(ev.target) || m.contains(ev.target));
 }
 
 function selectItem(node) {
@@ -4117,6 +4132,7 @@ function shortcutHelp() {
   const rows = [["j / k", "Next / previous alert or incident in the list"], ["Enter", "Open the selected alert or incident"],
     ["Esc", "Alert or incident page: back to the list. In a dialog: close it"]];
   if (can("analyst")) rows.push(["a", "Alert or incident page: start investigating"], ["r", "Alert page: open the resolve dialog"]);
+  rows.push(["Shift+F10", "Actions for the focused row (also: right-click a row)"]);
   rows.push(["/", "Focus the search box (opens Hunt when the view has none)"], ["?", "Show this help"]);
   $("#modal-body").replaceChildren(el("h2", {}, "Keyboard shortcuts"),
     table(["Key", "Action"], rows.map(([k, a]) => ({ cells: [el("kbd", {}, k), a] }))),

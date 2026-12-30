@@ -1066,9 +1066,12 @@ body[data-view="admin"] .sessions button.danger:focus-visible {
       overflow-wrap: anywhere;
     }
     .alert-results code, .alert-results .cell-stack .pill { white-space: normal; overflow-wrap: anywhere; }
-    body[data-view="alerts"] #view > .card[data-kbd-list] .alert-results :is(th, td):is(:nth-child(2), :nth-child(6), :last-child) {
+    body[data-view="alerts"] #view > .card[data-kbd-list] .alert-results :is(th, td):is(:first-child, :nth-child(2), :nth-child(6), :last-child) {
       white-space: nowrap;
     }
+    /* A title that cannot wrap takes all the width here and leaves Rule one letter wide. */
+    body[data-view="alerts"] #view > .card[data-kbd-list] .alert-results .alert-title { white-space: normal; }
+    .alert-results td:nth-child(4) code { display: inline-block; min-width: 12ch; }
   }
   @container (width < 600px) {
     /* Keep the overdue label visible and its full target description accessible. */
@@ -1463,3 +1466,34 @@ details.learn-item-body { display: block; }
   .learn-item-body { flex-basis: calc(100% - 30px); }
   .proc-name { max-width: 100%; }
 }
+
+/* Right-click radial menu (radial.js): jet-black carbon in a titanium ring; crimson marks the chosen wedge. */
+.radial-layer { --radial-ink: #f3f4f6; --radial-slice: #0a0c0f; --radial-steel: #3b4048; --radial-red: #ef4444;
+  position: fixed; inset: 0; z-index: 60; user-select: none; touch-action: none;
+  background: rgb(2 2 3 / .8); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+/* Without backdrop blur the scrim itself has to hide the rows. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .radial-layer { background: rgb(2 2 3 / .93); }
+}
+.radial-ring { display: block; outline: none; }
+.radial-housing { fill: none; filter: drop-shadow(0 10px 22px rgb(0 0 0 / .75)); }
+.radial-bevel { fill: none; stroke: rgb(255 255 255 / .18); stroke-width: 1; }
+.radial-notch { fill: none; stroke: rgb(0 0 0 / .65); stroke-width: 2; }
+.radial-wedge { outline: none; cursor: pointer; }
+.radial-slice { fill: var(--radial-slice); }
+.radial-weave, .radial-specular { pointer-events: none; }
+.radial-specular { opacity: .35; }
+.radial-rim { fill: none; stroke: transparent; stroke-width: 2; pointer-events: none; }
+.radial-wedge text { fill: var(--radial-ink); font: 600 13px/1.2 var(--sans); pointer-events: none; }
+.radial-wedge.on:not(.off, .empty) .radial-slice { fill: rgb(153 27 27 / .55); }
+.radial-wedge.on:not(.off, .empty) .radial-specular { opacity: 1; }
+.radial-wedge.on:not(.off, .empty) .radial-rim { stroke: var(--radial-red); filter: drop-shadow(0 0 5px #dc2626); }
+.radial-wedge.off, .radial-wedge.empty { cursor: default; }
+.radial-wedge.off text { fill: #7b818b; }
+.radial-bar { stroke: var(--radial-steel); stroke-width: 2.5; pointer-events: none; }
+.radial-hub { pointer-events: none; }
+.radial-sight { fill: none; stroke: rgb(148 163 184 / .45); stroke-width: 1; pointer-events: none; }
+.radial-dot { fill: var(--radial-red); filter: drop-shadow(0 0 4px var(--radial-red)); pointer-events: none; }
+.radial-caption { position: fixed; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; max-width: 250px; padding: 4px 10px; border: 1px solid var(--line-3); border-radius: 8px; background: #07080a; color: #f3f4f6; font-size: 12px; text-align: center; pointer-events: none; }
+.radial-caption:empty { display: none; }
+.radial-caption span { color: var(--muted); overflow-wrap: anywhere; }

@@ -517,6 +517,34 @@ def _rows(conn, host):
     return rows
 
 
+def _drop_counters(conn, host):
+    """What each exception that has dropped something here dropped, removed exceptions included."""
+    return [{**dict(r), "conditions": json.loads(r["conditions"])} for r in conn.execute(
+        "SELECT x.pattern_id, x.sender, x.conditions, s.suppressed, s.last_matched FROM process_exceptions x"
+        " JOIN suppression_stats s ON s.exception_id = x.id WHERE s.host = ? COLLATE NOCASE", (host,))]
+
+
+def _dropped(item, counters):
+    """(logs dropped, when the last one was) for a learned command.
+
+    Counted per exception, so one written by hand that covers several commands shows its total on each.
+    """
+    exact = {**item, "parent": item["parent_exe"]}
+    total, last = 0, None
+    for counter in counters:
+        c = counter["conditions"]
+        if counter["pattern_id"] not in item["ids"]:
+            if counter["sender"] not in (None, item["sender"]) or c.get("outcome", "success") != item["outcome"] \
+                    or (not c.get("override") and _flag(item)):
+                continue
+            seen = _generic(exact) if c.get("normalised") else exact
+            if not all(seen.get(k) == v for k, v in c.items() if k not in _META):
+                continue
+        total += counter["suppressed"]
+        last = max(last or "", counter["last_matched"])
+    return total, last
+
+
 def detail(conn, host):
     """GET /api/endpoints/process?host=: the learning state, patterns, exceptions and what they saved.
 
@@ -544,7 +572,10 @@ def detail(conn, host):
         # The page has a list per decision, so a long list of one never hides another.
         if advice[decision] <= SHOWN:
             patterns.append(item)
+    counters = _drop_counters(conn, host)
     for item in patterns:
+        # Kept apart from count and last_seen, which are only what was stored.
+        item["dropped"], item["last_dropped"] = _dropped(item, counters)
         item["conditions"] = _conditions_of(item)
         item["override"] = bool(item["conditions"].get("override"))
         item["varies"] = bool(item["conditions"].get("normalised"))
