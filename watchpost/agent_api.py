@@ -8,6 +8,7 @@ deleted (retention, endpoint removal). They are not alerts and take no part in c
 import json
 import re
 
+from . import endpoints
 from .db import audit, now_iso, transaction
 from .diagnostics import redact_cut
 from .queries import EVENT_FIELDS, TELEMETRY_COLUMNS
@@ -29,6 +30,7 @@ DEFAULTS = {
     "score_threshold": 50, "immediate_score": 80,
     "detectors": {name: True for name in DETECTORS},
     "suppressions": [],
+    "exceptions": {"ips": [], "programs": [], "commands": []},
     "alert_rules": [], "alert_min_severity": "high",
     "llm_enabled": True, "model": "qwen3.5:latest",
     "max_model_calls_per_hour": 12, "max_tokens_per_day": 200000,
@@ -37,6 +39,10 @@ DEFAULTS = {
 _RANGES = {"interval_minutes": (1, 1440), "lookback_minutes": (5, 1440), "fast_poll_seconds": (10, 600),
            "score_threshold": (1, 100), "immediate_score": (1, 100),
            "max_model_calls_per_hour": (0, 1000), "max_tokens_per_day": (0, 100_000_000)}
+EXCEPTION_LIMIT = 200
+# Internal ranges may be named whole (10.0.0.0/8); public ones are bounded as endpoint exceptions are.
+_WIDEST_PRIVATE = {4: 8, 6: 7}
+_WILDCARD_IP = re.compile(r"\d{1,3}(\.(\d{1,3}|\*)){0,3}\Z")
 _MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
 _FINGERPRINT_RE = re.compile(r"[a-z0-9_:-]{8,80}\Z")
 _EVENT_COLUMNS = tuple(c.strip() for c in EVENT_FIELDS.split(",")) + TELEMETRY_COLUMNS
@@ -92,6 +98,51 @@ def get_settings(conn):
             "updated_at": row["updated_at"] if row else None, "updated_by": row["updated_by"] if row else None}
 
 
+def agent_config(conn):
+    """The settings the agent reads, with the Connections Whitelist entries in force now."""
+    config = get_settings(conn)
+    config["settings"]["whitelist"] = [
+        {"host": r["host"], "rule_id": r["rule_id"], "conditions": json.loads(r["conditions"])}
+        for r in conn.execute("SELECT host, rule_id, conditions FROM endpoint_exceptions WHERE revoked_at IS NULL"
+                              " AND (expires_at IS NULL OR expires_at > ?) ORDER BY id", (now_iso(),))]
+    return config
+
+
+def _exception_ip(value):
+    if "*" in value:
+        parts = value.split(".")
+        if not _WILDCARD_IP.match(value) or (len(parts) < 4 and parts[-1] != "*") \
+                or any(p != "*" and int(p) > 255 for p in parts):
+            raise AgentApiError(f"not an address pattern: {value[:64]} (use one such as 192.168.8.* or 10.*)")
+        return value
+    net = endpoints._network(value)
+    if net is None:
+        raise AgentApiError(f"not an address or network: {value[:64]}")
+    widest = (_WIDEST_PRIVATE if net.is_private else endpoints.WIDEST)[net.version]
+    if net.prefixlen < widest:
+        raise AgentApiError(f"{value[:64]} is too wide: /{widest} is the widest allowed")
+    return str(net.network_address) if net.prefixlen == net.max_prefixlen else str(net)
+
+
+def _exceptions(value):
+    kinds = DEFAULTS["exceptions"]
+    if not isinstance(value, dict) or set(value) - set(kinds):
+        raise AgentApiError(f"exceptions must be an object with any of {', '.join(kinds)}")
+    out = {}
+    for kind in kinds:
+        lines = _strings(value.get(kind, []), f"exceptions.{kind}", EXCEPTION_LIMIT, 1000)
+        lines = list(dict.fromkeys(s.strip() for s in lines if s.strip()))
+        if kind == "ips":
+            lines = [_exception_ip(s) for s in lines]
+        else:
+            for line in lines:
+                # A pattern that is nearly all wildcard would hide everything.
+                if len(re.sub(r"[*\s/.\-]", "", line)) < 2:
+                    raise AgentApiError(f"{line[:64]} is too wide: name part of the {kind[:-1]}")
+        out[kind] = lines
+    return out
+
+
 def _check_setting(key, value):
     if key not in DEFAULTS:
         raise AgentApiError(f"unknown setting: {str(key)[:64]}")
@@ -102,6 +153,8 @@ def _check_setting(key, value):
             raise AgentApiError(f"detectors must map {', '.join(DETECTORS)} to true or false")
     elif key == "suppressions":
         return [s.strip() for s in _strings(value, key, 100, 200) if s.strip()]
+    elif key == "exceptions":
+        return _exceptions(value)
     elif key == "alert_rules":
         return _strings(value, key, 200, 100)
     elif key == "alert_min_severity":
@@ -241,6 +294,15 @@ def set_status(conn, finding_id, status, actor):
     return {"id": finding_id, "status": status}
 
 
+def status_of(conn):
+    """What the console's Agent banner shows: whether the agent is on and how its last run ended."""
+    settings = get_settings(conn)["settings"]
+    row = conn.execute("SELECT status, error, finished_at, (julianday('now') - julianday(finished_at)) * 86400"
+                       " AS age_seconds FROM agent_runs ORDER BY id DESC LIMIT 1").fetchone()
+    return {"enabled": settings["enabled"], "interval_minutes": settings["interval_minutes"],
+            "last_run": dict(row) if row else None}
+
+
 def list_findings(conn, status=None):
     if status and status not in STATUSES:
         raise AgentApiError(f"status must be one of {', '.join(STATUSES)}")
@@ -259,7 +321,7 @@ def list_findings(conn, status=None):
                        " FROM agent_runs WHERE finished_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')"
                        ).fetchone()
     return {"findings": findings, "omitted": total - len(findings), "counts": counts, "runs": runs,
-            "usage_24h": dict(day)}
+            "usage_24h": dict(day), "status": status_of(conn)}
 
 
 # Runs ------------------------------------------------------------------------------------------

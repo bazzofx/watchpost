@@ -43,6 +43,24 @@ outbound destination just after a network tool ran.
 If Ollama is down, findings are still raised, marked not analysed, and retried three times. If Watchpost is
 down, the agent waits; its cursor only moves with stored events.
 
+## Exceptions
+
+Agent page > Settings > **Exceptions** applies to every server. One entry per line, `*` matches any text:
+
+- IP addresses, networks or patterns (`192.168.8.20`, `10.0.0.0/8`, `192.168.*`). For an outbound connection
+  the destination is compared, otherwise the source.
+- Programs, by file name or full path (`uname`, `/usr/lib/postgresql/*/bin/pg_isready`).
+- Commands, the whole command line (`apt-get update*`).
+
+A detector lead is dropped when all its addresses are listed, or the program or command it is about is. A
+Watchpost alert is skipped only when every event of its evidence is listed. Threat-listed events are never
+excepted. Findings already on the page stay, and an alert skipped this way is looked at again only when it
+gains events. These do not change Watchpost's own alerts: use the endpoint's Connections Whitelist for that.
+
+The agent also follows each server's **Connections Whitelist**, read with its settings. An entry applies to its
+own server: to alerts of its rule, and, for new outbound destinations (`server_egress_new_dest`), to outbound
+connections in the agent's own checks. Entries for other rules only affect that rule's alerts.
+
 ## Limits
 
 - It cannot see events that Process Log Exclusion drops or traffic aggregation only counts.

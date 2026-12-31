@@ -8,6 +8,7 @@ import detectors
 import findings
 from client import WatchpostError
 from detectors.common import is_exec, sudo_command
+from exceptions import Exceptions
 from llm import SEVERITIES, ModelError, ModelUnavailable
 from state import iso, now, parse
 
@@ -39,6 +40,7 @@ class Agent:
         minimum = SEVERITIES.index(settings["alert_min_severity"])
         # An alert already old when first seen is history, not something to investigate now.
         oldest = iso(now() - timedelta(minutes=max(60, settings["lookback_minutes"])))
+        allowed = Exceptions(settings.get("exceptions"), settings.get("whitelist"))
         for alert in self.watchpost.alerts(SEVERITIES[minimum:]):
             if settings["alert_rules"] and alert["rule_id"] not in settings["alert_rules"]:
                 continue
@@ -52,6 +54,10 @@ class Agent:
             have = {e["id"] for e in events}
             events += [{**e, "host": e.get("host") or e.get("source") or ""}
                        for e in detail["evidence"][-200:] if e["id"] not in have]
+            if allowed and allowed.alert(events, alert["rule_id"]):
+                self.state.mark_alert(alert["id"], alert["event_count"])
+                self.state.log("excepted", f"alert {alert['id']}")
+                continue
             with self.state.transaction():
                 candidate = findings.alert_candidate(self.state, detail, events, settings)
                 candidate["evidence"] = events[-findings.EVIDENCE_LIMIT:]
@@ -121,6 +127,8 @@ class Agent:
 
     def review_window(self, settings, run, window):
         """Ask the model about each host's notable events, for things no detector looks for."""
+        allowed = Exceptions(settings.get("exceptions"), settings.get("whitelist"))
+        window = [e for e in window if not allowed.event(e)]
         for host in sorted({e["host"] for e in window}):
             events = [e for e in window if e["host"] == host and (
                 (is_exec(e) and self.state.first_seen(host, "exe", e["exe"]) == e["id"])
@@ -164,7 +172,8 @@ class Agent:
         since = iso(now() - timedelta(minutes=settings["lookback_minutes"]))
         window = self.state.window(since)
         if settings["telemetry_enabled"] and window:
-            hits = detectors.run(window, self.state, settings["detectors"], settings["suppressions"])
+            hits = detectors.run(window, self.state, settings["detectors"], settings["suppressions"],
+                                 Exceptions(settings.get("exceptions"), settings.get("whitelist")))
             findings.merge(self.state, hits, settings)
         if settings["alerts_enabled"]:
             self.take_alerts(settings)

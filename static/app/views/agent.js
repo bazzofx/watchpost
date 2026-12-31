@@ -13,6 +13,12 @@ const AGENT_DETECTORS = {
   exec_then_egress: "New outbound destination after a tool ran",
 };
 
+const AGENT_EXCEPTIONS = [
+  ["ips", "IP addresses or networks (the destination of an outbound connection, else the source)", "192.168.0.0/16\n10.*\n162.159.*.*"],
+  ["programs", "Programs: a file name, or a full path", "uname\n/usr/lib/postgresql/*/bin/pg_isready"],
+  ["commands", "Commands: the whole command line", "systemd-run --quiet --wait /usr/bin/uname *"],
+];
+
 async function agentPage() {
   const admin = can("admin");
   const [data, config, ruleList] = await Promise.all([
@@ -24,9 +30,37 @@ async function agentPage() {
   if (admin) items.push({ id: "settings", label: "Settings", content: agentSettingsForm(config, ruleList) });
   render(
     el("h1", {}, "Agent"),
+    agentBanner(data),
     agentStatusCard(data),
     tabs(items, { active: admin ? agentView.tab : "findings", base: "agent", label: "Agent sections",
       onSelect: (id) => { agentView.tab = id; } }));
+}
+
+// The banner follows the agent while the page stays open, without redrawing the forms under it.
+function agentBanner(data) {
+  // A server not yet restarted sends no `status`.
+  const info = data.status || { enabled: true, interval_minutes: 5, last_run: data.runs[0] };
+  let shown = AgentBanner.stateFor(info);
+  const banner = AgentBanner.create(shown);
+  if (!data.status) return banner.root;
+  let failures = 0;
+  const poll = async () => {
+    if (!banner.root.isConnected) return;
+    try {
+      const next = AgentBanner.stateFor(await api("/api/agent/status"));
+      failures = 0;
+      banner.set(next);
+      // Bring the card and findings up to date too, unless that would discard typed settings.
+      if (next !== shown && agentView.tab !== "settings") return guarded(agentPage);
+      shown = next;
+    } catch (e) {
+      if (e.message === "Session expired") return;
+      if (++failures > 1) banner.set("error");
+    }
+    setTimeout(poll, 10000);
+  };
+  setTimeout(poll, 10000);
+  return banner.root;
 }
 
 function agentStatusCard(data) {
@@ -107,6 +141,11 @@ function agentSettingsForm(config, ruleList) {
       number("immediate_score", "Do not wait at score", 1, 100))),
     el("fieldset", {}, el("legend", {}, "Detectors"),
       config.detector_names.map((name) => check("detector", AGENT_DETECTORS[name] || name, s.detectors[name], name))),
+    s.exceptions ? el("fieldset", {}, el("legend", {}, "Exceptions (all servers)"),
+      el("p", { class: "muted" }, "The agent raises nothing for these; one per line, * matches any text. The events are still read and kept, and threat-listed ones are never excepted. Watchpost's own alerts are not changed. Each server's Connections Whitelist is followed too, without listing it here."),
+      AGENT_EXCEPTIONS.map(([kind, text, hint]) => el("label", {}, text,
+        el("textarea", { name: `exceptions_${kind}`, rows: 4, placeholder: hint, spellcheck: "false" },
+          s.exceptions[kind].join("\n"))))) : null,
     el("fieldset", {}, el("legend", {}, "Ignore known activity"),
       el("label", {}, "One per line: text found in a command or message; start with host=name to limit it",
         el("textarea", { name: "suppressions", rows: 4 }, s.suppressions.join("\n")))),
@@ -132,7 +171,9 @@ function agentSettingsForm(config, ruleList) {
     for (const name of ["interval_minutes", "lookback_minutes", "fast_poll_seconds", "score_threshold", "immediate_score", "max_model_calls_per_hour", "max_tokens_per_day"]) body[name] = Number(f.get(name));
     const ticked = f.getAll("detector");
     body.detectors = Object.fromEntries(config.detector_names.map((name) => [name, ticked.includes(name)]));
-    body.suppressions = f.get("suppressions").split("\n").map((line) => line.trim()).filter(Boolean);
+    const lines = (name) => f.get(name).split("\n").map((line) => line.trim()).filter(Boolean);
+    body.suppressions = lines("suppressions");
+    if (s.exceptions) body.exceptions = Object.fromEntries(AGENT_EXCEPTIONS.map(([kind]) => [kind, lines(`exceptions_${kind}`)]));
     body.alert_rules = f.getAll("alert_rule");
     body.alert_min_severity = f.get("alert_min_severity");
     body.model = f.get("model").trim();

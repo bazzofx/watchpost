@@ -895,7 +895,7 @@ def agent_events(req):
 
 @route("GET", "/api/agent/config", role="analyst")
 def agent_config(req):
-    return agent_api.get_settings(req.conn)
+    return agent_api.agent_config(req.conn)
 
 
 def _agent_only(req):
@@ -916,6 +916,11 @@ def agent_run(req):
     _agent_only(req)
     req.status = 201
     return agent_api.save_run(req.conn, body_json(req))
+
+
+@route("GET", "/api/agent/status")
+def agent_status(req):
+    return agent_api.status_of(req.conn)
 
 
 @route("GET", "/api/agent/findings")

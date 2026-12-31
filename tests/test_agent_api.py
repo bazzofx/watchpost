@@ -73,6 +73,17 @@ class AgentApiTests(ServerTestCase):
         self.assertNotIn("password_hash", data["findings"][0]["evidence"][0])
         self.assertEqual(data["counts"], {"dismissed": 1})
 
+    def test_status_reports_the_switch_and_the_last_run(self):
+        agent, bot = self.token("soc", ["read", "agent"]), self.client()
+        viewer = self.client("viewer")
+        self.assertEqual(viewer.get("/api/agent/status")[1],
+                         {"enabled": True, "interval_minutes": 5, "last_run": None})
+        run = {"started_at": "2026-01-01T00:00:00Z", "status": "partial", "error": "Ollama is not running"}
+        self.assertEqual(bot.post("/api/agent/runs", run, headers=agent)[0], 201)
+        last = viewer.get("/api/agent/status")[1]["last_run"]
+        self.assertEqual([last["status"], last["error"]], ["partial", "Ollama is not running"])
+        self.assertLess(abs(last["age_seconds"]), 60)
+
     def test_bad_findings_are_refused(self):
         agent, bot = self.token("soc", ["read", "agent"]), self.client()
         for changes in ({"fingerprint": "x"}, {"severity": "urgent"}, {"confidence": 2}, {"kind": "other"},

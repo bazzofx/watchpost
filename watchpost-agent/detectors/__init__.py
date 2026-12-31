@@ -24,11 +24,12 @@ def _suppressed(hit, events, patterns):
     return False
 
 
-def run(events, state, enabled, suppressions=()):
+def run(events, state, enabled, suppressions=(), allowed=None):
     ctx = Context(events, state)
     by_id = {e["id"]: e for e in events}
     hits = []
     for name, module in DETECTORS.items():
         if enabled.get(name, True):
             hits.extend(module.detect(ctx))
-    return [h for h in hits if not _suppressed(h, by_id, suppressions)]
+    return [h for h in hits if not _suppressed(h, by_id, suppressions)
+            and not (allowed and allowed.hit(h, by_id))]

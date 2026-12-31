@@ -473,7 +473,8 @@ capability allows the two writes below and nothing else; findings are not alerts
 | `GET /api/agent/config` | analyst | `{settings, run_now_at, updated_at, updated_by}` |
 | `POST /api/agent/findings` | token with `agent` | Creates a finding, or updates the one with the same `fingerprint`. A resolved finding reopens when it gains event ids; a dismissed one stays dismissed. 201 or 200 |
 | `POST /api/agent/runs` | token with `agent` | One cycle's status and counters; the newest 500 are kept |
-| `GET /api/agent/findings?status=` | viewer | `{findings, omitted, counts, runs, usage_24h}` (viewer masking applies) |
+| `GET /api/agent/status` | viewer | `{enabled, interval_minutes, last_run}` for the Agent page banner; `last_run` is `{status, error, finished_at, age_seconds}` or null |
+| `GET /api/agent/findings?status=` | viewer | `{findings, omitted, counts, runs, usage_24h, status}` (viewer masking applies) |
 | `POST /api/agent/findings/{id}/status` | analyst | `{status: open, acknowledged, dismissed or resolved}` |
 | `GET /api/agent/settings`, `POST /api/agent/settings` | admin | Read, or change any subset of the settings; audited |
 | `POST /api/agent/run-now` | analyst | Ask the agent to run at its next check |

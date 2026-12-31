@@ -43,7 +43,7 @@ def hit(detector, event, score, reason, related=(), signature=None, group=None):
     """One finding lead. `signature` says what happened, so repeats of the same thing are not new evidence."""
     events = [*related, event]
     return {
-        "detector": detector, "host": event["host"], "score": score, "reason": reason[:500],
+        "detector": detector, "subject_id": event["id"], "host": event["host"], "score": score, "reason": reason[:500],
         "event_ids": sorted({e["id"] for e in events}),
         "signature": f"{detector}|{signature or program(event)}"[:300],
         "group": group or event.get("session_id") or f"pid{event.get('ppid') or event.get('pid') or ''}",
