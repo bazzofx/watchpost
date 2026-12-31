@@ -37,7 +37,7 @@ class EngineEdgeTests(unittest.TestCase):
             " WHERE rule_id = ? ORDER BY first_seen, id", (RULE,))]
 
     def test_later_open_alert_does_not_absorb_an_earlier_burst(self):
-        self.ingest(burst(T0 + timedelta(hours=2)))
+        self.ingest(burst(T0 + timedelta(hours=2), user="bob"))  # another account: not a repeat
         self.ingest(burst(T0))
         rows = self.alerts()
         self.assertEqual([r["event_count"] for r in rows], [10, 10])
@@ -51,10 +51,17 @@ class EngineEdgeTests(unittest.TestCase):
 
     def test_later_burst_after_an_earlier_alert_stays_separate(self):
         self.ingest(burst(T0))
-        self.ingest(burst(T0 + timedelta(hours=2)))
+        self.ingest(burst(T0 + timedelta(hours=2), user="bob"))
         rows = self.alerts()
         self.assertEqual([r["event_count"] for r in rows], [10, 10])
         self.assertEqual(rows[0]["last_seen"], iso(T0))
+
+    def test_an_identical_burst_later_is_counted_on_the_open_alert(self):
+        self.ingest(burst(T0))
+        self.ingest(burst(T0 + timedelta(hours=2)))
+        self.assertEqual([r["event_count"] for r in self.alerts()], [20])
+        self.assertEqual(self.conn.execute(
+            "SELECT trigger_count FROM alerts WHERE rule_id = ?", (RULE,)).fetchone()[0], 2)
 
     def test_gap_equal_to_window_still_merges(self):
         later = T0 + timedelta(seconds=WINDOW)
@@ -67,7 +74,7 @@ class EngineEdgeTests(unittest.TestCase):
 
     def test_gap_just_over_window_stays_two_alerts(self):
         later = T0 + timedelta(seconds=WINDOW + 1)
-        self.ingest(burst(later))
+        self.ingest(burst(later, user="bob"))
         self.ingest(burst(T0))
         rows = self.alerts()
         self.assertEqual([r["event_count"] for r in rows], [10, 10])

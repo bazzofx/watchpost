@@ -41,10 +41,8 @@ DEMO_EVIDENCE = (
     ("impossible_geo_login", "dave|10.0.1.23|192.0.2.77", [10, 80]),
     ("success_after_failures", "dave|192.0.2.77", _ids(73, 80)),
     ("off_hours_privileged_login", "root|10.0.9.9|2026-11-17", [81]),
-    ("account_repeated_failures", "svc_scan", _ids(82, 93)),
-    ("brute_force_ip", "10.0.50.5", _ids(82, 93)),
-    ("account_repeated_failures", "svc_scan", _ids(94, 105)),
-    ("brute_force_ip", "10.0.50.5", _ids(94, 105)),
+    ("account_repeated_failures", "svc_scan", _ids(82, 105)),  # two identical scanner passes, one alert
+    ("brute_force_ip", "10.0.50.5", _ids(82, 105)),
     ("web_scanner", "203.0.113.80", _ids(106, 117)),
     ("firewall_port_sweep", "198.51.100.140", _ids(122, 141)),
     ("impossible_geo_login", "erin|10.0.1.24|203.0.113.150", [143, 144]),

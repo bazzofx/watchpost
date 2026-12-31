@@ -71,8 +71,8 @@ entity links. A **listed** pill marks a source IP on a threat-intel feed.
 **Related timeline** — every stored event involving these IPs or accounts from
 30 minutes before to 30 minutes after. Highlighted rows are the evidence.
 
-**Details** — Alert id, Group key, First/Last seen, Assignee, Acknowledged,
-Verdict, Resolved.
+**Details** — Alert id, Group key, First/Last seen, **Times triggered**,
+**Alert raised**, **Last triggered**, Assignee, Acknowledged, Verdict, Resolved.
 
 **Notes** — analyst notes. To add one, type in the box and press **Add note**
 (analyst/admin).
@@ -102,6 +102,24 @@ Verdict, Resolved.
 An analyst/admin can assign an alert to an analyst or admin account using the
 API (`POST /api/alerts/<id>/assign`). Assignment changes ownership only — it
 does not count as an acknowledgement and does not change the status.
+
+## Repeated alerts
+
+While an alert is open or under investigation, the same detection does not raise
+a second one. The existing alert counts it: **Times triggered** goes up,
+**Last triggered** is updated and **Activity** records when.
+
+- **Silent log source:** the same source on the same host is a repeat.
+- **Other rules:** a repeat has the same hosts, event types, addresses,
+  destination ports, accounts, programs, commands, requests and threat listings.
+  Times, process ids and source ports are ignored. Data-transfer alerts also
+  compare the size.
+- Anything different raises a new alert, and so does a repeat after the alert is
+  resolved.
+- Activity that simply carries on within the rule's time window still extends
+  the alert, as before, and does not add to the count.
+- A verdict on a repeating alert counts once per trigger when Watchpost suggests
+  rule tuning.
 
 ## Response playbooks
 

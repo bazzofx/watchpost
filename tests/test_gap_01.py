@@ -162,6 +162,7 @@ class ApplyFindingTests(unittest.TestCase):
         seen = at(timedelta(0))
         old_id, new_id = self.add_events(last, seen)
         alert_id = self.add_alert([old_id], first_seen=last, last_seen=last)
+        self.conn.execute("UPDATE events SET user = 'someone_else' WHERE id = ?", (new_id,))  # not a repeat
         before = self.snapshot(alert_id)
         outcome = self.apply([new_id], first_seen=seen, last_seen=seen)
         self.assertEqual(outcome, "created")

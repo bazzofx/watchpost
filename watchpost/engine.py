@@ -208,14 +208,16 @@ def _identical_alert(conn, rule, match_sql, match_args, ids):
     if not candidates or rule["id"] == sources_mod.RULE_ID:
         # A silence is about its source and host (the group). Its evidence is only the last line before it.
         return candidates[0] if candidates else None
+    # For a data transfer the size is part of what happened: a bigger one is not the same thing.
+    identity = _IDENTITY + (", e.bytes" if rule["id"] == "data_exfil_volume" else "")
     wanted = set()
     for start in range(0, len(ids), ID_CHUNK):
         chunk = ids[start:start + ID_CHUNK]
         wanted.update(tuple(r) for r in conn.execute(
-            f"SELECT DISTINCT {_IDENTITY} FROM events e WHERE e.id IN ({','.join('?' for _ in chunk)})", chunk))
+            f"SELECT DISTINCT {identity} FROM events e WHERE e.id IN ({','.join('?' for _ in chunk)})", chunk))
     for alert in candidates:
         held = {tuple(r) for r in conn.execute(
-            f"SELECT DISTINCT {_IDENTITY} FROM events e JOIN alert_events ae ON ae.event_id = e.id"
+            f"SELECT DISTINCT {identity} FROM events e JOIN alert_events ae ON ae.event_id = e.id"
             " WHERE ae.alert_id = ?", (alert["id"],))}
         if held == wanted:
             return alert

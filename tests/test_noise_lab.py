@@ -300,10 +300,10 @@ class EngineExfilExceptionTests(unittest.TestCase):
         self.assertEqual((run["alerts_created"], run["alerts_updated"], run["alerts_suppressed"]), (0, 0, 0))
         # Three times its own normal still alerts: the exception is not a blanket skip.
         self.assertEqual(self.ingest(self.night(2, 1_200_000_000))["alerts_created"], 1)
-        # Expired: back to the flat threshold, whatever the history.
+        # Expired: back to the flat threshold, whatever the history. The open alert of the same thing counts it.
         self.conn.execute("UPDATE suppressions SET expires_at = ?", (iso(utcnow() - timedelta(minutes=1)),))
         self.conn.commit()
-        self.assertEqual(self.ingest(self.night(0))["alerts_created"], 1)
+        self.assertEqual(self.ingest(self.night(0))["alerts_updated"], 1)
 
     def test_revoking_the_exception_reverts_to_flat_at_once(self):
         self.allow(30)
@@ -315,7 +315,7 @@ class EngineExfilExceptionTests(unittest.TestCase):
         self.assertEqual((revoked["active"], revoked["revoked_by"]), (False, "admin"))
         self.assertGreater(revoked["expires_at"], iso(utcnow() + timedelta(days=29)))  # expiry is left as history
         self.assertEqual(engine.active_suppressions(self.conn), set())
-        self.assertEqual(self.ingest(self.night(2))["alerts_created"], 1)
+        self.assertEqual(self.ingest(self.night(2))["alerts_updated"], 1)  # fires again, on the open alert
 
     def test_storyline_replayed_into_one_database_alerts_on_exfil_every_time(self):
         timeline = storyline.build(7, 1.0)

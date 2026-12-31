@@ -31,7 +31,7 @@ class EndToEndTests(ServerTestCase):
             by_rule.setdefault(a["rule_id"], []).append(a)
             self.assertEqual(a["synthetic"], 1)
         self.assertEqual({a["group_key"] for a in by_rule["brute_force_ip"]}, {"203.0.113.45", "10.0.50.5"})
-        self.assertEqual(len(by_rule["brute_force_ip"]), 3)  # attacker + two scanner passes
+        self.assertEqual(len(by_rule["brute_force_ip"]), 2)  # attacker + the scanner, whose two passes are one alert
         self.assertEqual(by_rule["password_spray"][0]["group_key"], "198.51.100.23")
         self.assertEqual(by_rule["success_after_failures"][0]["group_key"], "dave|192.0.2.77")
         self.assertEqual(by_rule["success_after_failures"][0]["severity"], "critical")
@@ -80,7 +80,7 @@ class EndToEndTests(ServerTestCase):
             verdict = "true_positive" if a["group_key"] == "203.0.113.45" else "false_positive"
             analyst.post(f"/api/alerts/{a['id']}/status", {"status": "resolved", "disposition": verdict})
         perf = {r["id"]: r for r in analyst.get("/api/rules")[1]}["brute_force_ip"]["performance"]
-        self.assertEqual((perf["tp"], perf["fp"], perf["precision"]), (1, 2, 0.333))
+        self.assertEqual((perf["tp"], perf["fp"], perf["precision"]), (1, 1, 0.5))  # performance counts alerts; suggestions count every trigger
 
         # 6. Suggestion: exclude the scanner IP, with before/after evaluation attached.
         status, suggestions, _ = analyst.post("/api/rules/suggestions")

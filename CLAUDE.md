@@ -26,3 +26,5 @@ Never give one combined failure count. Say which system each run was on and put 
 - Known Windows-only causes (2026-12-31): `WinError 32` (a file still open when a temp folder is removed, by far the most), POSIX file modes (`438 != 384`), `\` in paths, missing symlink privilege or `os.geteuid`, shell scripts Windows cannot run, and a `scripts` package in user site-packages hiding the repo's folder.
 - The WSL here is version 1 and cannot run Node, so the Node-based UI tests fail there. Their Windows result is the one that counts.
 - Compare before and after on the same system. Ignore `line=N` in a failure's name: it moves when a file is added to the bundled script.
+- Whenver we are adding a new feature when the feature is implemented complete the chat with, "Feature implemented" , summary of feature, and suggested comment to use when pushing to git
+- Update the features documentation to include the new feature added

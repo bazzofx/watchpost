@@ -218,8 +218,8 @@ def rule_performance(conn):
 
 
 def _feedback_evidence(conn, rule_id, disposition):
-    """Per alert: the set of IPs and users involved, for alerts with the given disposition."""
-    alerts = conn.execute("SELECT id, event_count FROM alerts WHERE rule_id = ? AND disposition = ?",
+    """Per trigger of an alert with the given disposition: the IPs and users involved, and its share of the events."""
+    alerts = conn.execute("SELECT id, event_count, trigger_count FROM alerts WHERE rule_id = ? AND disposition = ?",
                           (rule_id, disposition)).fetchall()
     out = []
     for alert in alerts:
@@ -227,11 +227,12 @@ def _feedback_evidence(conn, rule_id, disposition):
             "SELECT DISTINCT e.src_ip, e.user FROM events e JOIN alert_events ae ON ae.event_id = e.id"
             " WHERE ae.alert_id = ?", (alert["id"],)
         ).fetchall()
-        out.append({
-            "alert_id": alert["id"], "event_count": alert["event_count"],
+        times = alert["trigger_count"]  # a verdict on a repeating alert is a verdict on each repeat
+        out += [{
+            "alert_id": alert["id"], "event_count": -(-alert["event_count"] // times),
             "ips": {r["src_ip"] for r in rows if r["src_ip"]},
             "users": {r["user"] for r in rows if r["user"]},
-        })
+        }] * times
     return out
 
 
