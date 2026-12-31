@@ -3,7 +3,7 @@ function startLearningDialog(e) {
   const form = el("form", {},
     el("h2", {}, `Start learning: ${e.host}`),
     el("p", {}, "Logs are still collected. Anything a rule finds goes to the learning pool instead of creating an alert."),
-    el("p", { class: "guidance" }, "A real attack in this period will not alert either, so check the pool while it runs. A log source that goes silent still alerts."),
+    el("p", { class: "guidance" }, "A real attack in this period will not alert either, so check the pool while it runs. A log source that goes silent still alerts, unless you turn that off with the bell button."),
     el("label", {}, `Stop by itself after (days, 1–${e.limits.learning_days})`,
       el("input", { name: "days", type: "number", min: 1, max: e.limits.learning_days, value: e.limits.learning_default, required: true })),
     el("div", { class: "row" }, el("button", { type: "submit" }, "Start learning"),
@@ -89,10 +89,10 @@ function learningHeader(e) {
       el("div", { class: "learn-title" }, el("h1", {}, `Learning / Endpoint: ${e.host}`),
         pill(`Status: ${STAGE_TEXT[e.stage]}`, STAGE_PILL[e.stage]), e.learned ? learnedBadge() : null),
       el("p", { class: "learn-help" }, about, admin ? null : " An admin starts and finishes learning."),
-      el("p", { class: "learn-meta" }, pill(e.state, ENDPOINT_STATE[e.state]), e.synthetic ? pill("demo", "tag") : null,
+      el("p", { class: "learn-meta" }, pill(e.state, ENDPOINT_STATE[e.state]), e.synthetic ? pill("demo", "tag") : null, mutedPill(e),
         el("span", {}, `Last log ${agoText(e.last_seen)}, ${e.events_24h.toLocaleString()} events in 24 hours`),
         el("a", { href: `#entity/host/${encodeURIComponent(e.host)}` }, "Risk and history"))),
-    admin ? el("div", { class: "row" }, buttons(),
+    admin ? el("div", { class: "row" }, silenceButton(e, () => endpointDetail(e.host)), buttons(),
       el("button", { type: "button", class: "danger", onclick: () => removeEndpoint(e) }, "Remove endpoint")) : null);
 }
 

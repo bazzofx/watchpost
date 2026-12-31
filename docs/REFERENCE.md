@@ -534,7 +534,10 @@ What decides is when Watchpost received the evidence, so rescans give the same r
 
 - **A real attack during learning does not alert.** Read the pool while learning runs. A host that is already compromised teaches Watchpost the attacker's addresses.
 - An attack whose evidence also includes an endpoint that is not learning is an alert.
-- `log_source_silent` always alerts. Use a maintenance window for planned silence.
+- `log_source_silent` is never learned. For a server switched off on purpose, an admin presses the bell button on the
+  endpoint (`POST /api/endpoints/silence-mute` with `host` and `muted`): quiet time while it is off is not counted, logs
+  are still stored and other rules still alert. Turning it back on raises nothing for the shutdown; a server still
+  quiet then alerts once it passes the silent threshold. A maintenance window does the same for one source and set times.
 - An exception covers one endpoint, one rule, and evidence that matches all its conditions. It is applied after the rule ran, so the traffic still counts as history. `ignore_dest` removes traffic before the rule and can leave `server_egress_new_dest` without a baseline.
 - Evidence on a threat list is never hidden by an endpoint exception.
 - An admin adds these exceptions directly, with a reason, and each one is in the audit log. They do not go through a change request. They expire after at most 90 days, or never if the expiry is left blank/0.

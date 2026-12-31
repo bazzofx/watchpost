@@ -2,6 +2,16 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: ask the agent why, and dismiss Today items
+
+- Clicking an item on the **Agent** page's **Today** tab opens a panel with why it was raised, the rows that were
+  counted, and a chat with the agent about them (local Ollama). Items can be dismissed and restored. Restart needed.
+
+## Unreleased: silent-log alerts off per endpoint
+
+- A bell button on each endpoint (admin) turns **Log source went silent** alerts off for a server that is switched
+  off on purpose, and back on. Restart needed.
+
 ## Unreleased: agent Health tab
 
 - A **Health** tab (admin only) on the **Agent** page: CPU, RAM and NVIDIA GPU of the machine Watchpost runs on,

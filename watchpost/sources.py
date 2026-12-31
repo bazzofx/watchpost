@@ -150,7 +150,8 @@ def _window_covers(window, source, host):
 
     ASCII case only, so a window for web01 covers WEB01. Érin-host does not cover érin-host.
     """
-    if _ascii_fold(window["source"] or "") != _ascii_fold(source or ""):
+    # No source: an endpoint whose silent alerts are off (mute_windows), which covers all of its logs.
+    if window["source"] is not None and _ascii_fold(window["source"]) != _ascii_fold(source or ""):
         return False
     if window.get("host") is None:
         return True
@@ -328,9 +329,30 @@ def _window_epochs(conn):
              "end": _epoch(w["effective_end"])} for w in list_windows(conn)]
 
 
+def mute_windows(conn):
+    """The periods an endpoint's silent alerts were off, as rule windows.
+
+    Only the rule reads them: the Health and Endpoints pages still show such a source as silent. A source
+    that names no host is covered under its own name when it belongs to the endpoint.
+    """
+    mutes = list(conn.execute("SELECT host, started_at, ended_at FROM endpoint_silence_mutes"))
+    if not mutes:
+        return []
+    from .endpoints import source_owner
+    hostless = {}
+    for r in conn.execute("SELECT DISTINCT source FROM events WHERE host IS NULL OR host = ''"):
+        hostless.setdefault(_ascii_fold(source_owner(conn, r["source"]) or ""), []).append(r["source"])
+    out = []
+    for m in mutes:
+        span = {"start": _epoch(m["started_at"]), "end": _epoch(m["ended_at"]) if m["ended_at"] else float("inf")}
+        out.append({"source": None, "host": m["host"], **span})
+        out.extend({"source": s, "host": "", **span} for s in hostless.get(_ascii_fold(m["host"]), ()))
+    return out
+
+
 def clock_params(conn, params, now=None):
-    """The params a detection run hands the rule: the wall clock and the maintenance windows (never stored)."""
-    return {**params, "now": now or now_iso(), "maintenance": _window_epochs(conn)}
+    """The params a detection run hands the rule: the wall clock and the excused periods (never stored)."""
+    return {**params, "now": now or now_iso(), "maintenance": _window_epochs(conn) + mute_windows(conn)}
 
 
 def inventory(conn, now=None):

@@ -2020,3 +2020,31 @@ html body.authed .iw .iw-flow .iw-box.iw-listed rect { fill: #2a1015; stroke: #f
 html body.authed .iw .iw-graph .iw-extra { opacity: .6; }
 html body.authed .iw .iw-graph .iw-extra.iw-on { opacity: 1; }
 html body.authed .iw .iw-dock tr.iw-ev-row { background: rgba(250, 204, 21, .14); }
+
+/* Agent page: the panel that explains a Today item (static/app/views/agent-panel.js). */
+button.agent-item { background: none; border: 0; padding: 0; min-height: 0; text-align: left; white-space: normal; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; box-shadow: none; }
+.agent-dismissed { margin-top: 14px; }
+.rule-drawer.agent-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.agent-panel-head { display: flex; align-items: flex-start; gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--line-2); }
+.agent-panel-head > div { flex: 1; min-width: 0; }
+.agent-panel-head h2 { margin: 2px 0 8px; font-size: 17px; }
+.agent-portrait { flex: none; width: 63px; height: 57px; image-rendering: pixelated; border: 1px solid rgb(90 255 120 / .35); border-radius: 12px; background: #020806; }
+.agent-panel-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.agent-panel-body > * { flex: none; }
+.agent-chat { display: flex; flex-direction: column; gap: 10px; }
+.agent-bubble { max-width: 92%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; white-space: pre-wrap; }
+.agent-bubble p { margin: 0 0 6px; }
+.agent-bubble p:last-child { margin: 0; }
+.agent-bubble.assistant { align-self: flex-start; border-top-left-radius: 2px; border-color: rgb(90 255 120 / .28); }
+.agent-bubble.user { align-self: flex-end; border-top-right-radius: 2px; background: rgb(255 255 255 / .07); }
+.agent-bubble.waiting { color: var(--muted); }
+.agent-proof ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.agent-proof li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.agent-proof dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 0; font-size: 12px; }
+.agent-proof dt { color: var(--muted); }
+.agent-proof dd { margin: 0; }
+.agent-ask { border-top: 1px solid var(--line-2); padding: 10px 18px 14px; display: grid; gap: 8px; margin: 0; }
+.agent-ask > div:last-child { display: flex; gap: 8px; align-items: flex-end; }
+.agent-ask textarea { flex: 1; min-width: 0; resize: none; margin: 0; }
+.agent-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-chips button { font-size: 12px; min-height: 0; padding: 4px 9px; }

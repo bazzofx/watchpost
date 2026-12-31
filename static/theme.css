@@ -154,6 +154,11 @@ body.authed .view-bar a:not(.button):not(.chip) { padding: 6px 12px; border-radi
 .fr.alert-row.sev-low, .fr.alert-row.sev-info { background: rgb(255 255 255 / .03); }
 .endpoint-cell { display: flex; flex-direction: column; gap: 6px; }
 .endpoint-cell > .card { flex: 1; margin: 0; }
+.endpoint-tools { display: flex; gap: 6px; }
+.endpoint-tools > :first-child { flex: 1; }
+.silence-toggle { display: inline-grid; place-items: center; min-width: 38px; }
+.silence-toggle .line-icon { width: 18px; height: 18px; }
+.silence-toggle.is-muted { color: var(--warn); border-color: var(--warn); }
 .synthetic-card { border: 1px dashed rgb(var(--high-rgb) / .6); }
 html body .synthetic-go { color: #1a1204; font-weight: 700; border: 1px solid var(--high);
   background: repeating-linear-gradient(135deg, #f5a623 0 10px, #e2950f 10px 20px); }

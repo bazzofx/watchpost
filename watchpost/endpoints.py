@@ -47,7 +47,8 @@ SQL_CHUNK = 500              # SQLite refuses a statement with too many values
 
 EGRESS_RULE = "server_egress_new_dest"
 # Silence is a fact about the pipeline, not the endpoint's behaviour, and nothing is learned from a machine that
-# stopped sending. It keeps alerting; planned silence is a maintenance window.
+# stopped sending. Planned silence is a maintenance window, or an admin turns the alert off for the endpoint
+# (set_silence_mute).
 NEVER_LEARNED = (sources_mod.RULE_ID,)
 # These describe an attack that worked or a control that was switched off. Repetition does not make them normal.
 ALWAYS_CHECK = ("success_after_failures", "impossible_geo_login", "privilege_escalation_after_login",
@@ -553,6 +554,12 @@ def _counts(conn, table, where="1", args=()):
         f"SELECT host, COUNT(*) FROM {table} WHERE {where} GROUP BY host COLLATE NOCASE", args)}
 
 
+def _silence_mutes(conn):
+    """The endpoints whose "Log source went silent" alerts are off now, each with since when and who."""
+    return {fold(r["host"]): {"since": r["started_at"], "by": r["started_by"]} for r in conn.execute(
+        "SELECT host, started_at, started_by FROM endpoint_silence_mutes WHERE ended_at IS NULL")}
+
+
 def overview(conn):
     """GET /api/endpoints: every endpoint, those reporting now first."""
     now = now_iso()
@@ -561,8 +568,9 @@ def overview(conn):
     pending = _counts(conn, "learning_findings", "status = 'pending' AND learning_id IN"
                       " (SELECT MAX(id) FROM endpoint_learning WHERE category = 'findings' GROUP BY host COLLATE NOCASE)")
     exceptions = _counts(conn, "endpoint_exceptions", "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", (now,))
-    rows = [{**_summary(k, item, periods.get(k, []), now), "exceptions": exceptions.get(k, 0)}
-            for k, item in found.items()]
+    mutes = _silence_mutes(conn)
+    rows = [{**_summary(k, item, periods.get(k, []), now), "exceptions": exceptions.get(k, 0),
+             "silence_mute": mutes.get(k)} for k, item in found.items()]
     for row in rows:
         row["pool_pending"] = 0 if row["stage"] == "ready" else pending.get(fold(row["host"]), 0)
     order = {"reporting": 0, "new": 0, "late": 1, "silent": 2}
@@ -610,6 +618,7 @@ def detail(conn, host):
     found, _ = _inventory(conn, now)
     periods = _by_host(_periods(conn)).get(key, [])
     out = _summary(key, found[key], periods, now)
+    out["silence_mute"] = _silence_mutes(conn).get(key)
     gate = Gate(conn)
     scope, args = _scope(conn, host, gate)
     out["recent_events"] = [dict(r) for r in conn.execute(
@@ -670,6 +679,28 @@ def _terms(reason, days):
 def _expiry(now, days):
     """The expires_at value for an exception approved at `now`: None when it never expires."""
     return None if days is None else iso(parse_iso(now) + timedelta(days=days))
+
+
+def set_silence_mute(conn, host, muted, actor):
+    """Turn "Log source went silent" alerts off or back on for one endpoint.
+
+    Quiet time while they are off never counts, so turning them on again raises nothing for the shutdown.
+    An endpoint that is still quiet then alerts once it passes the silent threshold from that moment.
+    """
+    if not isinstance(muted, bool):
+        raise EndpointError("muted must be true or false")
+    with transaction(conn):
+        host, now = _known_host(conn, host), now_iso()
+        if muted == (fold(host) in _silence_mutes(conn)):
+            raise EndpointError(f"silent alerts for {host} are already {'off' if muted else 'on'}", 409)
+        if muted:
+            conn.execute("INSERT INTO endpoint_silence_mutes(host, started_at, started_by) VALUES (?,?,?)",
+                         (host, now, actor))
+        else:
+            conn.execute("UPDATE endpoint_silence_mutes SET ended_at = ?, ended_by = ?"
+                         " WHERE host = ? COLLATE NOCASE AND ended_at IS NULL", (now, actor, host))
+        audit(conn, actor, "endpoint_silence_muted" if muted else "endpoint_silence_unmuted", host, {})
+    return {"host": host, "muted": muted}
 
 
 def start_learning(conn, host, days, actor, category="findings"):

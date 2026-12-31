@@ -82,7 +82,8 @@ Each has its own page ([index](agent/README.md)):
 - [No duplicate alerts](agent/no-duplicate-alerts.md)
 - [Verdicts](agent/verdicts.md), [agent memory](agent/memory.md) and [smarter analysis](agent/smarter-analysis.md)
 - [Activity timeline](agent/activity-timeline.md) and [detector scorecard](agent/detector-scorecard.md)
-- **Today** tab: [health briefing](agent/health-briefing.md) and [you may have missed](agent/missed-items.md)
+- **Today** tab: [health briefing](agent/health-briefing.md) and [you may have missed](agent/missed-items.md),
+  [ask why, and dismiss](agent/ask-and-dismiss.md)
 - [Oddities notebook](agent/oddities-notebook.md)
 
 ## What it looks for

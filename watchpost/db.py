@@ -536,6 +536,14 @@ CREATE INDEX IF NOT EXISTS idx_playbook_outbox_due ON playbook_outbox(status, ne
 -- Endpoint learning (endpoints.py). A period holds one endpoint's findings in the learning pool instead of the
 -- alert queue; it runs from started_at to finished_at, or to ends_at when nobody finishes it. ready_at is the
 -- "learned" badge. Periods stay as history: detection reads them to place evidence received while one ran.
+-- Items of the Agent page's Today list (briefing.py) that someone dismissed, with what they were about then.
+CREATE TABLE IF NOT EXISTS briefing_dismissals (
+    key TEXT PRIMARY KEY,
+    mark TEXT NOT NULL,
+    dismissed_by TEXT NOT NULL,
+    dismissed_at TEXT NOT NULL
+);
+
 -- The agentic SOC (watchpost/agent_api.py): its settings, what it found, and what each cycle did.
 CREATE TABLE IF NOT EXISTS agent_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -690,6 +698,17 @@ CREATE TABLE IF NOT EXISTS endpoint_exceptions (
     expires_at TEXT,
     revoked_at TEXT,
     revoked_by TEXT
+);
+
+-- When an admin turned off "Log source went silent" alerts for one endpoint (a server that is switched off on
+-- purpose). ended_at is NULL while they are off. The rule does not count quiet time inside these periods.
+CREATE TABLE IF NOT EXISTS endpoint_silence_mutes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    host TEXT NOT NULL COLLATE NOCASE,
+    started_at TEXT NOT NULL,
+    started_by TEXT NOT NULL,
+    ended_at TEXT,
+    ended_by TEXT
 );
 
 -- Process behaviour learning (process_learning.py). A pattern is one distinct execution seen while a server

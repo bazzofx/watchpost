@@ -473,6 +473,10 @@ capability allows the three POSTs marked below and nothing else; findings are no
 | `GET /api/agent/events?after_id=&limit=&synthetic=` | viewer | Events with `id` above `after_id`, oldest stored first, with the host telemetry and web columns. `limit` 1-2000 (default 500). Returns `{events, more, latest_id}`. Synthetic events only with `synthetic=1` |
 | `GET /api/agent/config` | analyst | `{settings, run_now_at, updated_at, updated_by}`. `settings.whitelist` holds the Connections Whitelist entries in force, as `{host, rule_id, conditions}` |
 | `POST /api/agent/alerted` | token with `agent` | `{event_ids}` (at most 2000) → `{event_ids, alert_ids}`: which of them an alert already holds, whatever its status. Writes nothing |
+| `GET /api/agent/briefing` | analyst | The Agent page's Today list: `{checked_at, items, dismissed}`. Each item has `key`, `severity`, `area`, `title`, `detail`, `link`, `why`, `columns`, `rows` (`{cells, link}`, at most 25 of `total`) and `mark` |
+| `POST /api/agent/briefing/dismiss` | analyst, signed in | `{key, mark}` hides the item until something joins it that `mark` does not cover, or for 7 days |
+| `POST /api/agent/briefing/restore` | analyst, signed in | `{key}` shows a dismissed item again |
+| `POST /api/agent/chat` | analyst, signed in | `{key, question, history?}` → `{answer, model}`. Watchpost asks Ollama (`SIEM_OLLAMA_URL`, default `http://127.0.0.1:11434`) with the item as data. One question at a time (429) |
 | `POST /api/agent/findings` | token with `agent` | Creates a finding, or updates the one with the same `fingerprint`. A resolved finding reopens when it gains event ids; a dismissed one stays dismissed. 201 or 200 |
 | `POST /api/agent/runs` | token with `agent` | One cycle's status and counters; the newest 500 are kept. Optional `activity` (`[{ts, action, detail}]`, newest 2000 kept) and `memory_hits` (`{memory id: count}`) |
 | `POST /api/agent/observations` | token with `agent` | `{observations}` (at most 50): notebook entries, one per `fingerprint` |

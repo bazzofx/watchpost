@@ -6,7 +6,7 @@ back as a new one, with no learning, exceptions or history.
 
 Deleted: its events (also those of sources without a host that belong to it), alerts whose evidence is only its
 events, with their notes and playbooks, incidents left without an alert, its learning periods, pool entries,
-exceptions, process patterns and suppression counters, the agent's findings about it, and ingest batches left empty. Alerts that also hold another machine's events stay, with less
+exceptions, silent-alert switch, process patterns and suppression counters, the agent's findings about it, and ingest batches left empty. Alerts that also hold another machine's events stay, with less
 evidence. Kept: the audit log, retention archive files, rules, assets, maintenance windows and API tokens.
 """
 
@@ -93,6 +93,7 @@ def _remove_learning(conn, host):
     conn.execute("DELETE FROM learning_findings WHERE id IN (SELECT id FROM temp.hit_findings) AND event_count = 0")
     conn.execute("DELETE FROM endpoint_exceptions WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM endpoint_learning WHERE host = ? COLLATE NOCASE", (host,))
+    conn.execute("DELETE FROM endpoint_silence_mutes WHERE host = ?", (host,))
     conn.execute("DELETE FROM suppression_stats WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM process_exceptions WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM process_patterns WHERE host = ? COLLATE NOCASE", (host,))

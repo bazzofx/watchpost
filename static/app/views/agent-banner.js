@@ -662,7 +662,20 @@ const AgentBanner = (() => {
 
   const label = (state) => STATES[state].pill;
 
-  return { create, stateFor, label, states: Object.keys(STATES), LOOP, H, scene, draw };
+  // The agent's head and shoulders, for the panel where it explains a finding.
+  function portrait() {
+    const c = makeCanvas(21, 19), g = c.getContext("2d");
+    c.className = "agent-portrait";
+    c.setAttribute("role", "img");
+    c.setAttribute("aria-label", "The SOC agent");
+    box(g, 2, 14, 17, 5, "#12271e");
+    box(g, 1, 16, 19, 3, "#12271e");
+    box(g, 10, 14, 2, 5, "#2f7d55");
+    sprite(g, HOOD, 2, 1, { k: "#050b09", h: "#2a5c45", f: "#020403", m: "#0b1a13", E: "#5dff7a" });
+    return c;
+  }
+
+  return { create, stateFor, label, portrait, states: Object.keys(STATES), LOOP, H, scene, draw };
 })();
 
 // ---------- agent status in the top bar ----------

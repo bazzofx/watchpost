@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_api, agent_memory, agent_notes, briefing, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
+from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, briefing, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
                live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -399,6 +399,13 @@ def playback_window(req):
 def endpoint_remove(req):
     """Delete an endpoint's events and what was built on them. It returns when it sends again."""
     return endpoint_removal.remove_endpoint(req.conn, body_json(req).get("host"), req.user["username"])
+
+
+@route("POST", "/api/endpoints/silence-mute", role="admin")
+def endpoint_silence_mute(req):
+    """Turn "Log source went silent" alerts off or on for one endpoint."""
+    data = body_json(req)
+    return endpoints.set_silence_mute(req.conn, data.get("host"), data.get("muted"), req.user["username"])
 
 
 @route("POST", "/api/endpoints/learning", role="admin")
@@ -1017,6 +1024,26 @@ def agent_observation_act(req, note_id):
 @route("GET", "/api/agent/briefing", role="analyst")
 def agent_briefing(req):
     return briefing.build(req.conn, run_health_checks(req.app.conn, req.app.config.db_path))
+
+
+@route("POST", "/api/agent/briefing/dismiss", role="analyst")
+def agent_briefing_dismiss(req):
+    _person_only(req)
+    return briefing.dismiss(req.conn, body_json(req), req.user["username"])
+
+
+@route("POST", "/api/agent/briefing/restore", role="analyst")
+def agent_briefing_restore(req):
+    _person_only(req)
+    return briefing.restore(req.conn, body_json(req), req.user["username"])
+
+
+@route("POST", "/api/agent/chat", role="analyst")
+def agent_chat_ask(req):
+    _person_only(req)
+    data = body_json(req)
+    item = briefing.find(req.conn, run_health_checks(req.app.conn, req.app.config.db_path), data.get("key"))
+    return agent_chat.ask(req.conn, item, data)
 
 
 # Threat intelligence ----------------------------------------------------------------------

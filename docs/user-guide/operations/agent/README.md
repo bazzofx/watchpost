@@ -11,6 +11,7 @@ One page per feature. For setup, detectors, settings and exceptions see the [Age
 | [Activity timeline](activity-timeline.md) | **Activity** tab | What it raised, and what it did not and why |
 | [Detector scorecard](detector-scorecard.md) | **Findings** tab | Your verdicts counted per detector |
 | [Health briefing](health-briefing.md) | **Today** tab | What is broken, silent or late |
+| [Ask why, and dismiss](ask-and-dismiss.md) | **Today** tab | The reason for an item, a chat about it, and Dismiss |
 | [You may have missed](missed-items.md) | **Today** tab | Unattended work and new things |
 | [Oddities notebook](oddities-notebook.md) | **Notes** tab | Things too weak to be findings |
 

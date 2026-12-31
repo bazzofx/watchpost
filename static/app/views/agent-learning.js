@@ -28,14 +28,37 @@ function agentPanel(path, draw) {
 }
 
 function agentToday() {
-  return agentPanel("/api/agent/briefing", (data, reload) => [
-    el("div", { class: "row" }, el("small", { class: "muted" }, `As of ${fmtTime(data.checked_at)}. Demo data is left out.`),
-      el("button", { type: "button", class: "ghost", onclick: reload }, "Refresh")),
-    data.items.length
-      ? table(["Priority", "Area", "What", "Detail"], data.items.map((i) => ({ cells: [
-        sev(i.severity), i.area, i.link ? el("a", { href: i.link }, i.title) : i.title, i.detail] })))
-      : el("p", { class: "table-empty muted" }, "Nothing needs you right now."),
-  ]);
+  return agentPanel("/api/agent/briefing", (data, reload) => {
+    const change = async (path, body, done) => {
+      await api(path, { method: "POST", body });
+      toast(done);
+      await reload();
+    };
+    const dismiss = (item) => () => change("/api/agent/briefing/dismiss", { key: item.key, mark: item.mark },
+      "Dismissed. It returns if something new joins it.");
+    // A server not yet restarted sends items without a key: they stay plain links.
+    const what = (item, onDismiss) => (item.key
+      ? el("button", { type: "button", class: "agent-item", title: "Why this was raised",
+        onclick: () => AgentPanel.open(item, onDismiss) }, item.title)
+      : item.link ? el("a", { href: item.link }, item.title) : item.title);
+    const hidden = data.dismissed || [];
+    return [
+      el("div", { class: "row" }, el("small", { class: "muted" }, `As of ${fmtTime(data.checked_at)}. Demo data is left out.`),
+        el("button", { type: "button", class: "ghost", onclick: reload }, "Refresh")),
+      data.items.length
+        ? table(["Priority", "Area", "What", "Detail", ""], data.items.map((i) => ({ cells: [
+          sev(i.severity), i.area, what(i, dismiss(i)), i.detail,
+          i.key ? el("button", { type: "button", class: "ghost", "aria-label": `Dismiss: ${i.title}`,
+            onclick: () => guarded(dismiss(i)) }, "Dismiss") : null] })), null, "agent-today")
+        : el("p", { class: "table-empty muted" }, "Nothing needs you right now."),
+      hidden.length ? el("details", { class: "agent-dismissed" }, el("summary", {}, `Dismissed (${hidden.length})`),
+        table(["Priority", "Area", "What", "Dismissed by", ""], hidden.map((i) => ({ cells: [
+          sev(i.severity), i.area, what(i, null), `${i.dismissed_by}, ${fmtTime(i.dismissed_at)}`,
+          el("button", { type: "button", class: "ghost", "aria-label": `Restore: ${i.title}`,
+            onclick: () => guarded(() => change("/api/agent/briefing/restore", { key: i.key }, "Restored")) },
+          "Restore")] })), null, "agent-today")) : null,
+    ];
+  });
 }
 
 function agentNotes() {

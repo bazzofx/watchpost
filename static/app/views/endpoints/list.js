@@ -34,13 +34,34 @@ function endpointCard(e) {
     el("span", { class: "endpoint-head" },
       el("span", { class: "endpoint-icon" }, lineIcon(ENDPOINT_ICONS[e.kind] || ENDPOINT_ICONS.server)),
       el("span", { class: "endpoint-name" }, el("strong", {}, e.host), e.learned ? learnedBadge() : null,
-        el("small", {}, pill(e.state, ENDPOINT_STATE[e.state]), e.synthetic ? pill("demo", "tag") : null, ` last log ${agoText(e.last_seen)}`))),
+        el("small", {}, pill(e.state, ENDPOINT_STATE[e.state]), e.synthetic ? pill("demo", "tag") : null, mutedPill(e), ` last log ${agoText(e.last_seen)}`))),
     el("span", { class: "endpoint-logs" }, e.sources.map((s) => el("span", { class: "endpoint-log", title: s.why },
       el("i", { class: `dot is-${s.state}`, "aria-hidden": "true" }), el("span", {}, s.source), el("b", {}, s.events_24h.toLocaleString())))),
     el("span", { class: "endpoint-foot" }, endpointStage(e),
       e.pool_pending ? el("span", {}, `${countText(e.pool_pending, "finding")} in pool`) : null,
       e.exceptions ? el("span", {}, countText(e.exceptions, "exception")) : null));
 }
+
+const BELL_ICON = "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4";
+const BELL_OFF_ICON = `${BELL_ICON}M3 3l18 18`;
+
+// Turns "Log source went silent" alerts off for a server that is switched off on purpose, and back on.
+// The hover text says what a press does. `redraw` shows the page again afterwards.
+function silenceButton(e, redraw) {
+  // undefined: the running server is older than this page.
+  if (e.silence_mute === undefined || !can("admin")) return null;
+  const muted = Boolean(e.silence_mute);
+  const label = muted
+    ? `"Log source went silent" alerts are OFF for ${e.host} (since ${fmtTime(e.silence_mute.since)}, by ${e.silence_mute.by}). Click to turn them back on.`
+    : `Suppress "Log source went silent" alerts for ${e.host}. Use it when the server is turned off on purpose. Logs are still collected and other rules still alert.`;
+  return el("button", { type: "button", class: `ghost silence-toggle${muted ? " is-muted" : ""}`, title: label,
+    "aria-label": label, "aria-pressed": String(muted), onclick: () => guarded(async () => {
+      await api("/api/endpoints/silence-mute", { method: "POST", body: { host: e.host, muted: !muted } });
+      toast(`Silent-log alerts ${muted ? "on" : "off"} for ${e.host}`);
+      await redraw();
+    }) }, lineIcon(muted ? BELL_OFF_ICON : BELL_ICON));
+}
+const mutedPill = (e) => (e.silence_mute ? pill("silent alerts off", "st-degraded") : null);
 
 // Replays one endpoint's events in the dashboard's Live event stream.
 const replayButton = (host) => el("button", { type: "button", class: "ghost", "aria-label": `Play back ${host}`, onclick: () => {
@@ -59,7 +80,8 @@ async function endpointList() {
     el("div", { class: "page-head row" }, el("h1", {}, "Endpoints"),
       el("button", { type: "button", class: "ghost", onclick: () => guarded(endpointList) }, "Refresh")),
     el("p", { class: "muted" }, `${reporting} of ${countText(data.endpoints.length, "endpoint")} sending logs. The number beside each log is events in the last 24 hours.`),
-    data.endpoints.length ? el("div", { class: "endpoint-grid" }, data.endpoints.map((e) => el("div", { class: "endpoint-cell" }, endpointCard(e), replayButton(e.host))))
+    data.endpoints.length ? el("div", { class: "endpoint-grid" }, data.endpoints.map((e) => el("div", { class: "endpoint-cell" }, endpointCard(e),
+      el("div", { class: "endpoint-tools" }, replayButton(e.host), silenceButton(e, endpointList)))))
       : el("div", { class: "card" }, el("p", { class: "muted" }, "No endpoint has sent logs yet. Install an agent from the Admin page to add one.")),
     data.unassigned.length ? el("div", { class: "card" }, el("h2", {}, "Logs without an endpoint"),
       el("p", { class: "muted" }, "These logs name no host. Start the source name with the endpoint's name, sent with the same API key, to place them."),
