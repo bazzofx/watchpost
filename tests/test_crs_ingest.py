@@ -97,6 +97,14 @@ class CrsIngestTest(unittest.TestCase):
         self.ingest(lines([SQLI]), "web2")
         self.assertGreater(self.count("SELECT COUNT(*) FROM crs_matches"), 0)
 
+    def test_only_web_log_sources_are_listed(self):
+        self.ingest(lines([SQLI]), "web1")
+        auth = "Jan  5 10:00:00 host1 sshd[1]: Failed password for root from 203.0.113.5 port 4000 ssh2"
+        engine.ingest(self.conn, parse_payload(auth, "authlog", "auth1")[0], [], "auth1", "authlog", "test")
+        self.assertEqual(crs_detect.overview(self.conn)["servers"], ["web1"])
+        self.on(off_for=["gone"])
+        self.assertEqual(crs_detect.overview(self.conn)["servers"], ["gone", "web1"])
+
     def test_disabled_rule_no_longer_matches(self):
         self.on()
         self.conn.execute("UPDATE rules SET params = ? WHERE id = 'crs_sqli'",

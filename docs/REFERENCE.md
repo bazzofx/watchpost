@@ -273,6 +273,8 @@ The `web_` rules above read access logs only: request bodies are not in them. Th
 
 ## OWASP Core Rule Set
 
+Only web request events with a URL are checked; kernel, auth, audit and firewall logs are not. `GET /api/crs` lists as `servers` the sources that have sent such requests, plus those in `off_for`.
+
 Off until an admin turns it on (**Administration → OWASP CRS**, `POST /api/crs` with `enabled`, `paranoia` 1-4 and `off_for`). CRS 4.32.0 rule files are vendored unchanged in `watchpost/crs_rules/` and evaluated in Python (`crs.py`) on the URL, User-Agent and Referer of each web request during ingest: 30 request detection rules see everything they inspect, 196 see only part of it, 63 cannot run. Details and limits: [user guide](user-guide/detection/owasp-crs.md).
 
 `GET /api/crs` lists settings, rules and ATT&CK mappings; `GET /api/crs/matches?crs_id=` the matched stored events; `POST /api/crs/scan` (admin) checks stored events. `SIEM_CRS_SECONDS` (default 30) is the checking time per upload.

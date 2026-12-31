@@ -342,7 +342,10 @@ def overview(conn):
     since = iso(parse_iso(now_iso()) - timedelta(days=1))
     skipped = conn.execute("SELECT COALESCE(SUM(crs_skipped), 0) FROM ingest_batches WHERE created_at >= ?",
                            (since,)).fetchone()[0]
-    servers = {r[0] for r in conn.execute("SELECT DISTINCT source FROM ingest_batches")}
+    # Only sources with requests CRS can check; kernel, auth and audit logs have no URL.
+    servers = {r[0] for r in conn.execute(
+        f"SELECT DISTINCT source FROM events WHERE event_type IN ({','.join('?' * len(WEB_TYPES))})"
+        " AND url IS NOT NULL", WEB_TYPES)}
     return {"settings": settings, "version": engine.version, "source": SOURCE_URL,
             "rules_url": RULES_URL.format(version=engine.version), "skipped_24h": skipped,
             "servers": sorted(servers | set(settings["off_for"])),

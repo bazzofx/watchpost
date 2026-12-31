@@ -49,13 +49,13 @@ function crsCards(data) {
   const off = new Set(settings.off_for);
   const servers = el("div", { class: "card" }, el("h2", {}, "Per server"),
     el("p", { class: "muted" }, "Turn checking off for a server that already runs CRS itself, for example nginx with ModSecurity."),
-    table(["Server or log source", "Checked", ""], data.servers.map((name) => ({ cells: [
+    table(["Web log source", "Checked", ""], data.servers.map((name) => ({ cells: [
       name,
       off.has(name) ? pill("off", "st-degraded") : pill("on", "st-ok"),
       el("button", { class: "ghost", "aria-label": `${off.has(name) ? "Check" : "Stop checking"} ${name}`, onclick: () => {
         const next = off.has(name) ? settings.off_for.filter((n) => n !== name) : [...settings.off_for, name];
         save({ off_for: next }, `${name}: CRS ${off.has(name) ? "on" : "off"}`);
-      } }, off.has(name) ? "Check" : "Stop checking")] })), null, null, "No log sources yet."));
+      } }, off.has(name) ? "Check" : "Stop checking")] })), null, null, "No web logs yet."));
 
   return [overview, servers, crsRulesCard(data)];
 }
