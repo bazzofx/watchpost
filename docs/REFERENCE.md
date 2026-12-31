@@ -614,7 +614,7 @@ A confirmed exception is marked as an override. It still compares program, argum
 
 ### Agentic SOC
 
-A separate program, `watchpost-agent/`, reads events through the API, runs its own detectors, asks a local Ollama model for a hypothesis, and raises findings on the **Agent** page. It is advisory: findings are not alerts, take no part in incidents, and nothing is done on any host. Watchpost's side is `watchpost/agent_api.py` (tables `agent_settings`, `agent_findings`, `agent_runs`). Watchpost works the same with the agent stopped. See the [user guide](user-guide/operations/agent.md) and the [API](API.md#agentic-soc).
+A separate program, `watchpost-agent/`, reads events through the API, runs its own detectors, asks a local Ollama model for a hypothesis, and raises findings on the **Agent** page. It is advisory: findings are not alerts, take no part in incidents, and nothing is done on any host. Watchpost's side is `watchpost/agent_api.py` with `agent_memory.py`, `agent_notes.py` and `briefing.py` (tables `agent_settings`, `agent_findings`, `agent_runs`, `agent_memories`, `agent_activity`, `agent_observations`). Watchpost works the same with the agent stopped. See the [user guide](user-guide/operations/agent.md) and the [API](API.md#agentic-soc).
 
 ### Continuous improvement (what it actually does)
 

@@ -75,32 +75,15 @@ host has 24 hours of history.
 A finding is not an alert: it takes no part in correlation or incidents. It keeps its own copy of up to 60
 evidence events, so it stays readable after retention or endpoint removal deletes the originals.
 
-### Teaching the agent (verdicts and memory)
+### Features
 
-**Give a verdict** under a finding: **True positive** (resolves it), **False positive** or **Benign** (dismisses
-it), with the reason. With **Remember for similar activity** ticked, a memory is kept for the detector, the
-server and the program, command or address shown; edit them before saving. `*` matches any text.
+Each has its own page ([index](agent/README.md)):
 
-- A later match is labelled with your verdict and reason, and the model is told them.
-- It is still raised unless you tick **Don't raise this again** (30 days by default). Threat-listed events are
-  raised anyway.
-- **Reopen** removes the memory made from that finding. The **Memory** tab edits, expires or forgets any of
-  them and shows how often each matched.
-- Only signed-in users write memory; the agent's token only reads it, so log text cannot teach it.
-- The model is also told how recent alerts of the same rule on that server were closed.
-
-The **Detector scorecard** on the Findings tab counts your verdicts per detector.
-
-### Today, Notes and Activity
-
-- **Today** is built from what Watchpost holds, without a model: failing health checks, silent or late log
-  sources, failed detection runs, errors, the agent not reporting, alerts nobody picked up, findings without a
-  verdict, new hosts, accounts and outbound destinations, threat-list matches, exceptions expiring within
-  7 days and excluded logs. Demo data is left out.
-- **Notes** holds what is too weak to be a finding: leads under the score, minor model remarks (window review
-  only) and new kinds of unclassified log line. **Worry** makes a finding, **Normal** remembers it and stops it
-  for 30 days (a log line has no program or address, so it is only closed), **Ignore** hides it.
-- **Activity** lists what the agent raised and what it chose not to raise, and why.
+- [No duplicate alerts](agent/no-duplicate-alerts.md)
+- [Verdicts](agent/verdicts.md), [agent memory](agent/memory.md) and [smarter analysis](agent/smarter-analysis.md)
+- [Activity timeline](agent/activity-timeline.md) and [detector scorecard](agent/detector-scorecard.md)
+- **Today** tab: [health briefing](agent/health-briefing.md) and [you may have missed](agent/missed-items.md)
+- [Oddities notebook](agent/oddities-notebook.md)
 
 ## What it looks for
 
@@ -166,15 +149,15 @@ agent's exceptions do not change Watchpost's own alerts.
 - Auditd records no process start time, so parent processes are inferred from the latest earlier program with
   that PID on the host.
 - Firewall records name no process: "a tool ran, then a new destination" is a link in time only.
-- A detector finding can describe activity that already has a Watchpost alert, so the same activity may
-  appear on both pages.
+- Activity that already has a Watchpost alert is not raised again; an alert created later does not remove an
+  existing finding.
 - A small local model can be wrong or overconfident. Check the evidence before acting.
 - It takes no response action.
 
 ## Security
 
-- The token can read what an analyst can read, and its `agent` capability writes only findings and run
-  reports.
+- The token can read what an analyst can read, and its `agent` capability writes only findings, run
+  reports and notes.
 - `watchpost-agent\data\` holds the token and a copy of recent log events. Keep it readable by the agent's
   account only, and out of version control.
 - Log text is untrusted and may try to steer the model. It is passed as data, the answer is checked against a

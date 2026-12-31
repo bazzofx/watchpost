@@ -123,6 +123,7 @@ The recommended learning path for a new user is:
   - [Ingest](operations/ingest.md)
   - [Endpoints](operations/endpoints.md)
   - [Agentic SOC](operations/agent.md)
+    - [Features, one page each](operations/agent/README.md)
   - [Health](operations/health.md)
   - [Attack storyline](operations/attack-storyline.md)
 - [Administration](administration/README.md)

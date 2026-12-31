@@ -3,9 +3,10 @@
 const STEP_STATUS = { pending: ["to do", "st-open"], requested: ["sending", "st-investigating"], done: ["done", "st-resolved"],
   skipped: ["skipped", "sev-info"], failed: ["failed", "sev-critical"] };
 
-function playbookCard(a) {
+// `refresh` redraws whatever holds the card after a step changes: the alert page, or an incident's drawer.
+function playbookCard(a, refresh = () => alertDetail(a.id)) {
   const id = a.id, p = a.playbook, open = a.status !== "resolved";
-  const send = (path, body) => guarded(async () => { await api(`/api/alerts/${id}/playbook${path}`, { method: "POST", body }); alertDetail(id); });
+  const send = (path, body) => guarded(async () => { await api(`/api/alerts/${id}/playbook${path}`, { method: "POST", body }); await refresh(); });
   if (!p) {
     return el("div", { class: "card" }, el("h2", {}, "Response playbook"),
       el("p", { class: "muted" }, "This alert was created before playbooks existed, so it has no steps yet."),
