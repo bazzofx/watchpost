@@ -177,6 +177,8 @@ async function rules(focus) {
     el("p", { class: "muted rule-filter-count", id: "rule-filter-count" }, `${list.length} rules`));
   rulesSearch.addEventListener("submit", (ev) => { ev.preventDefault(); applyRuleFilter(ruleFilterInput.value); });
 
+  // #matrix/T1110 (a tag on the Ingest page) opens that technique on the Coverage tab.
+  if (cov.techniques.some((t) => t.id === focus)) { matrixTech = focus; rulesActiveTab = "coverage"; }
   const matrix = matrixPanel({ cov, list, changes: pending, changeRow, exceptions, suppressionWindows, lab });
   const sections = [
     { id: "coverage", label: "Coverage", content: matrix.content },
@@ -194,6 +196,6 @@ async function rules(focus) {
         el("button", { type: "button", class: "ghost", "aria-haspopup": "dialog", onclick: importExportDialog }, "Export / import"))),
     tabs(sections, { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; }, label: "Coverage and rules sections" }));
   matrix.restore();
-  const card = focus && document.getElementById(`rule-${focus}`);  // linked from an alert or the Coverage view
+  const card = focus && document.getElementById(`rule-${focus}`);  // linked from an alert or a technique's rule list
   if (card) { card.open = true; card.scrollIntoView({ block: "start" }); card.querySelector("summary").focus({ preventScroll: true }); }
 }

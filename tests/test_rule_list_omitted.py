@@ -64,7 +64,7 @@ class RuleListOmittedApiTests(ServerTestCase):
         status, body, headers = viewer.get("/api/rules")
         self.assertEqual(status, 200, body)
         self.assertIsInstance(body, list)
-        self.assertEqual(len(body), 15)
+        self.assertEqual(len(body), 27)
         self.assertEqual([row["id"] for row in body], sorted(row["id"] for row in body))
         self.assertEqual(headers[OMITTED], "0")
         self.assertEqual(headers["Cache-Control"], "no-store")

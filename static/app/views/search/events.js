@@ -57,12 +57,17 @@ async function events(offset = 0) {
 // The search results table. Keys are event fields; the +/− buttons in the event dialog choose which show.
 const DEFAULT_COLUMNS = ["ts", "severity", "event_type", "user", "src_ip", "host", "source", "message"];
 const COLUMN_TITLES = { ts: "Time", severity: "Severity", event_type: "Type", user: "User", src_ip: "Source IP",
-  host: "Host", source: "Source", message: "Message", dest_ip: "Dest IP", batch_id: "Batch ID", pid: "PID", ppid: "PPID", tty: "TTY" };
+  host: "Host", source: "Source", message: "Message", dest_ip: "Dest IP", batch_id: "Batch ID", pid: "PID", ppid: "PPID", tty: "TTY",
+  dest_port: "Dest port", url: "URL", status_code: "Status code", http_version: "HTTP version", user_agent: "User agent",
+  cf_ip: "CF IP", xff: "XFF" };
 // Host telemetry is not part of a list row unless the search asks for it (queries.TELEMETRY_COLUMNS).
 const TELEMETRY_COLUMNS = ["operation", "category", "audit_key", "effective_user", "comm", "exe", "cmdline",
   "file_path", "related_paths", "cwd", "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol"];
-const OPTIONAL_COLUMNS = ["ingested_at", "outcome", "dest_ip", "batch_id", ...TELEMETRY_COLUMNS];
-const WIDE_COLUMNS = ["exe", "cmdline", "file_path", "related_paths", "cwd"];
+// Web request fields, sent only when asked for, like host telemetry.
+const WEB_COLUMNS = ["status_code", "method", "url", "user_agent", "referer", "http_version", "cf_ip", "xff"];
+const OPTIONAL_COLUMNS = ["ingested_at", "outcome", "dest_ip", "dest_port", "bytes", "batch_id", ...WEB_COLUMNS,
+  ...TELEMETRY_COLUMNS];
+const WIDE_COLUMNS = ["exe", "cmdline", "file_path", "related_paths", "cwd", "url", "user_agent", "referer"];
 const columnTitle = (key) => COLUMN_TITLES[key] || (key[0].toUpperCase() + key.slice(1)).replaceAll("_", " ");
 const DEFAULT_SORT = { key: "ts", dir: "desc" };
 let eventSort = DEFAULT_SORT;
@@ -83,7 +88,7 @@ function toggleColumn(key) {
 
 // What a search has to send for the chosen columns and order. Nothing extra for the default table.
 function addViewParams(params) {
-  const extra = shownColumns().filter((k) => TELEMETRY_COLUMNS.includes(k));
+  const extra = shownColumns().filter((k) => TELEMETRY_COLUMNS.includes(k) || WEB_COLUMNS.includes(k));
   if (extra.length) params.set("columns", extra.join(","));
   if (eventSort.key !== DEFAULT_SORT.key || eventSort.dir !== DEFAULT_SORT.dir) {
     params.set("sort", eventSort.key);
@@ -145,7 +150,7 @@ function eventResults(data, filtered) {
   }
   // A server started before this page was updated ignores both parameters: say so instead of showing blanks.
   const stale = data.events.length && ((eventSort !== DEFAULT_SORT && (eventSort.key !== "ts" || eventSort.dir !== "desc") && !data.sort)
-    || added.some((k) => TELEMETRY_COLUMNS.includes(k) && !(k in data.events[0])));
+    || added.some((k) => (TELEMETRY_COLUMNS.includes(k) || WEB_COLUMNS.includes(k)) && !(k in data.events[0])));
   return stale ? el("div", {}, el("p", { class: "error", role: "alert" }, "Restart Watchpost to sort and to fill the added columns."), wrap) : wrap;
 }
 
@@ -192,6 +197,10 @@ async function eventDialog(id, row) {
     el("dl", { class: "kv" }, ...["ts", "ingested_at", "source", "host", "event_type", "outcome", "severity", "user", "src_ip", "dest_ip", "batch_id"]
       .flatMap((k) => [el("dt", {}, fieldName(k)), el("dd", {}, e[k] ?? "—",
         HUNT_PIVOTS.includes(k) && e[k] !== null ? [" ", huntLink(k, e[k], "Hunt", () => $("#modal").close())] : null)]), el("dt", {}, "synthetic"), el("dd", {}, e.synthetic ? "yes" : "no")),
+    ...(WEB_COLUMNS.some((k) => e[k] !== null && e[k] !== undefined) ? [el("h3", {}, "Web request"), el("dl", { class: "kv" },
+      ...[...WEB_COLUMNS, "bytes"].filter((k) => e[k] !== null && e[k] !== undefined)
+        .flatMap((k) => [el("dt", {}, fieldName(k)), el("dd", {}, String(e[k]),
+          k === "bytes" ? null : [" ", huntLink(k, e[k], "Hunt", () => $("#modal").close())])]))] : []),
     ...(e.operation ? [el("h3", {}, "Host telemetry"), el("dl", { class: "kv" },
       ...["operation", "category", "audit_key", "user", "effective_user", "comm", "exe", "cmdline", "file_path", "related_paths", "cwd",
         "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol"]
@@ -202,5 +211,5 @@ async function eventDialog(id, row) {
       : el("p", { class: "muted" }, "None."),
     el("h3", {}, "Original record (secrets redacted)"), el("pre", {}, e.raw ?? ""),
     el("p", {}, el("button", { onclick: () => $("#modal").close() }, "Close")));
-  openModal(row);
+  openModal(row, { closeOutside: true });
 }

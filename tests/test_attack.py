@@ -49,7 +49,7 @@ class CatalogTests(unittest.TestCase):
         self.assertNotIn("T1562.008", attack.TECHNIQUES)
 
     def test_coverage(self):
-        rule_list = [{**r, "enabled": r["id"] != "web_scanner"} for r in rules.DEFAULT_RULES]
+        rule_list = [{**r, "enabled": not r["id"].startswith("web_")} for r in rules.DEFAULT_RULES]
         result = attack.coverage(rule_list, {"brute_force_ip": 3, "success_after_failures": 2})
         by_id = {t["id"]: t for t in result["techniques"]}
         self.assertEqual(len(by_id), len(attack.TECHNIQUES))
@@ -58,7 +58,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual({r["id"] for r in by_id["T1078"]["rules"]},
                          {"success_after_failures", "impossible_geo_login", "privilege_escalation_after_login",
                           "admin_action_from_new_source"})
-        self.assertFalse(by_id["T1595.003"]["covered"])  # only the disabled web_scanner covers it
+        self.assertFalse(by_id["T1595.003"]["covered"])  # only the disabled web rules cover it
         self.assertEqual(result["summary"]["techniques"], len(attack.TECHNIQUES))
 
 
@@ -184,8 +184,8 @@ class ScenarioTechniqueTests(unittest.TestCase):
         # web_scan probes and injects but never exploits; port_sweep hits one host, not IP blocks.
         # T1048 is validated now: server_egress_c2 shows a real exfiltration/C2 channel (a server beaconing out).
         self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, {"T1190", "T1595.001"})
-        self.assertEqual(by_id["T1190"]["why"],
-                         "web_scanner detects web_scan, which probes and injects but never exploits.")
+        self.assertIn("web_scanner detects web_scan, which probes and injects but never exploits",
+                      by_id["T1190"]["why"])
         self.assertEqual(by_id["T1595.001"]["why"],
                          "firewall_port_sweep detects port_sweep, which sweeps one host's ports "
                          "and never scans IP blocks.")
@@ -195,7 +195,7 @@ class ScenarioTechniqueTests(unittest.TestCase):
         layer = {t["techniqueID"]: t for t in attack.navigator_layer(result)["techniques"]}
         self.assertIn(by_id["T1190"]["why"], layer["T1190"]["comment"])
         self.assertNotIn("never exploits", layer["T1110"]["comment"])
-        self.assertEqual(len(attack.TECHNIQUES), 21)  # T1136.001 came with the local account rules
+        self.assertEqual(len(attack.TECHNIQUES), 23)  # T1505.003 and T1499 came with the web rules
         self.assertEqual(result["summary"]["levels"],
                          {"validated": len(attack.TECHNIQUES) - 2, "mapped": 2, "disabled": 0, "gap": 0})
         # Each of those rules proves its technique with its own scenario, not by borrowing another rule's.
@@ -235,7 +235,7 @@ class NoiseLabCacheTests(unittest.TestCase):
 
 class NavigatorLayerTests(unittest.TestCase):
     def layer(self, hits):
-        rule_list = [{**r, "enabled": r["id"] != "web_scanner"} for r in rules.DEFAULT_RULES]
+        rule_list = [{**r, "enabled": not r["id"].startswith("web_")} for r in rules.DEFAULT_RULES]
         lab = [lab_row(r["id"], [n for n, s in simulate.SCENARIOS.items() if r["id"] in s["expected"]])
                for r in rules.DEFAULT_RULES]
         return attack.navigator_layer(attack.evidence(attack.coverage(rule_list, hits), lab, simulate.SCENARIOS))
@@ -268,7 +268,7 @@ class NavigatorLayerTests(unittest.TestCase):
         self.assertEqual(by_id["T1046"]["score"], 0)
         self.assertTrue(by_id["T1110.001"]["comment"].startswith("Validated"))
         self.assertEqual(by_id["T1110.001"]["color"], attack.LEVEL_COLORS["validated"])
-        # Only the disabled web_scanner maps to T1595.003; T1190 is mapped but no scenario exercises it.
+        # Only the disabled web rules map to T1595.003; T1190 is mapped but no scenario exercises it.
         self.assertTrue(by_id["T1595.003"]["comment"].startswith("Disabled"))
         self.assertIn("web_scanner (disabled)", by_id["T1595.003"]["comment"])
         self.assertEqual(by_id["T1595.003"]["color"], attack.LEVEL_COLORS["disabled"])
@@ -281,16 +281,12 @@ class NavigatorLayerTests(unittest.TestCase):
 
 
 class CoverageDetailUiTests(unittest.TestCase):
-    def test_mapped_reason_is_on_the_detail_and_the_gap_list(self):
-        app = app_source()
-        detail = app.split("function coverageDetail", 1)[1].split("\nasync function coverageView", 1)[0]
-        view = app.split("async function coverageView", 1)[1].split("\n// ---------- health", 1)[0]
-        self.assertIn('t.level === "mapped" && t.why', detail)
-        self.assertIn('class: "cov-why"', detail)
-        self.assertIn('t.level === "mapped" && t.why', view)
+    def test_mapped_reason_is_on_the_technique_detail(self):
+        panel = app_source().split("function matrixPanel", 1)[1]
+        self.assertIn('t.level === "mapped" && t.why', panel)
+        self.assertIn('class: "cov-why"', panel)
         css = (Path(__file__).resolve().parent.parent / "static" / "style.css").read_text()
         self.assertIn(".cov-why", css)
-        self.assertIn(".cov-gaps .cov-why", css)
 
 
 # Shape stored before the catalog moved T1562.008. The name and tactic are the old ones on purpose:

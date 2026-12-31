@@ -7,7 +7,9 @@ from datetime import timedelta
 
 from . import assets as assets_mod
 from . import aggcache
+from . import aggregation
 from . import auditd
+from .normalize import WEB_FIELDS
 from . import correlate as correlate_mod
 from . import endpoints as endpoints_mod
 from . import grouping
@@ -24,7 +26,8 @@ EVENT_COLUMNS = ["ts", "source", "host", "event_type", "outcome", "severity",
                  "user", "src_ip", "dest_ip", "dest_port", "bytes", "message", "raw", "threat",
                  "category", "operation", "audit_key", "audit_id", "syscall", "arch", "uid", "euid", "auid",
                  "effective_user", "comm", "exe", "cmdline", "pid", "ppid", "tty", "session_id", "cwd",
-                 "file_path", "related_paths", "exit_code", "protocol", "dedup_key", "partial"]
+                 "file_path", "related_paths", "exit_code", "protocol", "dedup_key", "partial",
+                 *WEB_FIELDS]
 # Fields detection rules can read. source and ingested_at let a backtest replay log_source_silent's gaps.
 RULE_EVENT_FIELDS = ("id, ts, event_type, user, src_ip, host, dest_ip, dest_port, bytes, message, synthetic,"
                      " source, ingested_at, threat")
@@ -114,22 +117,27 @@ def store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic=F
     now = now_iso()
     threat_intel.tag(conn, events)  # sets each event's `threat`; whatever a sender put there is overwritten
     screen = screen or process_learning.Screen(conn, source, fmt, submitted_by, synthetic)
+    repeats = aggregation.Screen(conn, source, synthetic)
     with transaction(conn):
-        rows = screen.load().apply(_new_events(conn, events, screen))
+        rows = repeats.apply(screen.load().apply(_new_events(conn, events, screen)))
         conn.executemany(
             f"INSERT INTO events(ingested_at, synthetic, batch_id, {', '.join(EVENT_COLUMNS)})"
             f" VALUES (?, ?, ?, {', '.join('?' for _ in EVENT_COLUMNS)})",
             [(now, int(synthetic), batch_id, *[e.get(c) for c in EVENT_COLUMNS]) for e in rows],
         )
         screen.save()
+        repeats.save()
         conn.execute(
             "INSERT INTO ingest_batches(id, created_at, source, format, received, accepted, rejected,"
-            " errors, synthetic, submitted_by, detection_status, suppressed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            " errors, synthetic, submitted_by, detection_status, suppressed, aggregated)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (batch_id, now, source, fmt, len(events) + len(rejections), len(events), len(rejections),
-             json.dumps(rejections[:REJECTION_LIMIT]), int(synthetic), submitted_by, "pending", screen.suppressed),
+             json.dumps(rejections[:REJECTION_LIMIT]), int(synthetic), submitted_by, "pending", screen.suppressed,
+             repeats.aggregated),
         )
     screen.committed()
     aggcache.clear_all()  # freshly stored events must not sit behind a stale dashboard/metrics
+    screen.aggregated = repeats.aggregated
     return batch_id
 
 
@@ -147,6 +155,8 @@ def ingest(conn, events, rejections, source, fmt, submitted_by, synthetic=False)
     }
     if screen.suppressed:   # `accepted` still counts them: the sender's records were understood
         result["suppressed"] = screen.suppressed
+    if screen.aggregated:   # counted in a behaviour record and archived, not stored (aggregation.py)
+        result["aggregated"] = screen.aggregated
     remaining = [e for e in events if e.get("dedup_key") not in screen.dropped_keys] if screen.dropped_keys else events
     _publish_events(conn, batch_id, len(remaining), synthetic)
     if not remaining:
@@ -197,21 +207,27 @@ def _weigh_events(rule, events, assets_idx):
     return weighed
 
 
+# SQLite takes at most 32,766 values in one statement, and an attack can put more events than that in one finding.
+ID_CHUNK = 10000
+
+
 def _apply_finding(conn, rule, finding, synthetic, assets_idx):
     """Create or extend an alert. Returns 'created', 'updated', or 'unchanged'."""
-    ids = finding["event_ids"]
-    placeholders = ",".join("?" for _ in ids)
+    ids = list(dict.fromkeys(finding["event_ids"]))
     match_sql = "a.rule_id = ? AND a.group_key = ?"
     match_args = (rule["id"], finding["group_key"])
     if rule.get("grouping"):
         match_sql = ("a.id IN (SELECT alert_id FROM alert_group_keys"
                      " WHERE rule_id=? AND fields=? AND canonical=?)")
         match_args = (rule["id"], json.dumps(rule["grouping"]), finding["group_key"])
-    already = conn.execute(
-        f"SELECT COUNT(DISTINCT ae.event_id) FROM alert_events ae JOIN alerts a ON a.id = ae.alert_id"
-        f" WHERE {match_sql} AND ae.event_id IN ({placeholders})",
-        (*match_args, *ids),
-    ).fetchone()[0]
+    already = 0
+    for start in range(0, len(ids), ID_CHUNK):
+        chunk = ids[start:start + ID_CHUNK]
+        already += conn.execute(
+            f"SELECT COUNT(DISTINCT ae.event_id) FROM alert_events ae JOIN alerts a ON a.id = ae.alert_id"
+            f" WHERE {match_sql} AND ae.event_id IN ({','.join('?' for _ in chunk)})",
+            (*match_args, *chunk),
+        ).fetchone()[0]
     if already == len(ids):
         return "unchanged"  # e.g. a rescan, or evidence already on a resolved alert
 
@@ -403,11 +419,14 @@ def scan_events(conn, rules, max_id, start=None, end=None):
     """
     sql, args = f"SELECT {RULE_EVENT_FIELDS} FROM events WHERE id <= ?", [max_id]
     if not (start and end):
-        return [dict(r) for r in conn.execute(sql, args)], [], None
+        events = [dict(r) for r in conn.execute(sql, args)]
+        aggregation.add_dropped(conn, events)
+        return events, [], None
     pad = timedelta(seconds=rules_mod.lookback_seconds(rules))
     scan_start = iso(parse_iso(start) - pad)
     events = [dict(r) for r in conn.execute(sql + " AND ts >= ? AND ts <= ?",
                                             args + [scan_start, iso(parse_iso(end) + pad)])]
+    aggregation.add_dropped(conn, events)
     # Rules that compare with earlier activity also get the span before the scan window, but only
     # the event types they read: a week of every event per batch was most of the ingest time.
     history_events = []

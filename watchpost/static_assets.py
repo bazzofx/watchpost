@@ -9,11 +9,11 @@ CONSOLE_STYLES = ("style.css", "views.css", "glass.css", "orbit.css", "landing.c
 CONSOLE_SCRIPTS = (
     "app/core/state.js", "app/core/dom.js", "app/core/ui.js", "app/shell/auth.js", "app/shell/router.js",
     "app/views/overview.js", "app/views/alerts/analytics.js", "app/views/alerts/list.js",
-    "app/views/alerts/detail.js", "app/views/threat-intel.js", "app/views/retention.js", "app/views/playbook.js",
+    "app/views/alerts/detail.js", "app/views/behaviours.js", "app/views/threat-intel.js", "app/views/retention.js", "app/views/playbook.js",
     "app/views/incidents.js", "app/views/entity.js", "app/views/alerts/actions.js", "app/views/search/events.js",
     "app/views/search/hunt.js", "app/views/ingest.js", "app/views/rules/rules.js", "app/views/rules/changes.js",
     "app/views/rules/sigma.js", "app/views/rules/dialogs.js", "app/views/rules/noise-lab.js",
-    "app/views/rules/coverage.js", "app/views/rules/matrix.js", "app/views/health.js",
+    "app/views/rules/matrix.js", "app/views/health.js",
     "app/views/endpoints/list.js", "app/views/endpoints/detail.js", "app/views/endpoints/process.js",
     "app/views/endpoints/page.js", "app/views/admin/admin.js", "app/views/admin/account.js",
     "app/views/admin/assets.js", "app/shell/keyboard.js", "app/main.js",

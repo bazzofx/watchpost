@@ -48,6 +48,9 @@ Off (now): each upload runs detection itself.
 On: agent uploads skip detection and are only stored. The worker then checks them, usually several uploads in one run.
 #>
 $env:SIEM_DETECTION_INTERVAL = '30'
+# Repetitive web requests, failed logins and firewall denials are counted and archived in data\aggregated
+# instead of stored row by row. '0' stores every line again.
+$env:SIEM_AGGREGATE = '1'
 
 
 if ($useTls -or $Shipper) {

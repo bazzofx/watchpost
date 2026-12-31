@@ -17,6 +17,11 @@ function ago(ts) {
 }
 // The shipped rule ids in plain words, so a visitor reads what happened, not an identifier.
 const RULE_WORDS = {
+  web_enumeration: "Web directory enumeration", web_enumeration_hit: "Enumeration found a page",
+  web_id_enumeration: "Identifier walking", web_flood: "Request flood",
+  web_command_injection: "Injection attempt", web_shell_access: "Web shell request",
+  web_ssrf_attempt: "Internal fetch attempt", web_sensitive_path_hit: "Sensitive file served",
+  web_login_bruteforce: "Web login guessing",
   brute_force_ip: "Brute-force login attempts", password_spray: "Password spray",
   account_repeated_failures: "Repeated failed logins", success_after_failures: "Brute-force login succeeded",
   off_hours_privileged_login: "Off-hours admin login", web_scanner: "Web vulnerability scan",

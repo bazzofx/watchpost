@@ -55,7 +55,7 @@ for (let lat = -80; lat <= 80; lat += 10)
   graticule.push({ rank: lat === 0 ? 2 : lat % 30 ? 0 : 1, line: Array.from({ length: 121 }, (_, i) => position({ lon: -180 + i * 3, lat })) });
 const RINGS_KM = [1000, 2500, 5000];
 // A fixed starfield (the same every load). It drifts slightly with the camera, so it reads as far away.
-const SPIN_DEGREES_PER_SECOND = 5;
+const SPIN_SECONDS = 72;  // one turn, until Admin > UI says otherwise
 const stars = (() => {
   let seed = 7;
   const next = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -261,7 +261,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
     let width, height, radius, cx, cy;
     let lon = -17, lat = 31, flight = null, gesture = null, selected = null;
     let zoom = 1.18, targetZoom = zoom, reduced = false;
-    let active = false, running = true, raf = 0, previous = 0, phase = 0;
+    let active = false, running = true, turning = true, raf = 0, previous = 0, phase = 0;
     let atlasSize = 1024, refining = false, wantedAtlas = 1024;
     let engaged = false, hintTimer = 0, tactical = false;
     let routes = [], flashes = [], target = null, hq = null, rings = [], hits = [];
@@ -557,9 +557,12 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       const dt = Math.min(.08, elapsed);
       previous = now;
       // A held globe freezes every motion (rotation, comets, ripples) so the loop can go idle.
-      // Admin > UI can stop the turning (WPSpin); routes and ripples keep moving.
+      // Admin > UI sets the seconds per turn (WPSpin, 0 = still). An admin asked for that turn, so it
+      // also runs under reduced motion; comets, ripples and camera flights do not.
       // The turn follows the clock, so a slow renderer does not slow it (a long stall counts as one second).
-      if (running) { phase += dt; if (globalThis.WPSpin !== false) lon += Math.min(1, elapsed) * SPIN_DEGREES_PER_SECOND; }
+      const period = turning ? globalThis.WPSpin ?? SPIN_SECONDS : 0;
+      if (running) phase += dt;
+      if (period > 0) lon += Math.min(1, elapsed) * 360 / period;
       if (zoom !== targetZoom) {
         zoom = reduced || Math.abs(targetZoom - zoom) < .001 ? targetZoom :
           zoom + (targetZoom - zoom) * (1 - Math.exp(-dt * 18));
@@ -573,7 +576,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       }
       draw();
       if (!refining && atlasSize < wantedAtlas) refine();
-      if (running || flight || zoom !== targetZoom) invalidate(); else previous = 0;
+      if (running || period > 0 || flight || zoom !== targetZoom) invalidate(); else previous = 0;
     }
     function setZoom(value) {
       targetZoom = Math.max(.65, Math.min(4.5, value));
@@ -664,7 +667,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       overhead(on) {
         if (on && !hq) return;
         setTactical(on);
-        if (on) { running = false; flyTo(hq, 2.6); } else setZoom(1);
+        if (on) { running = turning = false; flyTo(hq, 2.6); } else setZoom(1);
       },
       data(rows, site) {
         hq = site || null;
@@ -677,6 +680,7 @@ export async function createOrbit(stage, gl, { select, drag, lost, overheadChang
       state(visible, rotate, reducedMotion) {
         reduced = reducedMotion;
         running = rotate && !reduced;
+        turning = rotate;
         active = visible;
         if (active) invalidate();
         else { cancelAnimationFrame(raf); raf = 0; previous = 0; pointers.clear(); gesture = null; }

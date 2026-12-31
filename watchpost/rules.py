@@ -16,6 +16,7 @@ from collections import Counter, defaultdict, deque
 from . import geo
 from . import search_rules
 from . import sigma
+from . import web_rules
 from .attack import techniques
 from .sources import log_source_silent
 from .db import parse_iso
@@ -251,6 +252,7 @@ DEFAULT_RULES = [
         "severity": "medium",
         "params": {"window_seconds": 3600},
     },
+    *web_rules.RULES,
 ]
 
 # Allowed parameters and validators, used to reject malformed rule change proposals.
@@ -278,6 +280,7 @@ PARAM_SCHEMA = {
     "min_prior_egress": ("int", 1, 10000),
     "internal_cidrs": ("list", 0, 500),
     "ignore_dest": ("list", 0, 500),
+    **web_rules.PARAM_SCHEMA,
 }
 
 
@@ -407,7 +410,8 @@ def _epoch(event):
 # `list_entry` and `covers` are the only definition of what an entry matches: the rules below use them,
 # and so does the review gate in improve.py, so the gate cannot read an entry differently from the rule.
 HIDING_EDITS = {"ignore_ips": "added", "ignore_users": "added", "sanctioned_services": "added",
-                "privileged_users": "removed", "logging_actions": "removed"}
+                "privileged_users": "removed", "logging_actions": "removed", "ignore_params": "added",
+                **{name: "removed" for name in web_rules.LIST_PARAMS}}
 
 # SQLite COLLATE NOCASE folds these letters only. User lists and host keys use the same fold.
 _ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
@@ -447,6 +451,8 @@ def list_entry(param, value):
 
 def covers(param, entries, event):
     """Whether `event` matches any of `entries` (already passed through list_entry) of a list parameter."""
+    if param == "ignore_params" or param in web_rules.LIST_PARAMS:
+        return web_rules.covers(param, entries, event)
     if param == "ignore_ips":
         address = _stored_ip(event.get("src_ip"))
         return address is not None and address in entries
@@ -467,8 +473,8 @@ def _filtered(events, params, event_type):
     out = [
         e for e in events
         if e["event_type"] in types
-        and not covers("ignore_ips", ignore_ips, e)
-        and not covers("ignore_users", ignore_users, e)
+        and not (ignore_ips and covers("ignore_ips", ignore_ips, e))
+        and not (ignore_users and covers("ignore_users", ignore_users, e))
     ]
     out.sort(key=lambda e: (_epoch(e), e["id"]))
     return out
@@ -1185,6 +1191,7 @@ RULE_FUNCTIONS = {
     "local_account_created": local_account_created,
     "privileged_account_creation": privileged_account_creation,
     "log_source_silent": log_source_silent,
+    **web_rules.FUNCTIONS,
 }
 
 

@@ -43,6 +43,12 @@ FIELD_MAP = {
     "effective_user": "user.effective.name",
     "protocol": "network.transport",
     "exit_code": "process.exit_code",
+    "method": "http.request.method",
+    "url": "url.original",
+    "status_code": "http.response.status_code",
+    "http_version": "http.version",
+    "referer": "http.request.referrer",
+    "user_agent": "user_agent.original",
 }
 UNMAPPED = ("severity", "bytes", "batch_id")  # see the module docstring
 ECS_OUTCOMES = {"success", "failure", "unknown"}

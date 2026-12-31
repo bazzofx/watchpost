@@ -64,7 +64,7 @@ class RulePerformanceTests(unittest.TestCase):
         self.assertIsNot(perf["password_spray"], perf["web_scanner"])
         self.assertEqual(perf["web_scanner"], quiet)
         self.assertNotIn("not_a_rule", perf)
-        self.assertEqual(len(perf), 15)
+        self.assertEqual(len(perf), 27)
 
     def test_a_resolved_alert_with_no_disposition_is_not_a_true_positive(self):
         add_alert(self.conn, "web_scanner", "resolved", None, "only")

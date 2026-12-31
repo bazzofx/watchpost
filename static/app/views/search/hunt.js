@@ -15,7 +15,7 @@ const HUNT_SYNTAX = [
   ["| top [N] field", "event_type:auth_failure | top 10 src_ip", "Top N values (1–100, default 10), count and percent of matched events"],
   ["| timechart span=5m|15m|1h|6h|1d [count] [by f]", "last:24h | timechart span=1h by user", "Events per time bucket (at most 500 buckets); by keeps the top 5 plus other"],
 ];
-const HUNT_FIELDS = "user host source outcome src_ip dest_ip ip batch_id event_type severity dest_port synthetic message last since until";
+const HUNT_FIELDS = "user host source outcome src_ip dest_ip ip batch_id event_type severity dest_port status_code method url user_agent referer http_version cf_ip xff synthetic message last since until";
 // Each query matches one labeled scenario in the synthetic demo. That dataset is dated on the previous
 // weekday, so last:7d still covers it. Clicking a link puts the query in the hash and runs it.
 const HUNT_EXAMPLES = [

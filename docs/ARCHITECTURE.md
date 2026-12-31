@@ -114,7 +114,8 @@ Seeded rules are inserted on startup. ATT&CK technique lists on built-in rules a
 SQLite tables, grouped by use:
 
 - **Events.** `events` holds the normalized fields plus `synthetic`, `batch_id`, `ingested_at`, and the original `raw`. Indexes cover time, identity fields, source, and batch.
-- **Ingest.** `ingest_batches` stores counts, the first 100 rejection reasons, who submitted the batch, and detection status.
+- **Behaviour summaries.** `behaviours` and `behaviour_minutes` count the repetitive traffic that was not stored row by row (below).
+- **Ingest.** `ingest_batches` stores counts (including `aggregated`), the first 100 rejection reasons, who submitted the batch, and detection status.
 - **Detection.** `rules`, `rule_history`, `sigma_rules`, `search_rules`, `detection_runs`.
 - **Alerts.** `alerts`, `alert_events`, `alert_notes`, `alert_activity`.
 - **Incidents.** `incidents`, `incident_alerts`. One alert maps to one incident.
@@ -129,6 +130,56 @@ SQLite tables, grouped by use:
 The audit log is a hash chain. Each row's hash covers the previous hash and a canonical JSON of id, time, actor, action, target, and detail. With `SIEM_AUDIT_KEY` the hash is HMAC-SHA256. Without a key it is SHA-256, which detects an edit and does not detect a full rewrite of the file. Startup refuses to run if the configured key is not the key that started the chain. Rows written before the chain existed stay unhashed and are reported as legacy.
 
 ECS output (`ecs.py`) is a field mapping for one event on `GET /api/events/{id}/ecs`. Events are not stored as ECS documents.
+
+### Database settings
+
+| Setting | Value | Where it is set |
+| --- | --- | --- |
+| Engine | SQLite, one file | `db.py` `connect` |
+| File | `data/watchpost.db`; `SIEM_DB` moves it | `config.py` |
+| `journal_mode` | `WAL` (files on disk) | `db.py` `connect` |
+| `foreign_keys` | `ON` | `db.py` `connect` |
+| `busy_timeout` | 10,000 ms | `db.py` `connect` |
+| Write lock | `BEGIN IMMEDIATE` | `db.py` `transaction` |
+| Aggregation | Off unless `SIEM_AGGREGATE=1`; `start_live.ps1` turns it on | environment |
+| Retention | Off unless `SIEM_RETENTION_HOT_DAYS` is set; `start_live.ps1` does not set it, so no events are deleted | environment |
+
+`start_live.ps1` also sets `SIEM_DETECTION_INTERVAL`, but no code on this branch reads it: each upload still runs detection itself.
+
+### Flood control (behaviour aggregation)
+
+With `SIEM_AGGREGATE=1`, every line is still parsed and classified, but repetitive events are counted and archived instead of each becoming a row (`watchpost/aggregation.py`).
+
+```mermaid
+flowchart TD
+    A["Log line arrives"] --> B["Parse and classify every line"]
+    B --> C{"web_request, web_scan, web_error,<br/>auth_failure or fw_deny from a real source?"}
+    C -- "No" --> S["Store in events"]
+    C -- "Yes" --> D{"Within the budget for this<br/>source, IP, type and minute?"}
+    D -- "Yes" --> S
+    D -- "No" --> E{"Something new or important,<br/>and under its cap?"}
+    E -- "Yes" --> S
+    E -- "No" --> F["Append the full event to<br/>aggregated/raw-YYYY-MM-DD.jsonl.gz"]
+    F --> G["Count it in behaviours<br/>and behaviour_minutes"]
+    S --> H["Detection rules"]
+    G -- "counts of what was left out" --> H
+    H --> I["Alerts"]
+    G --> J["Traffic page and alert card"]
+```
+
+| Limit | Value |
+| --- | --- |
+| Stored first, per source, source IP, event type and minute | 30, raised to an enabled rule's threshold + 5, at most 1,000 |
+| Rows that may still be stored for a new path, user or port (budget included) | `web_request` and `web_error` 40; `web_scan`, `auth_failure` and `fw_deny` 100 |
+| Further rows per minute, by reason | success among mostly refused requests 20; each single-request web rule 50; threat-listed address 100; Sigma or saved-search match 200 |
+| A behaviour record ends | after 5 quiet minutes |
+| `behaviour_minutes` rows kept | 30 days |
+
+- The archive is in `aggregated/` beside the database file and is written before the commit. If it cannot be written, everything is stored.
+- Watchpost does not search or delete the archive files. Retention settings do not cover them.
+- Search, hunting, backtests, dashboards and rules added later see stored events only.
+- The budget is per source IP, so an attack spread over many addresses still stores up to the budget for each.
+- Rows stored before aggregation was turned on are not compacted.
 
 ## Auth
 

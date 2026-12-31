@@ -291,5 +291,7 @@ class WebSigmaPackTests(unittest.TestCase):
         )
         tech = next(item for item in result["techniques"] if item["id"] == "T1190")
         self.assertEqual(tech["level"], "mapped")
-        self.assertEqual(tech["why"],
-                         "web_scanner detects web_scan, which probes and injects but never exploits.")
+        self.assertEqual(tech["why"], (
+            "web_command_injection detects web_exploit_probes, which sends exploit attempts but never shows one "
+            "succeeding; web_scanner detects web_scan, which probes and injects but never exploits; "
+            "web_ssrf_attempt detects web_exploit_probes, which sends exploit attempts but never shows one succeeding."))

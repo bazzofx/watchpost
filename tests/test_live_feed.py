@@ -1,6 +1,7 @@
 """The Live Feed UI, the HQ location and the local IP-to-country table (live_feed.py, geocountry.py)."""
 
 import ipaddress
+import sqlite3
 import unittest
 from array import array
 from unittest import mock
@@ -120,13 +121,27 @@ class LiveFeedTests(ServerTestCase):
         self.assertEqual(self.viewer.get("/api/dashboard/investigation")[1]["hq"],
                          {"name": demo["city"], "lat": demo["lat"], "lon": demo["lon"]})
 
-    def test_globe_spin_is_on_until_turned_off_and_survives_a_save_without_it(self):
-        self.assertIs(self.feed()["spin"], True)
-        status, saved, _ = self.admin.post("/api/live-feed/settings", {"enabled": False, "hq": "", "spin": False})
-        self.assertEqual((status, saved["spin"]), (200, False))
-        self.assertIs(self.save(hq="DE")[1]["spin"], False)
-        self.assertIs(self.feed()["spin"], False)
-        self.assertEqual(self.admin.post("/api/live-feed/settings", {"enabled": True, "hq": "", "spin": 1})[0], 400)
+    def spin(self, seconds):
+        return self.admin.post("/api/live-feed/settings", {"enabled": False, "hq": "", "spin_seconds": seconds})
+
+    def test_globe_spin_seconds_are_saved_and_survive_a_save_without_them(self):
+        self.assertEqual(self.feed()["spin_seconds"], 72)
+        for seconds in (0, 1000, 30):
+            status, saved, _ = self.spin(seconds)
+            self.assertEqual((status, saved["spin_seconds"]), (200, seconds))
+        self.assertEqual(self.save(hq="DE")[1]["spin_seconds"], 30)
+        self.assertEqual(self.feed()["spin_seconds"], 30)
+        for bad in (-1, 1001, 1.5, "30", True, None):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.spin(bad)[0], 400)
+        self.assertEqual(self.feed()["spin_seconds"], 30)
+
+    def test_a_globe_turned_off_before_the_seconds_setting_stays_still(self):
+        conn = sqlite3.connect(self.db_path)
+        with conn:
+            conn.execute("INSERT INTO settings(key, value, updated_at, updated_by) VALUES ('globe_spin', '0', '', '')")
+        conn.close()
+        self.assertEqual(self.feed()["spin_seconds"], 0)
 
     def test_only_admins_change_the_settings_and_changes_are_audited(self):
         for client in (self.analyst, self.viewer):

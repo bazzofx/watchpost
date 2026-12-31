@@ -3,6 +3,7 @@
 import json
 import time
 import unittest
+from unittest import mock
 
 from tests.test_process_learning import Base, audit_event
 from watchpost import endpoints, health_checks, process_learning, recommendations
@@ -159,9 +160,36 @@ class SuppressionTests(Base):
         second = docker_healthcheck(15400)[1:]
         self.assertEqual(self.dropped(*first, *second), 3, "one runc exec vouches for one shell")
 
+    def test_a_health_check_split_across_uploads_is_still_dropped(self):
+        self.approve_all()
+        for number, cut in enumerate((1, 2, 3)):
+            chain = docker_healthcheck(16000 + 100 * number)
+            before = self.stored()
+            self.assertEqual(self.dropped(*chain[:cut]) + self.dropped(*chain[cut:]), 3, f"cut after {cut}")
+            self.assertEqual(self.stored(), before + 1, "only runc is stored")
+
+    def test_a_parent_from_an_earlier_upload_is_forgotten_after_a_while(self):
+        self.approve_all()
+        with mock.patch.object(process_learning, "CARRY_SECONDS", -1):
+            chain = docker_healthcheck(17000)
+            self.send(*chain[:1])
+            self.assertEqual(self.dropped(*chain[1:]), 0)
+
+    def test_an_upload_from_another_sender_lends_no_parent(self):
+        self.approve_all()
+        chain = docker_healthcheck(18000)
+        self.send(*chain[:2], sender="token:other")
+        self.assertEqual(self.dropped(*chain[2:]), 0)
+
+    def test_one_runc_exec_vouches_for_one_shell_across_uploads(self):
+        self.approve_all()
+        first = docker_healthcheck(19000)
+        self.assertEqual(self.dropped(*first), 3)
+        self.assertEqual(self.dropped(*docker_healthcheck(19100)[1:]), 0)
+
     def test_an_unseen_parent_is_stored(self):
         self.approve_all()
-        self.assertEqual(self.dropped(healthcheck(11000)[1]), 0, "runc in an earlier batch")
+        self.assertEqual(self.dropped(healthcheck(11000)[1]), 0, "runc never seen")
 
     def test_a_server_that_starts_pg_isready_is_still_seen(self):
         period = endpoints.start_learning(self.conn, "web01", 1, "admin", "process")

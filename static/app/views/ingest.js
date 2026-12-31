@@ -2,7 +2,7 @@
 // ---------- ingest ----------
 const tacticClass = (tactic) => `tactic-${tactic.toLowerCase().replace(/[^a-z]+/g, "-")}`;
 
-// The techniques a scenario proves, as listed on the Coverage page. An attack that proves none
+// The techniques a scenario proves, as listed under Coverage + rules. An attack that proves none
 // (its rule is disabled or missed it) falls back to what its expected rules map.
 function scenarioTechniques(s, cov) {
   if (!cov || !s.malicious) return [];
@@ -23,8 +23,8 @@ function scenarioCard(s, cov, severities, pick) {
           href: `#rules/${encodeURIComponent(id)}`, title: `Open the ${id} rule` }, id))
         : el("span", { class: "scn-tag scn-quiet" }, "no alerts")),
     techs.length ? el("div", { class: "scn-tags" }, el("span", { class: "scn-label" }, "ATT&CK"),
-      techs.map((t) => el("a", { class: `scn-tag scn-ttp ${tacticClass(t.tactic)}`, href: `#coverage/${t.id}`,
-        title: `${t.tactic}: ${t.name}${t.proven ? "" : " (mapped by the rule, not proven)"}. Open in Coverage.` },
+      techs.map((t) => el("a", { class: `scn-tag scn-ttp ${tacticClass(t.tactic)}`, href: `#matrix/${t.id}`,
+        title: `${t.tactic}: ${t.name}${t.proven ? "" : " (mapped by the rule, not proven)"}. Open in Coverage + rules.` },
         el("b", {}, t.id), " ", t.name.split(": ").pop()))) : null);
 }
 

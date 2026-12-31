@@ -99,6 +99,15 @@ def _remove_learning(conn, host):
     conn.execute("DELETE FROM process_groups WHERE host = ? COLLATE NOCASE", (host,))
 
 
+def _remove_behaviours(conn, host):
+    """This endpoint's traffic summaries and counters, while its events still name its sources without a host.
+    The archive files of aggregated lines are shared by every source and are left alone."""
+    mine = (f"SELECT source FROM events WHERE id IN ({_GONE_EVENTS}) AND host IS NULL")
+    conn.execute(f"DELETE FROM behaviour_minutes WHERE source IN ({mine}) OR source IN"
+                 " (SELECT source FROM behaviours WHERE host = ? COLLATE NOCASE)", (host,))
+    conn.execute(f"DELETE FROM behaviours WHERE host = ? COLLATE NOCASE OR source IN ({mine})", (host,))
+
+
 def remove_endpoint(conn, host, actor):
     """Delete one endpoint's data, all or nothing. No detection run happens meanwhile."""
     with engine._detection_lock, transaction(conn):
@@ -110,6 +119,7 @@ def remove_endpoint(conn, host, actor):
         counts["alerts"], counts["alerts_trimmed"] = _trim_alerts(conn, now)
         counts["incidents"] = _refresh_incidents(conn, now)
         _remove_learning(conn, host)
+        _remove_behaviours(conn, host)
         conn.execute(f"DELETE FROM events WHERE id IN ({_GONE_EVENTS})")
         conn.execute("DELETE FROM ingest_batches WHERE id IN (SELECT batch_id FROM temp.gone_events)"
                      " AND NOT EXISTS (SELECT 1 FROM events e WHERE e.batch_id = ingest_batches.id)")

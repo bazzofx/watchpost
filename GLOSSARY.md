@@ -45,3 +45,11 @@ A rename onto a file that already existed.
 
 **File Renamed**:
 A rename to a new name.
+
+**Behaviour record**:
+The counts of one source address's repetitive activity of one event type.
+_Avoid_: aggregate event, combined log
+
+**Aggregated**:
+Counted and written to an archive file, not stored as a row. Unlike Suppressed, the line is kept.
+_Avoid_: suppressed, dropped

@@ -160,24 +160,24 @@ function liveFeedCard(feed) {
   const shown = el("select", { name: "enabled" }, el("option", { value: "on" }, "On"), el("option", { value: "off" }, "Off"));
   shown.value = feed.enabled ? "on" : "off";
   // Absent until the server has been restarted after the update.
-  const spin = feed.spin === undefined ? null : el("select", { name: "spin" }, el("option", { value: "on" }, "On"), el("option", { value: "off" }, "Off"));
-  if (spin) spin.value = feed.spin ? "on" : "off";
+  const spin = feed.spin_seconds === undefined ? null
+    : el("input", { name: "spin_seconds", type: "number", required: true, min: 0, max: 1000, step: 1, value: feed.spin_seconds });
   const form = el("form", { class: "row" },
-    spin ? el("label", {}, "Globe spin", spin) : null,
+    spin ? el("label", {}, "Seconds per spin", spin) : null,
     el("label", {}, "HQ location", hq),
     el("label", {}, "Live Feed UI", shown),
     el("button", { type: "submit" }, "Save"));
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     guarded(async () => {
-      const next = await api("/api/live-feed/settings", { method: "POST", body: { enabled: shown.value === "on", hq: hq.value, ...(spin ? { spin: spin.value === "on" } : {}) } });
-      if (spin) globalThis.WPSpin = next.spin;
+      const next = await api("/api/live-feed/settings", { method: "POST", body: { enabled: shown.value === "on", hq: hq.value, ...(spin ? { spin_seconds: Number(spin.value) } : {}) } });
+      if (spin) globalThis.WPSpin = next.spin_seconds;
       card.replaceWith(liveFeedCard(next));
       toast("Globe settings saved");
     });
   });
   card.append(el("h2", {}, "Dashboard globe"),
-    el("p", { class: "muted" }, "Globe spin turns the globe on its own. Live Feed UI shows logs received in the last hour as streams from each source country to HQ on the dashboard globe. Countries come from public source IPs."),
+    el("p", { class: "muted" }, "Seconds per spin is how long the globe takes to turn once (0 to 1000; 0 holds it still). It turns even on devices set to reduce motion. Live Feed UI shows logs received in the last hour as streams from each source country to HQ on the dashboard globe. Countries come from public source IPs."),
     form,
     el("p", {}, pill(feed.enabled ? "on" : "off", feed.enabled ? "st-ok" : "st-degraded"),
       ` Country lookup uses a list stored on this server, dated ${feed.data_date}. No address is sent anywhere.`));

@@ -35,7 +35,7 @@ class AttackMapView {
     this.rows = [];
     this.severities = DASH_FILTERS.all;
     this.selected = null;
-    this.running = !this.motion.matches;
+    this.running = true;
     this.life = new AbortController();
     const on = (node, type, fn) => node.addEventListener(type, fn, { signal: this.life.signal });
     const modeButton = (id, text) => el("button", { id, type: "button", "aria-pressed": "false" }, text);
@@ -99,7 +99,6 @@ class AttackMapView {
     on(this.globeButton, "click", () => this.mode(true));
     this.life.signal.addEventListener("abort", () => clearTimeout(this.resting));
     on(this.motion, "change", () => {
-      this.running = !this.motion.matches;
       this.mode(!this.motion.matches);
     });
     on(this.stage, "click", e => {
@@ -266,7 +265,7 @@ class AttackMapView {
     this.refreshMode();
     if (delay) this.resting = setTimeout(() => {
       if (this.overheadButton.getAttribute("aria-pressed") === "true") return;
-      this.running = !this.motion.matches;
+      this.running = true;
       this.refreshMode();
     }, delay);
   }

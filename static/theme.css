@@ -133,7 +133,10 @@ body.authed .view-bar a:not(.button):not(.chip) { padding: 6px 12px; border-radi
 .pb-head h2 { margin: 0; }
 .pb-synthetic { font: 700 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; border: 1px solid;
   color: var(--high); border-color: rgb(var(--high-rgb) / .5); background: rgb(var(--high-rgb) / .12); }
-#p-feed .ph { display: flex; flex-wrap: wrap; height: auto; padding-block: 6px; }
+#p-feed .ph { display: flex; flex-wrap: wrap; height: auto; padding-block: 6px; position: relative; }
+/* The queue count comes and goes many times a second: beside the title, so it never moves the controls. */
+#p-feed #feed-rate, #p-feed #feed-poll { position: absolute; top: 10px; right: 12px; padding: 0; font-size: 11.5px; }
+#p-feed #feed-poll { right: 90px; }
 #p-feed-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; flex: 1 1 100%; overflow: visible; }
 #p-feed-meta select, #p-feed-meta input { width: auto; margin: 0; padding: 3px 6px; min-height: 30px; font-size: 12px; }
 #p-feed-meta input[type="datetime-local"] { flex: 1 1 150px; max-width: 190px; }

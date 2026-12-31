@@ -72,9 +72,11 @@ EVENT_FIELDS = "id, ts, ingested_at, source, host, event_type, outcome, severity
                "bytes, message, synthetic, batch_id, threat"
 # Host telemetry a search may add to its rows (`columns=`), and every field it may order by (`sort=`, `dir=`).
 TELEMETRY_COLUMNS = ("operation", "category", "audit_key", "effective_user", "comm", "exe", "cmdline", "file_path",
-                     "related_paths", "cwd", "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol")
+                     "related_paths", "cwd", "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol",
+                     # Web request fields (normalize.WEB_FIELDS).
+                     "method", "url", "status_code", "http_version", "referer", "user_agent", "cf_ip", "xff")
 SORT_COLUMNS = ("ts", "ingested_at", "source", "host", "event_type", "outcome", "severity", "user", "src_ip",
-                "dest_ip", "batch_id", "message") + TELEMETRY_COLUMNS
+                "dest_ip", "dest_port", "bytes", "batch_id", "message") + TELEMETRY_COLUMNS
 
 
 class QueryError(ValueError):

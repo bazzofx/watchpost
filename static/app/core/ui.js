@@ -113,8 +113,17 @@ async function guarded(fn) {
 // One <dialog> serves every modal: showModal() makes the page behind it inert (the browser traps focus)
 // and Esc closes it. This names it after its heading and hands focus back to the trigger on close.
 let modalReturn = null;
-function openModal(trigger = document.activeElement) {
+// closeOutside is for read-only dialogs: a stray click must not discard what was typed into a form.
+function openModal(trigger = document.activeElement, { closeOutside = false } = {}) {
   const m = $("#modal");
+  // A click on the backdrop targets the dialog itself, as one on its padding does, so check the box too.
+  const outside = (ev) => {
+    const box = m.getBoundingClientRect();
+    return ev.target === m && (ev.clientX < box.left || ev.clientX > box.right || ev.clientY < box.top || ev.clientY > box.bottom);
+  };
+  let pressedOutside = false;  // a text selection dragged out of the dialog is not a click outside it
+  m.onpointerdown = (ev) => { pressedOutside = outside(ev); };
+  m.onclick = (ev) => { if (closeOutside && pressedOutside && outside(ev)) m.close(); };
   const h = $("#modal-body").querySelector("h2");
   if (h) { h.id = "modal-title"; m.setAttribute("aria-labelledby", "modal-title"); } else m.removeAttribute("aria-labelledby");
   if (!m.open) modalReturn = trigger;

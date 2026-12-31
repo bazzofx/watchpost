@@ -54,7 +54,8 @@ TUNABLE = ("threshold", "window_seconds")
 PARAM_KEYS = {"title", "query", "terms", "group_by", "threshold", "window_seconds"}
 DEFINITION_KEYS = {"name", "group_by", "threshold", "window_minutes", "severity", "techniques"}
 # Hunt fields the engine's event dicts do not carry, so a rule could never match them.
-NOT_LOADED = ("outcome", "severity", "batch_id")
+NOT_LOADED = ("outcome", "severity", "batch_id", "status_code", "method", "url", "user_agent", "referer",
+              "http_version", "cf_ip", "xff")
 TIME_FIELDS = ("last", "since", "until")
 GROUP_BY = [f for f in hunt.GROUPABLE if f not in NOT_LOADED and f != "synthetic"]
 SAMPLE_FIELDS = sigma.SAMPLE_FIELDS | {"source", "synthetic", "threat"}

@@ -338,7 +338,7 @@ const LiveFeed = {
       if (user !== state.user) return;
       const seen = this.data?.enabled ? new Map(this.rows().map(r => [r.city, r.lastId])) : null;
       this.data = next;
-      globalThis.WPSpin = next.spin !== false;
+      globalThis.WPSpin = next.spin_seconds;
       if (Dash.mounted) Dash.showLive(seen ? this.rows().filter(r => r.lastId > (seen.get(r.city) || 0)) : []);
     } catch (e) {
       if (e.status === 404) this.missing = true;  // the server was not restarted after an update
@@ -773,7 +773,7 @@ const Dash = {
     const lead = [el("h1", { class: "view-name" }, this.currentView ? this.currentView.name : "Dashboard"), queue];
     if (layoutHidesMatrix(this.layout)) {
       lead.push(el("a", {
-        class: "chip coverage-chip", id: "coverage-chip", href: "#coverage",
+        class: "chip coverage-chip", id: "coverage-chip", href: "#matrix",
         title: "Open coverage for this layout",
       }, coverageChipLabel(this.coverage)));
     }
@@ -792,8 +792,8 @@ const Dash = {
     const soc = $("#soc");
     if (!soc) return;
     for (const severity of SEV_ORDER) {
-      // A replay shows every log: info goes with low, as on the map.
-      const shown = this.replayRows ? mapSeverityVisible(severity, this.severities) : this.severities.includes(severity);
+      // Info goes with low, as on the map: most server logs are info, so hiding it empties the stream.
+      const shown = mapSeverityVisible(severity, this.severities);
       for (const node of soc.querySelectorAll(`.sev-${severity}`)) node.hidden = !shown;
     }
   },
@@ -1112,10 +1112,10 @@ const Dash = {
       const tallest = columns.reduce((n, c) => Math.max(n, c.cells.length), 0);
       const levelNote = cov.list.some((t) => t.level) ? ` · ${mapped} mapped only` : "";
       meta.textContent = `${validated}/${cov.list.length} validated${levelNote} · ${hot} observed · `;
-      meta.append(el("a", { href: "#coverage" }, "details"));
+      meta.append(el("a", { href: "#matrix" }, "details"));
       mountSvg(box, WPCharts.heatMatrix(columns.length ? columns : [{ name: "None", short: "—", cells: [] }], {
         w: Math.max(w, columns.length * 86), cellH: 22, maxRows: Math.max(tallest, 1),
-        label: `ATT&CK coverage: ${validated} of ${cov.list.length} techniques validated on test scenarios, ${mapped} mapped only, ${hot} seen in alerts. Empty tactics have no catalog technique. Colors match the Coverage view.`,
+        label: `ATT&CK coverage: ${validated} of ${cov.list.length} techniques validated on test scenarios, ${mapped} mapped only, ${hot} seen in alerts. Empty tactics have no catalog technique. Colors match Coverage + rules.`,
       }));
       mountMatrixText(box, columns);
       if (legend) legend.replaceChildren(

@@ -118,3 +118,80 @@ async function alertExceptionDialog(alert) {
   openModal();
   load();
 }
+
+// Admin: exceptions for every selected alert in one go. The server derives them from each alert's evidence
+// (watchpost/endpoints.add_exceptions_from_alerts), so what is previewed here is what gets added.
+const BULK_FIELDS = [["dest_ip", "Destination address"], ["dest_port", "Destination port"], ["src_ip", "Source address"], ["user", "Account"]];
+// `pool` ({ host, done }) does the same for an endpoint's learning pool entries (add_exceptions_from_findings).
+function bulkExceptionDialog(selected, pool = null) {
+  const ids = [...selected].sort((a, b) => a - b);
+  const noun = pool ? "finding" : "alert";
+  const path = pool ? "/api/endpoints/pool/approve" : "/api/alerts/exceptions";
+  const target = pool ? { host: pool.host, finding_ids: ids } : { alert_ids: ids };
+  const boxes = BULK_FIELDS.map(([name, label]) => el("input", { type: "checkbox", name, checked: true, "aria-label": `Match on ${label}` }));
+  const preview = el("div", { "aria-live": "polite" });
+  const error = el("p", { class: "error", role: "alert" });
+  const confirmBox = confirmTruePositive();
+  const submit = el("button", { type: "submit", disabled: true }, "Add exceptions");
+  const days = el("input", { name: "days", type: "number", min: 1, max: 90, value: 90, required: true });
+  const form = el("form", {},
+    el("h2", {}, pool ? `Approve ${countText(ids.length, "finding")}` : `Add exceptions for ${countText(ids.length, "alert")}`),
+    el("p", { class: "muted" }, pool ? EXCEPTION_NOTE
+      : "Each exception hides matching findings of that alert's rule on its endpoint only. Addresses on a threat list still alert. The alerts themselves stay as they are: resolve them afterwards."),
+    el("fieldset", { class: "bulk-match" }, el("legend", {}, `Match on (from each ${noun}'s evidence)`),
+      BULK_FIELDS.map(([, label], i) => el("label", { class: "check-line" }, boxes[i], label))),
+    preview,
+    el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
+    el("label", {}, "Expires after (days, 1–90)", days),
+    confirmBox, error,
+    el("div", { class: "row" }, submit,
+      el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
+  const fields = () => boxes.filter((b) => b.checked).map((b) => b.name);
+  const failed = (err) => (err.status === 404 ? "Restart Watchpost to use this: the running server is older than this page." : err.message);
+  let asked = 0;
+  const load = async () => {
+    const turn = ++asked;
+    submit.disabled = true;
+    error.textContent = "";
+    confirmBox.hidden = true;
+    confirmBox.firstChild.checked = false;
+    if (!fields().length) { preview.replaceChildren(el("p", { class: "muted" }, "Tick at least one field to match.")); return; }
+    let plan;
+    try { plan = await api(path, { method: "POST", body: { ...target, fields: fields(), preview: true } }); }
+    catch (err) { if (turn === asked) { preview.replaceChildren(); error.textContent = failed(err); } return; }
+    if (turn !== asked) return;
+    const n = plan.exceptions.length;
+    preview.replaceChildren(...[
+      el("p", {}, el("strong", {}, `${countText(n, "exception")} to add`),
+        plan.existing ? `, ${plan.existing} already in place` : "", plan.skipped.length ? `, ${countText(plan.skipped.length, noun)} skipped` : ""),
+      n ? el("ul", { class: "bulk-exceptions" }, plan.exceptions.map((x) => el("li", {},
+        el("strong", {}, x.host), ` · ${x.rule_name} · `, el("code", {}, conditionText(x.conditions)),
+        pool ? null : el("span", { class: "muted" }, ` (${x.alert_ids.map((i) => `#${i}`).join(", ")})`)))) : null,
+      plan.skipped.length ? el("ul", { class: "bulk-exceptions muted" }, plan.skipped.map((x) => el("li", {}, `${pool ? x.title || "A finding" : `#${x.alert_id}`} skipped: ${x.why}`))) : null].filter(Boolean));
+    confirmBox.hidden = !plan.true_positives.length;
+    if (n > plan.limit) error.textContent = `${plan.limit} exceptions is the most at once: select fewer ${noun}s or match fewer fields.`;
+    submit.disabled = !n || n > plan.limit;
+  };
+  for (const b of boxes) b.addEventListener("change", load);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    submit.disabled = true;
+    let out;
+    try {
+      out = await api(path, { method: "POST", body: { ...target, fields: fields(),
+        reason: f.get("reason"), days: Number(f.get("days")), acknowledge_true_positive: confirmBox.firstChild.checked } });
+    } catch (err) {
+      submit.disabled = false;
+      error.textContent = failed(err);
+      if (err.status === 409 && /true positive/.test(err.message)) confirmBox.hidden = false;
+      return;
+    }
+    $("#modal").close();
+    toast(`${countText(out.created.length, "exception")} added for ${countText(pool ? out.findings : out.alerts, noun)}${out.skipped.length ? `, ${out.skipped.length} skipped` : ""}`);
+    pool?.done();
+  });
+  $("#modal-body").replaceChildren(form);
+  openModal();
+  guarded(load);
+}

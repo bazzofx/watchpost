@@ -198,7 +198,7 @@ function processPatterns(e, p, listed) {
   boxes.forEach((b) => b?.addEventListener("change", sync));
   const decision = (x) => (pill(x.status === "pending" ? "not decided" : x.status, x.status === "approved" ? "st-ok" : x.status === "pending" ? "st-pending" : "tag"));
   const menu = (node, x) => { globalThis.Radial?.attach(node, () => RadialMenus.command(e, p, x, node)); return node; };
-  const row = (x, i) => menu(el("li", { class: "proc-row" },
+  const row = (x, i) => menu(el("li", { class: "proc-row", "data-pattern": x.id },
     picking ? boxes[i] || el("span", {}) : null,
     el("details", { class: "learn-item-body" },
       el("summary", {}, el("code", { class: "proc-name" }, commandText(x.args)), " ",
@@ -230,6 +230,62 @@ function processPatterns(e, p, listed) {
       days: Number(f.get("days") || 0), acknowledge_interpreter: confirmBox.firstChild.checked }, (r) => `${countText(r.created.length, "exception")} active`);
   });
   return form;
+}
+
+// Opens the tab that holds a found command and scrolls to its row.
+function showProcessRow(card, decision, id) {
+  card.querySelector('[data-tab-id="discovered"]').click();
+  card.querySelector(`[data-tab-id="${decision}"]`)?.click();
+  const row = card.querySelector(`[data-pattern="${id}"]`);
+  if (!row) return toast("That command is past the end of the list shown");
+  row.querySelector("details").open = true;
+  row.scrollIntoView({ block: "center" });
+}
+
+const STATUS_TEXT = { pending: "not decided", approved: "approved", rejected: "rejected" };
+
+function processSearchResult(card, r) {
+  const stored = r.stored.events ? `${countText(r.stored.events, "stored event")}, last ${fmtTime(r.stored.last).slice(0, 16)}.`
+    : "No stored event matches.";
+  const found = r.exceptions.length || r.patterns.length;
+  return [el("p", {}, pill(r.excluded ? "excluded" : "not excluded", r.excluded ? "st-ok" : "st-pending"), " ", stored,
+    found || r.stored.events ? "" : " It is not in the learning pool or the exceptions of this endpoint."),
+  r.exceptions.length ? [el("h4", {}, `Process exceptions (${r.found.exceptions})`), el("ul", { class: "learn-items" },
+    r.exceptions.map((x) => el("li", {}, el("div", { class: "learn-item-body process-command" },
+      el("code", {}, commandText(x.args)), el("small", { class: "muted" }, `${x.exe}. Exception #${x.id}: ${x.reason}`),
+      x.differs.length ? el("small", { class: "muted" }, `Does not cover the newest stored run: ${x.differs.join(", ")} differs.`) : null),
+    pill(x.scope === "host" ? "Endpoint only" : "Every server", "tag"), pill(x.state, PROCESS_STATE[x.state]))))] : null,
+  r.patterns.length ? [el("h4", {}, `Discovered processes (${r.found.patterns})`), el("ul", { class: "learn-items" },
+    r.patterns.map((x) => el("li", {}, el("div", { class: "learn-item-body process-command" },
+      el("code", {}, commandText(x.args)),
+      el("small", { class: "muted" }, `${x.exe}. In the ${x.decision} tab, ${STATUS_TEXT[x.status] || x.status}, ${countText(x.count, "observation")}. Folder ${x.cwd}`)),
+    pill(x.decision, ADVICE_PILL[x.decision]),
+    el("button", { type: "button", class: "ghost", onclick: () => showProcessRow(card(), x.decision, x.id) }, "Show"))))] : null];
+}
+
+// Kept across redraws, so approving something does not lose what was searched for.
+let processQuery = { host: "", text: "" };
+
+function processSearch(e) {
+  const input = el("input", { type: "search", name: "q", class: "mono", minlength: 2, maxlength: 4000, required: true,
+    placeholder: "Paste a log line, a command or a program path", "aria-label": "Search process exceptions",
+    value: processQuery.host === e.host ? processQuery.text : "" });
+  const out = el("div", { class: "proc-found", "aria-live": "polite" });
+  const form = el("form", { class: "row proc-search", role: "search" }, input, el("button", { type: "submit", class: "ghost" }, "Search"));
+  const card = () => form.closest("section");
+  input.addEventListener("input", () => { if (!input.value) { processQuery = { host: "", text: "" }; out.replaceChildren(); } });
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const text = input.value.trim();
+    processQuery = { host: e.host, text };
+    try {
+      const r = await api(`/api/endpoints/process/search?host=${encodeURIComponent(e.host)}&q=${encodeURIComponent(text)}`);
+      out.replaceChildren(...processSearchResult(card, r).flat().filter(Boolean));
+    } catch (err) {
+      out.replaceChildren(el("p", { class: "error" }, err.status === 404 ? "Restart Watchpost to use this: the running server is older than this page." : err.message));
+    }
+  });
+  return [form, out];
 }
 
 const PROCESS_ICON = "M3 4h18v16H3zM7 9l3 3l-3 3M13 15h4";
@@ -303,6 +359,7 @@ function processSectionCard(e, p) {
   const poolSide = el("div", { class: "exc-panel" }, el("h3", {}, "Learning Pool"),
     el("p", { class: "muted" }, about, ` ${countText(stats.suppressed, "event")} suppressed in total by ${countText(stats.active_exceptions, "active exception")}.`,
       stats.servers.length ? ` By server: ${stats.servers.map((s) => `${s.host} ${s.suppressed.toLocaleString()}`).join(", ")}.` : ""),
+    processSearch(e),
     views,
     p.guide ? el("details", { class: "guide" }, el("summary", {}, "Recommendation guide: which processes are safe to exclude"),
       el("p", { class: "muted" }, "Keep, Review and Candidate are advice, and you can exclude any command. Keep means excluding it hides something worth seeing; Review needs a closer look; Candidate is usually routine if its user, arguments and origin are what you expect. A program not listed is Review, and anything run from a terminal or a user-writable folder, or that failed to start, is Keep. Tags only describe. Nothing is excluded automatically, and events that match a detection rule or a threat list are still stored."),

@@ -456,7 +456,7 @@ async function main() {
     await admin.ctx.close();
 
     const views = ["dashboard", "graph", "incidents", "alerts", `alerts/${alertId}`, incidentId ? `incidents/${incidentId}` : null, "events",
-      "hunt", "hunt/user%3Aalice%20last%3A7d", "overview", "ingest", "rules", "noise", "coverage", "health", "admin", "account",
+      "hunt", "hunt/user%3Aalice%20last%3A7d", "overview", "ingest", "rules", "noise", "matrix", "health", "admin", "account",
       "entity/user/alice"].filter(Boolean);
 
     for (const width of [320, 390, 1440]) {
@@ -828,7 +828,7 @@ async function main() {
       await page.keyboard.press("?");
       check(!/(^|\n)r\b/.test(await page.textContent("#modal")) && !(await page.textContent("#modal")).includes("resolve dialog"), "viewer: help lists no action keys");
       await page.keyboard.press("Escape");
-      for (const v of ["dashboard", "graph", "alerts", "hunt", "coverage", "rules"]) { await show(page, v); await auditView(page, `viewer #${v}`, 390); }
+      for (const v of ["dashboard", "graph", "alerts", "hunt", "matrix"]) { await show(page, v); await auditView(page, `viewer #${v}`, 390); }
       check(await page.locator("a[href='/api/rules/export']").count() === 1 && await page.locator("button:has-text('Import rules…')").count() === 0
         && await page.locator("button:has-text('Import Sigma rule…')").count() === 0,
         "viewer: rules export link shown, no import buttons");
@@ -938,13 +938,14 @@ async function checkSavedMap(browser, base, width, height) {
     await page.locator('.investigation-stage[data-render="globe"] canvas.orbit-surface').waitFor();
     await apply("");
     await expectRoutes(snapshot.arcs, "globe Default");
+    await page.evaluate(() => { globalThis.WPSpin = 0; });
     const frozen = await stage.locator(".orbit-beams").evaluate(async canvas => {
       const bearing = canvas.parentElement.querySelector(".orbit-bearing");
       const start = bearing.textContent, routes = canvas.toDataURL();
       await new Promise(resolve => setTimeout(resolve, 300));
       return bearing.textContent === start && routes === canvas.toDataURL();
     });
-    check(frozen, `${width}px reduced motion holds the camera and route beams still`);
+    check(frozen, `${width}px reduced motion with spin 0 holds the camera and route beams still`);
     await apply(saved);
     await expectRoutes(critical, "applied globe view");
     await Promise.all([page.waitForResponse("**/api/dashboard/investigation"), page.evaluate(() => Live.refreshSummary())]);

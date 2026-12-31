@@ -84,7 +84,7 @@ _ISOLATE = _action("isolate_host", "Isolate the host",
 PLAYBOOKS = [
     {"id": "credential_attack", "name": "Password attack",
      "description": "Many failed logins against one or many accounts.",
-     "rules": ("brute_force_ip", "password_spray", "account_repeated_failures"),
+     "rules": ("brute_force_ip", "password_spray", "account_repeated_failures", "web_login_bruteforce"),
      "steps": (
          _CONTEXT, _NOTIFY,
          _manual("check_success", "triage", "Look for a login that worked",
@@ -109,7 +109,8 @@ PLAYBOOKS = [
          _VERDICT)},
     {"id": "network_recon", "name": "Scanning",
      "description": "One source probing many ports or web paths.",
-     "rules": ("web_scanner", "firewall_port_sweep"),
+     "rules": ("web_scanner", "firewall_port_sweep", "web_enumeration", "web_id_enumeration", "web_flood",
+               "web_enumeration_hit", "web_sensitive_path_hit"),
      "steps": (
          _CONTEXT, _NOTIFY,
          _manual("classify_source", "triage", "Identify the source",

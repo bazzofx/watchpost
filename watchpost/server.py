@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, aggcache, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
+from . import (__version__, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
                live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -432,6 +432,19 @@ def endpoint_pool_remove(req):
     return endpoints.remove_findings(req.conn, data.get("host"), data.get("finding_ids"), req.user["username"])
 
 
+@route("POST", "/api/endpoints/pool/approve", role="admin")
+def endpoint_pool_approve(req):
+    """Exceptions for several pool entries at once. With preview true, only says what would be added."""
+    data = body_json(req)
+    preview = data.get("preview") is True
+    result = endpoints.add_exceptions_from_findings(
+        req.conn, data.get("host"), data.get("finding_ids"), data.get("fields"), data.get("reason"), data.get("days"),
+        req.user["username"], data.get("acknowledge_true_positive") is True, preview)
+    if not preview:
+        req.status = 201
+    return result
+
+
 @route("POST", "/api/endpoints/exceptions", role="admin")
 def endpoint_exceptions_add(req):
     data = body_json(req)
@@ -452,6 +465,11 @@ def endpoint_exception_revoke(req, exception_id):
 @route("GET", "/api/endpoints/process")
 def process_detail(req):
     return process_learning.detail(req.conn, req.query.get("host"))
+
+
+@route("GET", "/api/endpoints/process/search")
+def process_search(req):
+    return process_learning.search(req.conn, req.query.get("host"), req.query.get("q"))
 
 
 @route("POST", "/api/endpoints/process/approve", role="admin")
@@ -711,6 +729,15 @@ def storyline_status(req):
 
 # Events and alerts ---------------------------------------------------------------------
 
+@route("GET", "/api/behaviours")
+def behaviour_list(req):
+    """Summaries of repetitive activity, or with ?alert_id= those behind one alert's evidence (aggregation.py)."""
+    wanted = req.query.get("alert_id")
+    if wanted is not None and not (wanted.isascii() and wanted.isdigit() and len(wanted) < 19):
+        raise ApiError(400, "alert_id must be a number")
+    return aggregation.list_records(req.conn, None if wanted is None else int(wanted))
+
+
 @route("GET", "/api/events")
 def events(req):
     return queries.search_events(req.conn, req.query)
@@ -822,6 +849,19 @@ def alert_summary(req):
 @route("GET", r"/api/alerts/(\d+)")
 def alert_detail(req, alert_id):
     return queries.get_alert(req.conn, int(alert_id))
+
+
+@route("POST", "/api/alerts/exceptions", role="admin")
+def alert_bulk_exceptions(req):
+    """Endpoint exceptions for several alerts at once. With preview true, only says what would be added."""
+    data = body_json(req)
+    preview = data.get("preview") is True
+    result = endpoints.add_exceptions_from_alerts(
+        req.conn, data.get("alert_ids"), data.get("fields"), data.get("reason"), data.get("days"),
+        req.user["username"], data.get("acknowledge_true_positive") is True, preview)
+    if not preview:
+        req.status = 201
+    return result
 
 
 @route("POST", r"/api/alerts/(\d+)/notes", role="analyst")

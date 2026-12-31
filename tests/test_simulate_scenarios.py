@@ -18,11 +18,14 @@ ATTACKS = (
     "brute_force", "password_spray", "compromise", "off_hours_admin", "web_scan", "port_sweep",
     "impossible_travel", "privilege_escalation", "cloud_new_principal", "exfiltration", "shadow_it",
     "logging_disabled", "log_source_stops", "admin_new_source", "server_egress_c2",
-    "account_creation",
+    "account_creation", "web_wordlist_walk", "web_request_flood", "web_id_walk", "web_exploit_probes",
+    "web_login_guessing",
 )
 BENIGN_FIRES = (
     "noisy_scanner", "noisy_scanner_repeat", "stale_password_device", "password_expiry_nat",
     "oncall_admin", "authorized_port_scan", "typo_then_sudo", "nightly_backup",
+    # The monitor reads /server-status and gets it: web_sensitive_path_hit reports that.
+    "uptime_monitor",
 )
 
 
@@ -90,9 +93,9 @@ class WithdrawnScenarioTests(unittest.TestCase):
             rows.append((alert["rule_id"], alert["group_key"], ids))
         self.assertEqual(tuple(rows), DEMO_EVIDENCE)
 
-    def test_the_lab_recovers_sixteen_attacks_and_eight_benign_fires(self):
+    def test_the_lab_recovers_every_attack_and_nine_benign_fires(self):
         self.assertEqual([name for name, spec in simulate.SCENARIOS.items() if spec["malicious"]], list(ATTACKS))
-        self.assertEqual(len(simulate.SCENARIOS), 36)
+        self.assertEqual(len(simulate.SCENARIOS), 50)
         conn = connect(":memory:")
         self.addCleanup(conn.close)
         init_schema(conn)
@@ -102,13 +105,13 @@ class WithdrawnScenarioTests(unittest.TestCase):
         scenarios = [{"name": name, "malicious": spec["malicious"], "expected_rules": list(spec["expected"])}
                      for name, spec in simulate.SCENARIOS.items()]
         strip = improve.lab_strip(lab["rules"], scenarios)
-        self.assertEqual(strip["scenarios"], 36)
-        self.assertEqual(strip["attacks"], 16)
-        self.assertEqual(strip["detected_attacks"], 16)
+        self.assertEqual(strip["scenarios"], 50)
+        self.assertEqual(strip["attacks"], 21)
+        self.assertEqual(strip["detected_attacks"], 21)
         self.assertEqual(strip["missed"], [])
-        self.assertEqual(strip["false_positives"], 8)
-        self.assertEqual(tuple(strip["false_positive_scenarios"]), BENIGN_FIRES)
-        self.assertEqual(coverage["summary"]["levels"]["validated"], 19)
+        self.assertEqual(strip["false_positives"], 9)
+        self.assertEqual(sorted(strip["false_positive_scenarios"]), sorted(BENIGN_FIRES))
+        self.assertEqual(coverage["summary"]["levels"]["validated"], 21)
         self.assertEqual(coverage["summary"]["levels"]["mapped"], 2)
 
         layer = attack.navigator_layer(coverage)

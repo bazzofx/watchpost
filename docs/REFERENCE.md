@@ -155,6 +155,7 @@ Then sign in as `admin`, open **Admin → Load demo data**.
 | `SIEM_THREAT_FEEDS` | unset (nothing is fetched) | Threat intelligence feeds to fetch: preset names and `name=https://...` pairs, comma-separated. See [Threat intelligence](#threat-intelligence) |
 | `SIEM_THREAT_FEED_MINUTES` | `360` | Minutes between fetches; at least 60 |
 | `SIEM_OTX_API_KEY` / `SIEM_OTX_DAYS` | unset / `30` | API key of an OTX account for the `otx` preset, and how many days of changed pulses to read |
+| `SIEM_AGGREGATE` | `0` | `1` turns on [behaviour aggregation](#behaviour-aggregation) |
 | `SIEM_RETENTION_HOT_DAYS` | unset (retention off, nothing deleted) | Days after arrival an event stays in the database. Setting it turns on [tiered retention](#tiered-retention-hot-warm-cold) |
 | `SIEM_RETENTION_WARM_DAYS` | unset (archives stay warm) | Days after arrival an archive file moves to cold storage |
 | `SIEM_RETENTION_TOTAL_DAYS` | unset (never deleted) | Days after arrival an archive file is deleted |
@@ -252,11 +253,28 @@ Caddy (Let's Encrypt, for a domain) or nginx (self-signed, for a bare IP) in fro
 | `admin_action_from_new_source` | an account makes a privileged action (privilege use/escalation, cloud IAM change) from an IP it used for none of its privileged actions in the previous 7 days, and it made ≥ 3 in that span | medium |
 | `local_account_created` | useradd or adduser records a new local account on a Linux host, except a service account (UID 1–999 with a `nologin` or `false` shell) | medium |
 | `privileged_account_creation` | a sudo command runs `useradd` or `adduser` and the account it names is created on the same host within 180 s | high |
+| `web_enumeration` | one IP gets ≥ 20 distinct paths refused, ≥ 80% of its requests refused, within 300 s | medium |
+| `web_enumeration_hit` | such an IP also gets a success on a path other than `/` | high |
+| `web_id_enumeration` | one IP sends ≥ 20 values of one query parameter or numeric path segment within 300 s | medium |
+| `web_flood` | one IP sends ≥ 600 web requests within 60 s, aggregated ones included | medium |
+| `web_command_injection` | a query string holds a command, NoSQL or template injection pattern | high |
+| `web_shell_access` | a request for a web shell name, or a server script with a command parameter or under `/upload` | high |
+| `web_ssrf_attempt` | a query value is a URL to an internal address, or a `file:`, `gopher:` or `dict:` URL | high |
+| `web_sensitive_path_hit` | `/.env`, `/.git`, `/backup`, `/admin`, a dump or backup file and the like answered with 2xx or 3xx | medium |
+| `web_login_bruteforce` | one IP makes ≥ 10 login attempts (POST, or 401/403/404/429) within 300 s | high |
 | `log_source_silent` | a source and host with a learned cadence goes quiet by arrival gap: > 6× its median gap, > 1 h, and > twice its longest recent gap. That is not a fixed event count and not proof of tampering ([Log source health](#log-source-health)) | medium |
+
+The `web_` rules above read access logs only: request bodies are not in them. Their thresholds are starting values that need tuning against your own traffic. Their lists (`patterns`, `sensitive_paths`, `login_paths`, `shell_*`, `internal_hosts`, `url_schemes`, `ignore_params`) are rule parameters, changed on the Rules page like any other. New rules of your own can be added without code by importing a Sigma rule or promoting a saved search.
+
+## Behaviour aggregation
+
+`SIEM_AGGREGATE=1` keeps repetitive events out of the database (`watchpost/aggregation.py`). It applies to `web_request`, `web_scan`, `web_error`, `auth_failure` and `fw_deny` events from real sources. Every line is parsed and classified first. Per source, source address, event type and minute, the first 30 events are stored (more if an enabled rule's threshold is higher). Beyond that an event is still stored, under a cap, when it has a new path, user name or port, matches a single-request web rule, a Sigma rule or a saved-search rule, involves a threat-listed address, or succeeds among mostly refused requests. The rest is counted in a behaviour record (**Traffic** in the console, `GET /api/behaviours`) and appended to `aggregated/raw-YYYY-MM-DD.jsonl.gz` next to the database before the commit. If that file cannot be written, everything is stored.
+
+Search, hunting, backtests, dashboards and rules added later see stored events only. The archive files are not deleted or searched by Watchpost. The budget is per source address, so an attack spread over many addresses still stores up to the budget for each.
 
 Rules that count or key an account (`brute_force_ip` targeted names, `password_spray`, `account_repeated_failures`, `success_after_failures`, `impossible_geo_login`, `privilege_escalation_after_login`, `cloud_iam_change_by_new_principal`, `admin_action_from_new_source`, `off_hours_privileged_login`, `data_exfil_volume`, `cloud_logging_disabled`, and `unsanctioned_cloud_service`) fold ASCII letters only, the same fold as `ignore_users`. `Alice`, `alice`, and `ALICE` are one account, and the finding key uses that spelling. `ÉRIN` and `érin` stay two accounts (`Érin` and `érin`). For `data_exfil_volume` that key is also the baseline: an approved exception for `alice` compares Alice and alice with one history, and an exception for `Érin` does not quiet `érin`. An IP principal, used when the event has no account, stays the stored address (`2001:DB8::1` is not folded). For `unsanctioned_cloud_service` the key is `account|service`, so `ÉRIN` and `érin` are two findings on the same service. Sanctioned-service matching stays a full-string fold. For `off_hours_privileged_login` the key is `account|src_ip|date`, so `ÉRIN` and `érin` are two findings, and the title still shows the account as logged.
 
-Every rule maps to MITRE ATT&CK techniques from a small static catalog (`watchpost/attack.py`, 21 techniques, no network fetch). `GET /api/attack/coverage` grades each technique by evidence (below) and counts how often its rules fired. The rules still name revoked `T1562.008` and `T1562.006`. The catalog stores `T1685.002` and `T1685`.
+Every rule maps to MITRE ATT&CK techniques from a small static catalog (`watchpost/attack.py`, 23 techniques, no network fetch). `GET /api/attack/coverage` grades each technique by evidence (below) and counts how often its rules fired. The rules still name revoked `T1562.008` and `T1562.006`. The catalog stores `T1685.002` and `T1685`.
 
 From the alert queue, open **Alerts** (`#alerts`), then a row (`#alerts/<id>`). The **Evidence** card on that page is the stored events for the alert. `GET /api/alerts/<id>` returns the same rows in `evidence`.
 
@@ -271,7 +289,7 @@ MFA push fatigue (T1621) is not built: no event carries an MFA signal (the auth 
 
 ### ATT&CK coverage
 
-A rule mapping to a technique is a claim, not proof. The **Coverage** view (and `GET /api/attack/coverage`, viewer) puts every catalog technique on one of four levels:
+A rule mapping to a technique is a claim, not proof. The **Coverage + rules** view (and `GET /api/attack/coverage`, viewer) puts every catalog technique on one of four levels:
 
 | Level | Meaning |
 |---|---|
@@ -587,6 +605,8 @@ A confirmed exception is marked as an override. It still compares program, argum
 - The records do not name the parent program or the container. The same command in any container with the same security label matches.
 - Host names come from the source name, and an API token is not tied to a host. An exception is tied to the token's name, so keep one token per server.
 - An event that arrives split over two uploads is stored until the second part arrives, then removed. After a restart, a resent part of a dropped event can be stored as a fragment.
+- A health check cut between two uploads is still recognised: for 10 seconds, the server remembers which program
+  started which, per API token and server. This memory is lost on restart.
 - A resent dropped event is counted again.
 - The dashboard and endpoint counts include stored events only. A server whose audit log holds nothing but suppressed executions would stop showing new events.
 - At most 2,000 patterns are kept per server.
@@ -810,7 +830,7 @@ Send `{"value": 0}` the same way to turn it off. A viewer with masking on gets `
 | `since:` / `until:` | `since:2026-10-01 until:2026-10-02T06:00Z` | ISO times, UTC unless an offset is given |
 | `bytes:opN` | `bytes:>=1000000` | Byte count on the event. `op` is `>=`, `>`, `<=`, `<` or `=`, and `N` is an integer from 0 to 1000000000000000. The number is a bound parameter. Events with no byte count do not match. Any other `bytes:` value is an error that lists those operators. |
 
-Fields: `user`, `host`, `source`, `outcome`, `src_ip`, `dest_ip`, `ip` (source or destination), `batch_id`, `event_type`, `severity`, `dest_port`, `bytes` (a comparison, not an exact token), `synthetic` (`0`, `1`, `true`, or `false`; ASCII case folds, so `TRUE` is `true` and `False` is `false`; `truİe`, `trüe`, and `yes` are 400 `synthetic must be 0, 1, true or false`; grouping by `synthetic` stays the stored 0 or 1), `threat` (feed names and notes), `message`. An unknown field is an error that lists these. `src_ip`, `dest_ip`, and `ip` equality bind the address ingest stores, so `2001:DB8::1` matches `2001:db8::1`. A trailing `*` stays a text prefix and is not parsed as an address. Any other value is 400. Queries are capped at 500 characters and 20 terms, and results page and sort like event search (newest first, up to 1000 per page). `offset` above 10000 is 400 naming that maximum, on a plain hunt and on a pipeline stage. Walk newer events with `since_id` on `GET /api/events`.
+Fields: `user`, `host`, `source`, `outcome`, `src_ip`, `dest_ip`, `ip` (source or destination), `batch_id`, `event_type`, `severity`, `dest_port`, `bytes` (a comparison, not an exact token), `synthetic` (`0`, `1`, `true`, or `false`; ASCII case folds, so `TRUE` is `true` and `False` is `false`; `truİe`, `trüe`, and `yes` are 400 `synthetic must be 0, 1, true or false`; grouping by `synthetic` stays the stored 0 or 1), `threat` (feed names and notes), `message`, and the web request fields `status_code`, `method`, `url`, `user_agent`, `referer`, `http_version`, `cf_ip`, `xff` (from nginx, Apache and IIS access logs; `status_code:5*` and `user_agent:curl*` are prefix matches; detection rules and saved-search rules cannot read them). `xff` and `referer` are whatever the client sent. An unknown field is an error that lists these. `src_ip`, `dest_ip`, and `ip` equality bind the address ingest stores, so `2001:DB8::1` matches `2001:db8::1`. A trailing `*` stays a text prefix and is not parsed as an address. Any other value is 400. Queries are capped at 500 characters and 20 terms, and results page and sort like event search (newest first, up to 1000 per page). `offset` above 10000 is 400 naming that maximum, on a plain hunt and on a pipeline stage. Walk newer events with `since_id` on `GET /api/events`.
 
 ```
 user:alice event_type:auth_failure NOT src_ip:10.0.0.5 host:web* "invalid password" last:24h
@@ -862,6 +882,7 @@ An update stores only the fields it changes. The evidence a reviewer sees has th
 
 `GET /api/metrics/triage?window=7d` (any role, viewer included; `window` is `24h`, `7d`, `30d` (default), `90d`, or `all`) reports, per severity, for alerts created in the window: the count, how many are still `open` and unresolved, MTTA, MTTR, and SLA breaches. **Metrics overview** shows them in a table, and the alert list puts an `SLA: ack overdue` / `resolve overdue` badge on unresolved alerts past a target.
 
+- **Bulk exceptions** (`POST /api/alerts/exceptions`, admin): `alert_ids` (up to 500) and `fields` (any of `dest_ip`, `dest_port`, `src_ip`, `user`) give one endpoint exception per distinct endpoint, rule and field values in the alerts' evidence. `preview: true` only lists them. Otherwise `reason` is required, at most 100 are added, all or none, and each covered alert gets a note. An alert that cannot be covered in full is skipped with the reason. Alert status does not change.
 - **Acknowledged** (`alerts.acknowledged_at`, schema 7) is the first time an alert leaves `open`: *Start investigating*, or resolving straight from open. It is set once and never overwritten, even across reopens. Assigning an alert (`POST /api/alerts/<id>/assign` with `{"assignee": "<analyst or admin>"}`, analyst and up, audited) changes ownership only, not the status, so it does not count as an acknowledgement. The name matches ASCII case and the alert stores that account's saved spelling (`Admin` stores `admin` when that is the only match). Two enabled analyst or admin accounts that share the fold are 409 and the assignee stays as it was. `Érin` does not match `érin`. A disabled account and a viewer do not match. Alerts that left `open` before schema 7 keep a NULL time; they are reported as `ack_unknown` and left out of MTTA and ack breaches rather than backfilled.
 - **MTTA** is created → acknowledged; **MTTR** is created → resolved. Each comes as mean, median, and p90 (nearest-rank) in minutes over the alerts that have reached that step. All three timestamps are this instance's wall clock, so replayed event times do not distort them.
 - **SLA breach**: the step took longer than its target, or is still pending and has been waiting longer. Late acknowledgements stay counted after the alert moves on; the list badge shows only what is overdue now.
@@ -988,7 +1009,7 @@ What these numbers do and do not say:
 
 ## What is real vs. synthetic vs. future
 
-**Real, working, and tested:** everything in the architecture section. That includes the ingestion API and file upload, normalization, persistence, search, the eighteen built-in rules, the noise lab, tuning exceptions, entity risk scores, ATT&CK mapping and coverage, incident correlation, Markdown and PDF reports, the SSE dashboard with saved filter/layout views, the syslog listener and shipper, alerts with evidence and timelines, notes, status and verdicts, metrics, health checks and recovery, authentication, roles (including the read-only viewer), per-IP rate limiting, CSRF protection, API tokens, redaction, feedback-driven suggestions, two-person review (including asset inventory edits), evaluation history, hunting and saved searches, keyboard triage, and the hash-chained audit log.
+**Real, working, and tested:** everything in the architecture section. That includes the ingestion API and file upload, normalization, persistence, search, the built-in rules, the noise lab, tuning exceptions, entity risk scores, ATT&CK mapping and coverage, incident correlation, Markdown and PDF reports, the SSE dashboard with saved filter/layout views, the syslog listener and shipper, alerts with evidence and timelines, notes, status and verdicts, metrics, health checks and recovery, authentication, roles (including the read-only viewer), per-IP rate limiting, CSRF protection, API tokens, redaction, feedback-driven suggestions, two-person review (including asset inventory edits), evaluation history, hunting and saved searches, keyboard triage, and the hash-chained audit log.
 
 Alert grouping and incident correlation are deliberately separate. A reviewed per-rule grouping override changes
 the stable key used to deduplicate that rule's alerts (up to three allowlisted event fields) while retaining the

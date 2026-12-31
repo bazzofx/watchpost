@@ -205,12 +205,14 @@ function poolPanel(e) {
     .map((p) => [p.id, el("input", { type: "checkbox", "aria-label": `Select ${p.title}` })]) : []);
   const ticked = () => [...boxes].filter(([, box]) => box.checked).map(([id]) => id);
   const removeTicked = el("button", { type: "button", class: "ghost", disabled: true, onclick: () => removeFindings(e, ticked()) }, "Remove selected");
-  boxes.forEach((box) => box.addEventListener("change", () => { removeTicked.disabled = !ticked().length; }));
+  const approveTicked = el("button", { type: "button", class: "ghost", disabled: true,
+    onclick: () => bulkExceptionDialog(ticked(), { host: e.host, done: () => guarded(() => endpointDetail(e.host)) }) }, "Approve selected");
+  boxes.forEach((box) => box.addEventListener("change", () => { removeTicked.disabled = approveTicked.disabled = !ticked().length; }));
   return el("div", { class: "exc-panel", id: "endpoint-pool" },
     el("h3", {}, `Learning pool (${(pending + excepted + alerted).toLocaleString()})`),
     el("p", { class: "muted" }, `${countText(pending, "unresolved finding")} during learning · ${excepted} covered by exceptions · ${alerted} raised as alerts.`),
     boxes.size ? el("div", { class: "row" }, removeTicked,
-      twiceButton("Remove all without a decision", () => removeFindings(e, [...boxes.keys()]))) : null,
+      twiceButton("Remove all without a decision", () => removeFindings(e, [...boxes.keys()])), approveTicked) : null,
     table([...(boxes.size ? [el("span", { class: "sr-only" }, "Select")] : []), "Severity", "Finding", "Rule", "Events", "Last seen", "Decision"],
       e.pool.map((p) => ({ menu: () => RadialMenus.finding(e, p), cells: [...(boxes.size ? [boxes.get(p.id) || ""] : []), sev(p.severity),
         el("span", { class: "pool-finding", title: p.explanation }, p.title, " ", p.threat.length ? pill("threat list", "sev-critical") : null),

@@ -646,6 +646,135 @@ SCENARIOS.update({
 })
 
 
+# --- Web attacks and their look-alikes (watchpost/web_rules.py). Added after DEMO_SCENARIOS, so the demo
+# dataset is unchanged; replay any of them by name.
+
+def _web(day, hh, mm, scenario, ip, requests, per_second=2, agent="SYNTHETIC-client"):
+    """Web events for `requests` of (method, path, status), `per_second` of them each second."""
+    start = _at(day, hh, mm)
+    return [_event(start + timedelta(seconds=i // per_second), scenario, "web_request", None, ip,
+                   message=f"{method} {path} -> {status} ua={agent}", bytes=162,
+                   outcome="failure" if status >= 400 else "success")
+            for i, (method, path, status) in enumerate(requests)]
+
+
+_WORDS = ["admin", "backup", "old", "test", "dev", "api", "staging", "private", "logs", "db", "tmp", "files",
+          "portal", "panel", "conf", "data", "secret", "internal", "beta", "archive", "dump", "users", "export",
+          "docs", "setup", "install", "console", "status", "debug", "cache"]
+
+
+def web_wordlist_walk(day, rng):
+    """A directory brute force in shuffled order: many refusals and two finds."""
+    requests = [("GET", f"/{rng.choice(_WORDS)}-{i}", 404) for i in range(200)]
+    requests[100:100] = [("GET", "/portal-login-old", 200), ("GET", "/exports", 301)]
+    return _web(day, 9, 40, "web_wordlist_walk", "203.0.113.81", requests, per_second=8)
+
+
+def web_request_flood(day, rng):
+    return _web(day, 9, 45, "web_request_flood", "203.0.113.85", [("GET", "/", 200)] * 900, per_second=60)
+
+
+def web_id_walk(day, rng):
+    return _web(day, 9, 50, "web_id_walk", "203.0.113.82",
+                [("GET", f"/api/orders?id={1000 + i}", 200) for i in range(40)])
+
+
+def web_exploit_probes(day, rng):
+    return _web(day, 10, 20, "web_exploit_probes", "203.0.113.83", [
+        ("GET", "/status?host=127.0.0.1%3Bwhoami", 200), ("GET", "/uploads/avatar.php?cmd=id", 200),
+        ("GET", "/fetch?url=http://169.254.169.254/latest/meta-data/", 200), ("GET", "/backup/site.sql", 200)])
+
+
+def web_login_guessing(day, rng):
+    return _web(day, 10, 30, "web_login_guessing", "203.0.113.84", [("POST", "/login", 401)] * 25, per_second=1)
+
+
+def web_broken_links(day, rng):
+    """A page with a few broken images, reloaded by one user."""
+    requests = [("GET", path, 404 if "img" in path else 200) for _ in range(10)
+                for path in ("/", "/img/a.png", "/img/b.png", "/app.js")]
+    return _web(day, 11, 10, "web_broken_links", "10.0.1.30", requests)
+
+
+def web_link_checker(day, rng):
+    """The site's own link checker: many pages, nearly all there."""
+    requests = [("GET", f"/docs/{_WORDS[i % 30]}/{_WORDS[(i // 30) % 30]}.html", 404 if i % 15 == 0 else 200)
+                for i in range(120)]
+    return _web(day, 11, 20, "web_link_checker", "10.0.60.8", requests)
+
+
+def web_catalog_browsing(day, rng):
+    """A shopper pages through a catalog and opens a few products."""
+    requests = [("GET", f"/catalog?page={i}", 200) for i in range(1, 30)]
+    requests += [("GET", f"/catalog/item?id={i}", 200) for i in (4, 9, 17, 23, 31)]
+    return _web(day, 11, 30, "web_catalog_browsing", "10.0.1.31", requests)
+
+
+def web_dashboard_polling(day, rng):
+    """A wallboard that refreshes twice a second for five minutes."""
+    return _web(day, 11, 40, "web_dashboard_polling", "10.0.60.9", [("GET", "/api/status", 200)] * 600)
+
+
+def web_search_punctuation(day, rng):
+    """Searches and filters that contain separators, without commands."""
+    return _web(day, 11, 50, "web_search_punctuation", "10.0.1.32", [
+        ("GET", "/search?q=cats%3Bidentity", 200), ("GET", "/search?q=salt%20%26%26%20pepper", 200),
+        ("GET", "/report?cols=id%7Cidle", 200), ("GET", "/p?template=%7Bname%7D", 200)])
+
+
+def web_php_pages(day, rng):
+    """An ordinary PHP site."""
+    return _web(day, 12, 0, "web_php_pages", "10.0.1.33", [
+        ("GET", "/index.php?page=2", 200), ("GET", "/product.php?id=7", 200), ("POST", "/contact.php", 302)])
+
+
+def web_link_parameters(day, rng):
+    """Links that carry a public URL or a local path."""
+    return _web(day, 12, 10, "web_link_parameters", "10.0.1.34", [
+        ("GET", "/out?url=https://example.org/docs", 302), ("GET", "/login?next=/home", 200),
+        ("GET", "/share?u=https://cdn.example.org/a", 200)])
+
+
+def web_public_files(day, rng):
+    """Public files whose names come close to sensitive ones."""
+    return _web(day, 12, 20, "web_public_files", "10.0.1.35", [
+        ("GET", "/administrator-guide.pdf", 200), ("GET", "/robots.txt", 200), ("GET", "/admin", 403),
+        ("GET", "/static/backup-icon.svg", 200)])
+
+
+def web_single_logins(day, rng):
+    """Staff signing in, one of them with a typo."""
+    requests = [("GET", "/login", 200), ("POST", "/login", 401), ("POST", "/login", 302)] * 2
+    return _web(day, 12, 30, "web_single_logins", "10.0.1.36", requests, per_second=1)
+
+
+_WEB_ATTACKS = (
+    (web_wordlist_walk, ["web_enumeration", "web_enumeration_hit"], "203.0.113.81", ["T1595.003"],
+     "One IP walks 200 guessed paths and finds two."),
+    (web_request_flood, ["web_flood"], "203.0.113.85", ["T1499"], "One IP sends 900 requests in 15 seconds."),
+    (web_id_walk, ["web_id_enumeration"], "203.0.113.82", ["T1595.003"],
+     "One IP reads 40 orders by counting up the id."),
+    (web_exploit_probes, ["web_command_injection", "web_shell_access", "web_ssrf_attempt",
+                          "web_sensitive_path_hit"], "203.0.113.83", ["T1505.003"],
+     "Command injection, a web shell, an internal fetch and a served database dump."),
+    (web_login_guessing, ["web_login_bruteforce"], "203.0.113.84", ["T1110.001"],
+     "25 refused web logins in 25 seconds."),
+)
+_WEB_LOOKALIKES = (
+    (web_broken_links, "web_enumeration"), (web_link_checker, "web_enumeration_hit"),
+    (web_catalog_browsing, "web_id_enumeration"), (web_dashboard_polling, "web_flood"),
+    (web_search_punctuation, "web_command_injection"), (web_php_pages, "web_shell_access"),
+    (web_link_parameters, "web_ssrf_attempt"), (web_public_files, "web_sensitive_path_hit"),
+    (web_single_logins, "web_login_bruteforce"),
+)
+for _build, _rules, _ip, _techniques, _text in _WEB_ATTACKS:
+    SCENARIOS[_build.__name__] = {"build": _build, "malicious": True, "expected": {r: _ip for r in _rules},
+                                  "description": _text, "techniques": _techniques}
+for _build, _rule in _WEB_LOOKALIKES:
+    SCENARIOS[_build.__name__] = {"build": _build, "malicious": False, "expected": {}, "lookalike_of": _rule,
+                                  "description": _build.__doc__}
+
+
 def build(scenario_names=None, seed=7, now=None):
     """Return {scenario: [events]} for the requested scenarios (default: the demo dataset)."""
     rng = random.Random(seed)

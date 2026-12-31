@@ -2,7 +2,7 @@
 
 **Overview**
 
-**Coverage** grades every MITRE ATT&CK technique in a small static catalog
+The **Coverage** tab of **Coverage + rules** grades every MITRE ATT&CK technique in a small static catalog
 against the evidence Watchpost actually has. A rule mapping a technique to a
 technique is a claim; Coverage shows whether that claim is proven.
 
@@ -15,8 +15,8 @@ labels prove.
 
 **How to access**
 
-Click **Coverage** in the **Detection** group, or open `#coverage`. A small
-**coverage chip** also links here whenever a dashboard saved view hides the
+Click **Coverage + rules** in the **Detection** group, or open `#matrix`. A small
+**coverage chip** also links there whenever a dashboard saved view hides the
 matrix.
 
 ## The four grades
@@ -30,30 +30,24 @@ matrix.
 
 ## Interface Overview
 
-- **Summary line** — `N of M catalog techniques validated · N mapped only · N
-  disabled · N gaps`.
-- **Legend** — a pill per level with its meaning.
+- **Level tiles** — the count for each grade, with its meaning.
 - **Tactics × techniques** — an ATT&CK-style matrix grid. Each cell is a
-  technique button coloured by its grade; empty tactics are still shown on the
-  kill chain. Select a cell to read its detail.
-- **Technique detail** (on selection) — the level and meaning, proving
-  scenarios, and a table of the mapped rules with their enabled state,
-  noise-lab verdict, benign scenarios that fired, whether they prove the
-  technique, and live alert counts. A **mapped** technique adds a one-line
+  technique button coloured by its grade.
+- **Technique detail** (on selection) — the level and meaning, live alert count,
+  proving scenarios and the mapped rules. A **mapped** technique adds a one-line
   reason for why it is not validated.
-- **Gaps: not validated** — a list of everything that is mapped only, disabled
-  or a gap, each linking to its cell.
+- **Rules with no ATT&CK technique** — rules the matrix cannot show.
 
 ## How to Use
 
-1. Open **Coverage** and read the summary.
+1. Open **Coverage + rules** and read the level tiles.
 2. Click a technique — start with one cell that is **Validated** and one that is
    **Mapped only** (or a **Gap**).
-3. In the detail, read the **Proving scenarios** (or the `why` sentence for a
+3. In the detail, read the proving scenarios (or the `why` sentence for a
    mapped-only technique) and the mapped rules.
-4. Click a rule to open it in **Rules & review**.
-5. Use **Export Navigator layer** to download the grades as a MITRE ATT&CK
-   Navigator JSON layer (same on the dashboard).
+4. Click a rule to open its side panel.
+5. To download the grades as a MITRE ATT&CK Navigator JSON layer, use
+   **Export Navigator layer** on the dashboard.
 
 ## Understanding the Results
 
@@ -74,4 +68,4 @@ matrix.
 ## Troubleshooting
 
 - **A technique is "Gap"** — no rule maps to it; this is expected for techniques
-  Watchpost does not cover. The list under **Gaps: not validated** names them.
+  Watchpost does not cover. Gap cells are marked in the matrix.

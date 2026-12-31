@@ -54,35 +54,75 @@ async function alerts() {
   restoreSelection(`[data-kbd-list] tr[data-id="${state.restore}"]`);
 }
 
-// Bulk close from the alert queue: tick rows, then resolve them together. Analysts and admins.
+// Bulk actions from the alert queue: tick rows, then act on them together. Analysts and admins; exceptions admins.
 const selectedAlerts = new Set();
+const alertStatuses = new Map();   // id -> status, as last listed
 const bulkAlertToggle = (a) => el("label", { class: "check-line bulk-check", "aria-label": `Select alert ${a.id}: ${a.title}` },
   el("input", { type: "checkbox", checked: selectedAlerts.has(a.id),
     onclick: (ev) => { ev.stopPropagation(); toggleBulkAlert(a.id, ev.currentTarget.checked); } }));
 function toggleBulkAlert(id, on) {
   if (on) selectedAlerts.add(id); else selectedAlerts.delete(id);
-  const bar = $("#bulk-alert-bar");
-  const count = bar?.querySelector("#bulk-alert-count");
+  syncBulkAlerts();
+}
+function syncBulkAlerts() {
+  const count = $("#bulk-alert-count");
   if (count) count.textContent = `${selectedAlerts.size.toLocaleString()} selected`;
-  const resolve = bar?.querySelector("#bulk-alert-resolve");
-  if (resolve) resolve.disabled = selectedAlerts.size === 0;
+  for (const b of $("#bulk-alert-bar")?.querySelectorAll("button") ?? []) b.disabled = selectedAlerts.size === 0;
+  const all = $("#bulk-alert-all");
+  if (!all) return;
+  const boxes = [...document.querySelectorAll(".alert-results tbody .bulk-check input")];
+  const ticked = boxes.filter((x) => x.checked).length;
+  all.checked = ticked > 0 && ticked === boxes.length;
+  all.indeterminate = ticked > 0 && ticked < boxes.length;
+}
+function toggleAllAlerts(on) {
+  for (const box of document.querySelectorAll(".alert-results tbody .bulk-check input")) {
+    box.checked = on;
+    const id = Number(box.closest("tr").dataset.id);
+    if (on) selectedAlerts.add(id); else selectedAlerts.delete(id);
+  }
+  syncBulkAlerts();
+}
+async function bulkAlertStatus(ids, body, done) {
+  let changed = 0, failed = 0;
+  for (const id of ids) {
+    try { await api(`/api/alerts/${id}/status`, { method: "POST", body }); changed++; }
+    catch { failed++; }
+  }
+  toast(`${countText(changed, "alert")} ${done}${failed ? `, ${failed} failed` : ""}`);
+  selectedAlerts.clear();
+  guarded(alerts);
+}
+// Only the alerts the action applies to: starting an investigation must not reopen a resolved one.
+function bulkAlertMove(from, to, done) {
+  const ids = [...selectedAlerts].filter((id) => from.includes(alertStatuses.get(id))).sort((a, b) => a - b);
+  if (!ids.length) return toast(`None of the selected alerts is ${from.join(" or ")}`);
+  guarded(() => bulkAlertStatus(ids, { status: to }, done));
 }
 function bulkAlertBar() {
+  const button = (label, onclick, attrs = {}) =>
+    el("button", { type: "button", disabled: selectedAlerts.size === 0, onclick, ...attrs }, label);
   const bar = el("div", { id: "bulk-alert-bar", class: "bulk-bar" },
     el("span", { id: "bulk-alert-count", class: "muted" }, `${selectedAlerts.size.toLocaleString()} selected`),
     el("div", { class: "row" },
-      can("analyst") ? el("button", { id: "bulk-alert-resolve", disabled: selectedAlerts.size === 0, onclick: () => bulkResolveDialog() }, "Resolve selected…") : null,
-      can("analyst") ? el("button", { type: "button", class: "ghost", disabled: selectedAlerts.size === 0,
-        onclick: () => { selectedAlerts.clear(); guarded(alerts); } }, "Clear selection") : null));
+      can("analyst") ? button("Investigate", () => bulkAlertMove(["open"], "investigating", "now investigating")) : null,
+      can("analyst") ? button("Resolve selected…", () => bulkResolveDialog(), { id: "bulk-alert-resolve" }) : null,
+      can("analyst") ? button("Reopen", () => bulkAlertMove(["resolved"], "open", "reopened"), { class: "ghost" }) : null,
+      can("admin") ? button("Add to exceptions…", () => bulkExceptionDialog([...selectedAlerts]), { class: "ghost" }) : null,
+      can("analyst") ? button("Clear selection", () => { selectedAlerts.clear(); guarded(alerts); }, { class: "ghost" }) : null));
   if (!can("analyst")) bar.append(el("span", { class: "muted" }, "Select rows to bulk-resolve them. You are read-only."));
   return bar;
 }
 function alertResultsTable(list, emptyMessage) {
   const headings = ["Select", "Severity", "Alert", "Rule", "Status", "Events", "Last seen"];
   if (!list.length) return el("p", { class: "table-empty muted" }, emptyMessage);
+  for (const a of list) alertStatuses.set(a.id, a.status);
+  const all = el("input", { id: "bulk-alert-all", type: "checkbox", "aria-label": "Select all listed alerts",
+    checked: list.every((a) => selectedAlerts.has(a.id)), onclick: (ev) => toggleAllAlerts(ev.currentTarget.checked) });
   return el("div", { class: "table-wrap alert-results" },
     el("table", {},
-      el("thead", {}, el("tr", {}, headings.map((h) => el("th", { scope: "col" }, h)))),
+      el("thead", {}, el("tr", {}, headings.map((h) => el("th", { scope: "col" },
+        h === "Select" ? el("label", { class: "check-line bulk-check" }, all) : h)))),
       el("tbody", {}, list.map((a) => {
         const row = el("tr", { class: "clickable", tabindex: "0", "data-id": a.id,
           onclick: () => go("alerts", a.id), onkeydown: (ev) => {
@@ -118,14 +158,7 @@ function bulkResolveDialog() {
     const f = new FormData(form);
     const disposition = f.get("disposition"), note = f.get("note") || null;
     $("#modal").close();
-    let done = 0;
-    for (const id of ids) {
-      try { await api(`/api/alerts/${id}/status`, { method: "POST", body: { status: "resolved", disposition, note } }); done++; }
-      catch { /* keep going; count what resolved */ }
-    }
-    toast(`${countText(done, "alert")} resolved as ${disposition.replace("_", " ")}`);
-    selectedAlerts.clear();
-    guarded(alerts);
+    await bulkAlertStatus(ids, { status: "resolved", disposition, note }, `resolved as ${disposition.replace("_", " ")}`);
   });
   $("#modal-body").replaceChildren(form);
   openModal();

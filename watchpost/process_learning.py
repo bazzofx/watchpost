@@ -21,9 +21,12 @@ An event is dropped only when all of these hold. Anything unclear is stored.
 - No enabled Sigma rule or promoted search matches it.
 """
 
+import copy
 import hashlib
 import json
 import posixpath
+import re
+import shlex
 import threading
 from collections import OrderedDict
 from datetime import timedelta
@@ -57,6 +60,11 @@ _TYPES = {"SYSCALL", "EXECVE", "CWD", "PATH", "PROCTITLE", "BPRM_FCAPS"}
 # Keys of events dropped lately, so that a record of one that arrives in a later batch is dropped with it.
 _recent = OrderedDict()
 _recent_lock = threading.Lock()
+# Who started what in the latest uploads, per sender and server: a health check can be cut between two of them.
+_carried = OrderedDict()
+CARRY_SECONDS = 10         # by the events' own times; a process number is reused later
+CARRY_KEYS = 2000          # process numbers remembered per sender and server
+CARRY_SENDERS = 200
 
 
 # --- Reading one execution --------------------------------------------------------------------
@@ -164,6 +172,10 @@ def _health_command(event):
     return (event.get("cmdline") or "").startswith(("/bin/sh -c pg_isready", '/bin/sh -c "pg_isready'))
 
 
+def _runc_exec(event):
+    return event.get("exe") in ("/usr/sbin/runc", "/usr/bin/runc") and " exec " in f"{event.get('cmdline') or ''} "
+
+
 def _docker_exec(event):
     """A successful `runc exec` as Docker's containerd runs it."""
     command = f"{event.get('cmdline') or ''} "
@@ -187,6 +199,11 @@ def _inner_step(event):
     exe = event.get("exe") or ""
     return exe.endswith("/pg_isready") or (exe == "/usr/bin/perl"
                                            and "/usr/bin/pg_isready" in (event.get("cmdline") or ""))
+
+
+def _recently(earlier, later):
+    """Whether two event times are close enough for a process number to still mean the same process."""
+    return (parse_iso(later) - parse_iso(earlier)).total_seconds() <= CARRY_SECONDS
 
 
 def _health_parent(pattern):
@@ -243,6 +260,7 @@ class Screen:
         self.learning, self.exceptions, self.hits, self.seen = None, {}, {}, {}
         self.normalised = {}   # exe -> exceptions whose arguments change every run
         self.store, self.parents, self.vouchers, self._matchers = "", {}, {}, None
+        self.earlier = ({}, {})   # parents and vouchers from the latest uploads
 
     def load(self):
         """Read the learning period and the active exceptions once."""
@@ -266,6 +284,9 @@ class Screen:
             else:
                 self.exceptions.setdefault((conditions["exe"], _command(conditions["args"])), []).append(option)
         self.store = conn.execute("PRAGMA database_list").fetchone()[2]
+        with _recent_lock:
+            # Copied, so that an upload that is rolled back uses up no voucher.
+            self.earlier = copy.deepcopy(_carried.get((self.store, self.sender, fold(self.host)), ({}, {})))
         return self
 
     def _fragment_of_dropped(self, event):
@@ -350,27 +371,35 @@ class Screen:
         """
         if not _is_execution(event) or fold(event.get("host")) != fold(self.host):
             return None
-        parent, checking = self.parents.get(event.get("ppid"), (None, False))
+        known = self.parents.get(event.get("ppid"))
+        if known is None:
+            known = self.earlier[0].get(event.get("ppid"))
+            known = known if known and _recently(known[2], event["ts"]) else None
+        parent, checking = known[:2] if known else (None, False)
         if parent is None and _health_command(event):
-            parent = self._vouched(event.get("ppid"))
-        if _docker_exec(event):
-            voucher = {"exe": event.get("exe"), "used": False}
+            parent = self._vouched(event.get("ppid"), event["ts"])
+        if _runc_exec(event):
+            # One that is not Docker's vouches for nothing, and cancels what an earlier one left unused.
+            voucher = {"exe": event.get("exe"), "used": not _docker_exec(event), "ts": event["ts"]}
             self.vouchers[event.get("pid")] = self.vouchers[event.get("ppid")] = voucher
         if event.get("pid") is not None and event.get("outcome") == "success":
-            self.parents[event["pid"]] = (event.get("exe"), _health_shell(event, parent))
+            self.parents[event["pid"]] = (event.get("exe"), _health_shell(event, parent), event["ts"])
         # Only a shell is withheld: a web server that starts pg_isready must still be seen to.
         if parent in ("/usr/bin/dash", "/bin/dash") and not checking and _inner_step(event):
             return None
         return parent
 
-    def _vouched(self, ppid):
+    def _vouched(self, ppid, ts):
         """runc, for a health check's shell whose parent the audit log never showed.
 
         Docker's `runc exec` usually ends before the shell starts, which leaves the shell to the containerd shim
         that ran runc. The shim started long ago and has no record. So a `runc exec` earlier in this upload with
-        that parent stands for it, once.
+        that parent stands for it, once. It may also be from just before this upload.
         """
         voucher = self.vouchers.get(ppid)
+        if voucher is None:
+            voucher = self.earlier[1].get(ppid)
+            voucher = voucher if voucher and _recently(voucher["ts"], ts) else None
         if ppid is None or voucher is None or voucher["used"]:
             return None
         voucher["used"] = True
@@ -442,10 +471,25 @@ class Screen:
     def learning_host(self):
         return self.learning["host"] if self.learning else self.host
 
-    def committed(self):
-        if not self.dropped_keys:
+    def _carry(self):
+        """Keep this upload's parents and vouchers for the next one. Call with the lock held."""
+        parents = {**self.earlier[0], **self.parents}
+        if not parents:
             return
+        vouchers = {**self.earlier[1], **self.vouchers}
+        newest = max(entry[2] for entry in parents.values())
+        fresh = [(pid, entry) for pid, entry in parents.items() if _recently(entry[2], newest)]
+        key = (self.store, self.sender, fold(self.host))
+        _carried[key] = (dict(fresh[-CARRY_KEYS:]),
+                         {pid: v for pid, v in vouchers.items() if _recently(v["ts"], newest)})
+        _carried.move_to_end(key)
+        while len(_carried) > CARRY_SENDERS:
+            _carried.popitem(last=False)
+
+    def committed(self):
         with _recent_lock:
+            if self.on:
+                self._carry()
             for key in self.dropped_keys:
                 _recent[(self.store, self.sender, key)] = True
             while len(_recent) > DROPPED_KEYS:
@@ -619,6 +663,100 @@ def detail(conn, host):
             "groups": process_groups.listing(conn, host),
             "limits": {"learning_days": endpoints.MAX_LEARN_DAYS, "learning_default": endpoints.DEFAULT_LEARN_DAYS,
                        "exception_days": endpoints.MAX_EXCEPTION_DAYS}}
+
+
+# --- Finding one command ----------------------------------------------------------------------
+
+SEARCH_SHOWN = 10
+_PASTED_EXE = re.compile(r"\bexe=(\S+)")
+_PASTED_COMMAND = re.compile(r"\bcmd=(.*?)(?:\s+key=\S+)?\s*$", re.S)
+
+
+def _words(command):
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return command.split()
+
+
+def _finder(query):
+    """(exe, command, matches(exe, args)) for a pasted log line, or for any part of a command or program path."""
+    exe, command = _PASTED_EXE.search(query), _PASTED_COMMAND.search(query)
+    exe, command = exe and exe.group(1), command and command.group(1)
+    if not command:
+        needle = query.casefold()
+        return exe, None, lambda e, args: needle in f"{e} {_command(args)} {' '.join(args)}".casefold()
+    words = _words(command)
+
+    def matches(e, args):
+        if exe and e != exe:
+            return False
+        # A normalised exception holds placeholders where the pasted line holds this run's own values.
+        return _command(args) == command or process_groups.normalise(e, args)["args"] \
+            == process_groups.normalise(e, words)["args"]
+    return exe, command, matches
+
+
+def _differences(event, f, conditions):
+    """The names of the conditions this stored run does not meet."""
+    if conditions.get("normalised"):
+        f = _generic(f)
+    out = [k for k, v in conditions.items() if k not in _META and k != "parent" and f.get(k) != v]
+    if conditions.get("override") and event.get("outcome") != conditions.get("outcome"):
+        out.append("outcome")
+    return out
+
+
+def search(conn, host, query):
+    """GET /api/endpoints/process/search: where one command is, and whether it is excluded. Reads only."""
+    if not isinstance(query, str) or not 2 <= len(query.strip()) <= ARGS_LIMIT:
+        raise EndpointError(f"search for 2-{ARGS_LIMIT} characters of a command, a program path or a log line")
+    host, now = endpoints._known_host(conn, host), now_iso()
+    exe, command, matches = _finder(query.strip())
+
+    sql = "SELECT * FROM events WHERE host = ? COLLATE NOCASE AND syscall IN ('execve', 'execveat')"
+    args = [host]
+    if command:
+        sql += " AND cmdline = ?" + (" AND exe = ?" if exe else "")
+        args += [command, exe] if exe else [command]
+    else:
+        like = "%" + query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        sql += " AND (cmdline LIKE ? ESCAPE '\\' OR exe LIKE ? ESCAPE '\\')"
+        args += [like, like]
+    total, last = conn.execute(sql.replace("SELECT *", "SELECT COUNT(*), MAX(ts)", 1), args).fetchone()
+    newest = conn.execute(sql + " ORDER BY ts DESC, id DESC LIMIT 1", args).fetchone()
+    newest = dict(newest) if newest else None
+    shown = facts(newest) if newest else None
+    by = newest and conn.execute("SELECT submitted_by FROM ingest_batches WHERE id = ?",
+                                 (newest["batch_id"],)).fetchone()
+
+    exceptions = []
+    for r in conn.execute("SELECT * FROM process_exceptions WHERE (host = ? COLLATE NOCASE OR host IS NULL)"
+                          " AND revoked_at IS NULL ORDER BY id DESC", (host,)):
+        c = json.loads(r["conditions"])
+        if not matches(c["exe"], c["args"]):
+            continue
+        state = ("expired" if r["expires_at"] and r["expires_at"] <= now else "disabled" if r["disabled_at"] else "active")
+        differs = _differences(newest, shown, c) if shown and command else []
+        if by and command and r["sender"] not in (None, by[0]):
+            differs.append("sender")
+        exceptions.append({"id": r["id"], "exe": c["exe"], "args": c["args"], "state": state, "differs": differs,
+                           "scope": "host" if r["host"] else "global", "reason": r["reason"]})
+
+    patterns = []
+    for item in _rows(conn, host):
+        if not matches(item["exe"], item["args"]):
+            continue
+        advice = recommendations.recommend(item["exe"], item["args"], item["count"], item["parent_exe"],
+                                           item["blocked"])
+        patterns.append({"id": item["id"], "exe": item["exe"], "args": item["args"], "status": item["status"],
+                         "decision": advice["decision"], "count": item["count"], "last_seen": item["last_seen"],
+                         "cwd": item["cwd"]})
+    patterns.sort(key=lambda p: p["last_seen"], reverse=True)
+    excluded = any(x["state"] == "active" and not x["differs"] for x in exceptions)
+    return {"host": host, "excluded": excluded, "exceptions": exceptions[:SEARCH_SHOWN],
+            "patterns": patterns[:SEARCH_SHOWN], "found": {"exceptions": len(exceptions), "patterns": len(patterns)},
+            "stored": {"events": total, "last": last}}
 
 
 # --- Changing (admins) ------------------------------------------------------------------------

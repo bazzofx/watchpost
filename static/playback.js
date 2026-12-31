@@ -83,6 +83,9 @@ globalThis.Playback = (() => {
         ...data.alerts.map((item) => ({ kind: "alert", t: Date.parse(item.at), item })),
         ...data.incidents.map((item) => ({ kind: "incident", t: Date.parse(item.at), item }))]
         .sort((a, b) => a.t - b.t);
+      // Play from the first thing that happened to the last: empty time at either end would show a blank stream.
+      from = timeline[0].t;
+      to = Math.max(timeline[timeline.length - 1].t, from + 1000);
       const seek = el("input", { type: "range", min: 0, max: 1000, value: 0, "aria-label": "Replay position" });
       seek.addEventListener("input", () => moveTo(from + ((to - from) * seek.value) / 1000));
       const length = el("select", { "aria-label": "Replay length" },
@@ -161,7 +164,6 @@ globalThis.Playback = (() => {
       if (!upto) feed.replaceChildren(el("p", { class: "empty-note" }, "No events yet at this point of the replay."));
       else feed.querySelector(".empty-note")?.remove();
       Dash.feedCount = Math.max(1, upto);
-      Dash.replayRows ||= [];   // tells the filter a replay is on, before the first redraw
       Dash.applySeverity();
       const moved = upto !== next;
       next = upto;

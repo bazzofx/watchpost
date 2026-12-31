@@ -49,6 +49,7 @@ async function alertDetail(id) {
             a.base_severity && a.base_severity !== a.severity ? el("span", { class: "muted" }, ` Rule severity ${a.base_severity}; ${a.severity_note}.`) : null),
           actions),
         playbookCard(a),
+        behaviourCard(a.id),
         el("div", { class: "card" }, el("h2", {}, `Evidence (${a.evidence.length} events)`),
           table(["Time", "Type", "User", "Source IP", "Host", "Message"],
             a.evidence.map((e) => ({ menu: (row) => RadialMenus.event(e, row, { rule_id: a.rule_id, title: a.title }), cells: [stamp(e.ts), e.event_type, entityLink("user", e.user), el("span", {}, el("code", {}, entityLink("src_ip", e.src_ip)), " ", threatMark(e.threat)), entityLink("host", e.host), eventMessage(e)] })))),

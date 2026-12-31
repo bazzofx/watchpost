@@ -102,7 +102,7 @@ Read **How rules change** before any rule card. A rule change, a tuning exceptio
 
 Each built-in rule is a card: plain-language description, ATT&CK techniques, alert-grouping fields (deduplication only), parameters, analyst feedback (true positive, false positive, benign, precision), and the latest scenario evaluation (detected, missed, false positives, recall, precision). The pill on the card is the noise-lab verdict. **History** opens the parameter history. **Propose change** is absent.
 
-The eighteen built-in rules are `brute_force_ip`, `password_spray`, `account_repeated_failures`, `success_after_failures`, `off_hours_privileged_login`, `web_scanner`, `firewall_port_sweep`, `impossible_geo_login`, `privilege_escalation_after_login`, `cloud_iam_change_by_new_principal`, `data_exfil_volume`, `unsanctioned_cloud_service`, `cloud_logging_disabled`, `admin_action_from_new_source`, `server_egress_new_dest`, `local_account_created`, `privileged_account_creation`, and `log_source_silent`.
+The 27 built-in rules are `web_enumeration`, `web_enumeration_hit`, `web_id_enumeration`, `web_flood`, `web_command_injection`, `web_shell_access`, `web_ssrf_attempt`, `web_sensitive_path_hit`, `web_login_bruteforce`, `brute_force_ip`, `password_spray`, `account_repeated_failures`, `success_after_failures`, `off_hours_privileged_login`, `web_scanner`, `firewall_port_sweep`, `impossible_geo_login`, `privilege_escalation_after_login`, `cloud_iam_change_by_new_principal`, `data_exfil_volume`, `unsanctioned_cloud_service`, `cloud_logging_disabled`, `admin_action_from_new_source`, `server_egress_new_dest`, `local_account_created`, `privileged_account_creation`, and `log_source_silent`.
 
 This view proves detections are pure functions with visible parameters, and that tuning is a reviewed change with a backtest, not an edit in production.
 
@@ -118,11 +118,11 @@ This view proves the project publishes where the rules are noisy. It does not hi
 
 ## 4:00 Coverage
 
-Click **Coverage**. The summary line is the same four grades as the dashboard matrix, with a sentence for each. **Export Navigator layer** is the same JSON as on the dashboard.
+Click **Coverage + rules**. The level tiles are the same four grades as the dashboard matrix, with a sentence for each.
 
-Click one green cell and one that is not validated. The detail names the proving scenarios, or says there are none. A mapped technique adds one sentence on why the labeled traffic does not prove it (a scan that probes and never exploits is mapped to exploitation, not validated). Each rule row links back to that rule's card and shows the noise-lab verdict, which benign scenarios fired, and how many live alerts hit.
+Click one green cell and one that is not validated. The detail names the proving scenarios, or says there are none. A mapped technique adds one sentence on why the labeled traffic does not prove it (a scan that probes and never exploits is mapped to exploitation, not validated). Each rule row opens that rule's panel with its noise-lab result and live alerts.
 
-**Gaps: not validated** lists everything that is mapped only, disabled, or a gap. Validated is the only grade that counts as covered.
+Validated is the only grade that counts as covered.
 
 This view proves ATT&CK coverage is an evidence grade against labeled scenarios, not a list of technique ids pasted onto rules.
 

@@ -322,7 +322,7 @@ class IncidentApiTests(ServerTestCase):
     def test_attack_coverage_and_rule_techniques(self):
         analyst = self.client("analyst")
         rules = analyst.get("/api/rules")[1]
-        self.assertEqual(len(rules), 18)
+        self.assertEqual(len(rules), 27)
         for rule in rules:
             with self.subTest(rule=rule["id"]):
                 self.assertTrue(rule["techniques"])
@@ -356,7 +356,7 @@ class IncidentApiTests(ServerTestCase):
                                          set(r))
         self.assertEqual({i for i, t in by_id.items() if t["level"] == "mapped"}, {"T1190", "T1595.001"})
         self.assertEqual(by_id["T1110.003"]["scenarios"], ["password_spray"])
-        web = by_id["T1190"]["rules"][0]
+        web = next(r for r in by_id["T1190"]["rules"] if r["id"] == "web_scanner")
         self.assertEqual((web["id"], web["verdict"], web["proves"]), ("web_scanner", "quiet", []))
         summary = coverage["summary"]
         self.assertEqual(summary["levels"], {"validated": len(by_id) - 2, "mapped": 2, "disabled": 0, "gap": 0})
@@ -369,7 +369,9 @@ class IncidentApiTests(ServerTestCase):
                                     {"decision": "approve", "evidence_digest": change["evidence_digest"],
                                      "acknowledge_detection_loss": True})[0], 200)
         by_id = {t["id"]: t for t in self.client("viewer").get("/api/attack/coverage")[1]["techniques"]}
-        self.assertEqual([by_id[i]["level"] for i in ("T1595.002", "T1595.003", "T1190")], ["disabled"] * 3)
+        # The other web rules still cover wordlist scanning and map exploitation.
+        self.assertEqual([by_id[i]["level"] for i in ("T1595.002", "T1595.003", "T1190")],
+                         ["disabled", "validated", "mapped"])
         self.assertEqual(by_id["T1595.002"]["rules"][0]["verdict"], "disabled")
 
     def test_navigator_layer_export(self):

@@ -28,6 +28,8 @@ TECHNIQUES = {
     "T1595.002": ("Active Scanning: Vulnerability Scanning", "Reconnaissance"),
     "T1595.003": ("Active Scanning: Wordlist Scanning", "Reconnaissance"),
     "T1190": ("Exploit Public-Facing Application", "Initial Access"),
+    "T1505.003": ("Server Software Component: Web Shell", "Persistence"),
+    "T1499": ("Endpoint Denial of Service", "Impact"),
     "T1133": ("External Remote Services", "Initial Access"),
     "T1078": ("Valid Accounts", "Initial Access"),
     "T1078.003": ("Valid Accounts: Local Accounts", "Initial Access"),
@@ -164,6 +166,7 @@ LEVEL_MEANING = {
 # scenario that does exercise the technique drops the line (the technique is validated instead).
 _UNPROVEN = {
     ("web_scan", "T1190"): "probes and injects but never exploits",
+    ("web_exploit_probes", "T1190"): "sends exploit attempts but never shows one succeeding",
     ("port_sweep", "T1595.001"): "sweeps one host's ports and never scans IP blocks",
     ("exfiltration", "T1048"): "reads cloud storage and never shows an exfiltration channel",
 }

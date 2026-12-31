@@ -94,7 +94,8 @@ FIELD_ALIASES = {
     "message": ["message", "msg", "description"],
 }
 
-MAX_LEN = {"source": 64, "host": 128, "user": 128, "message": 2000, "raw": 4000}
+MAX_LEN = {"source": 64, "host": 128, "user": 128, "message": 2000, "raw": 4000,
+           "method": 16, "url": 2000, "http_version": 16, "referer": 1000, "user_agent": 512, "cf_ip": 64, "xff": 256}
 MAX_BYTES = 10 ** 15
 MAX_FUTURE = timedelta(days=1)
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -433,7 +434,24 @@ def normalize_record(record, default_source, now=None):
         "bytes": parse_int(_pick(record, "bytes"), "bytes", MAX_BYTES),
         "message": stored_text(_pick(record, "message"), "message"),
         "raw": redact_cut(raw, MAX_LEN["raw"]),
+        **_web_columns(record),
     }
+
+
+# The request fields of a web event. Stored under these names in the events table.
+WEB_FIELDS = ("method", "url", "status_code", "http_version", "referer", "user_agent", "cf_ip", "xff")
+
+
+def _web_columns(record):
+    """The web fields a record carries, under their own names. Secrets in them are redacted like a message."""
+    status = record.get("status_code")
+    try:
+        status = int(str(status)) if status is not None else None
+    except ValueError:
+        status = None  # an odd value stays in raw; it is no reason to refuse the event
+    out = {f: stored_text(record.get(f), f) for f in WEB_FIELDS if f != "status_code"}
+    out["status_code"] = status if status is not None and 100 <= status <= 999 else None
+    return out
 
 
 # --- Linux auth.log (OpenSSH) -------------------------------------------------
@@ -739,9 +757,13 @@ def _parse_auditd(text, default_source, now=None, max_events=20000):
 
 _WEBLOG = re.compile(
     r'^(?:(?P<vhost>\S+) )?(?P<ip>\S+) \S+ (?P<user>\S+) \[(?P<time>[^\]]+)\] '
-    r'"(?:-|(?P<method>[A-Z]{3,10}) (?P<path>\S+)(?: [^"]*)?)" '
+    r'"(?:-|(?P<method>[A-Z]{3,10}) (?P<path>\S+)(?: (?P<version>[^"]*))?)" '
     r'(?P<status>\d{3}) (?P<size>\d+|-)(?: "(?P<referer>[^"]*)" "(?P<agent>[^"]*)")?'
 )
+# Proxy addresses some log formats append after the agent: CF_IP:1.2.3.4 XFF:5.6.7.8, 9.10.11.12 or xff="...".
+# Searched only after the matched line, so a path or agent cannot set them. XFF itself is what the client sent.
+_CF_IP = re.compile(r'(?<!\S)cf_ip[:=]"?([^"\s]+)', re.I)
+_XFF = re.compile(r'(?<!\S)xff[:=](?:"([^"]*)"|([^\s",]+(?:,\s*[^\s",]+)*))', re.I)
 _APACHE_ERROR = re.compile(
     r"^\[(?P<time>[A-Za-z]{3} [A-Za-z]{3} [ \d]\d \d{2}:\d{2}:\d{2}(?:\.\d+)? \d{4})\]"
     r".*?\[client (?P<ip>[^\]]+)\] (?P<msg>.*)$")
@@ -790,6 +812,23 @@ def _vhost_name(value):
     return host if port.isdigit() and host else value
 
 
+def _weblog_columns(match, text):
+    tail = text[match.end():]
+    cf_ip, xff = _CF_IP.search(tail), _XFF.search(tail)
+    return {
+        "method": match.group("method"), "url": match.group("path"), "status_code": match.group("status"),
+        "http_version": match.group("version"), "referer": match.group("referer"),
+        "user_agent": match.group("agent"), "cf_ip": cf_ip.group(1) if cf_ip else None,
+        "xff": (xff.group(1) or xff.group(2)) if xff else None,
+    }
+
+
+def web_fields_from_raw(raw):
+    """The web fields of an already stored access log line, or None. Used to fill events stored without them."""
+    match = _WEBLOG.match(raw)
+    return _web_columns(_weblog_columns(match, raw)) if match else None
+
+
 def _apache_record(match):
     stamp = re.sub(r"\.\d+", "", match.group("time"))
     stamp = re.sub(r" +", " ", stamp.strip())
@@ -832,6 +871,8 @@ def _iis_record(line, fields):
         agent = None
     method = data.get("cs-method") or "-"
     record = {
+        "method": data.get("cs-method"), "url": path, "status_code": status, "user_agent": agent,
+        "http_version": data.get("cs-version"), "referer": data.get("cs(referer)"),
         "ts": f"{data['date']}T{data['time']}",
         "event_type": classify_web_request(path, status, agent),
         "user": data.get("cs-username"), "src_ip": data.get("c-ip"), "dest_ip": data.get("s-ip"),
@@ -862,6 +903,7 @@ def normalize_weblog_line(line, default_source, now=None, fields=None):
             method = match.group("method") or "-"
             agent = match.group("agent")
             record = {
+                **_weblog_columns(match, text),
                 "ts": iso(dt), "event_type": classify_web_request(match.group("path"), status, agent),
                 "user": match.group("user"), "src_ip": match.group("ip"),
                 "outcome": "failure" if status >= 400 else "success",

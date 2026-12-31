@@ -1,5 +1,8 @@
 // static/app/views/rules/matrix.js
 // ---------- coverage + rules: the matrix panel ----------
+const LEVEL_WORD = { validated: "Validated", mapped: "Mapped only", disabled: "Disabled", gap: "Gap" };
+const levelPill = (level) => pill(LEVEL_WORD[level] || level, `lv-${level}`);
+
 let matrixTech = null;  // technique whose rules are listed
 let matrixRule = null;  // rule open in the side panel
 

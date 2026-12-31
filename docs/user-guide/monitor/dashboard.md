@@ -77,7 +77,7 @@ You can **Delete mine** for a view you own. Viewers can apply saved views but
 cannot save them.
 
 > A saved layout that hides the coverage matrix shows a small **coverage chip**
-> that links to the Coverage view so the ATT&CK grading stays reachable.
+> that links to Coverage + rules so the ATT&CK grading stays reachable.
 
 ## Understanding the Results
 

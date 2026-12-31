@@ -81,6 +81,48 @@ CREATE TABLE IF NOT EXISTS ingest_batches (
 CREATE INDEX IF NOT EXISTS idx_ingest_batches_created ON ingest_batches(created_at);
 CREATE INDEX IF NOT EXISTS idx_ingest_batches_detection ON ingest_batches(detection_status, created_at);
 
+-- Behaviour aggregation (watchpost/aggregation.py). One row per source, address and event type for a run of
+-- activity, and per-minute counters that hold the storage budget and what was not stored.
+CREATE TABLE IF NOT EXISTS behaviours (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    host TEXT,
+    src_ip TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    total INTEGER NOT NULL,
+    stored INTEGER NOT NULL,
+    failed INTEGER NOT NULL,
+    peak_minute INTEGER NOT NULL,
+    methods TEXT NOT NULL,
+    statuses TEXT NOT NULL,
+    agents TEXT NOT NULL,
+    templates TEXT NOT NULL,
+    params TEXT NOT NULL,
+    paths TEXT NOT NULL,
+    samples TEXT NOT NULL,
+    successes TEXT NOT NULL,
+    classification TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_behaviours_key ON behaviours(source, src_ip, event_type, last_seen);
+CREATE INDEX IF NOT EXISTS idx_behaviours_seen ON behaviours(last_seen);
+
+CREATE TABLE IF NOT EXISTS behaviour_minutes (
+    source TEXT NOT NULL,
+    src_ip TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    minute TEXT NOT NULL,
+    total INTEGER NOT NULL,
+    stored INTEGER NOT NULL,
+    failed INTEGER NOT NULL,
+    failed_stored INTEGER NOT NULL,
+    seen TEXT NOT NULL,
+    PRIMARY KEY (source, src_ip, event_type, minute)
+);
+CREATE INDEX IF NOT EXISTS idx_behaviour_minutes_minute ON behaviour_minutes(minute);
+
 CREATE TABLE IF NOT EXISTS rules (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -680,10 +722,21 @@ ADDED_COLUMNS = [
     ("endpoint_learning", "category", "TEXT NOT NULL DEFAULT 'findings'"),
     # Events of a batch that were dropped by a process exception instead of stored.
     ("ingest_batches", "suppressed", "INTEGER NOT NULL DEFAULT 0"),
+    # Events counted in a behaviour record and archived instead of stored (aggregation.py).
+    ("ingest_batches", "aggregated", "INTEGER NOT NULL DEFAULT 0"),
     # The behaviour group a learned pattern belongs to (process_groups.py).
     ("process_patterns", "group_id", "INTEGER"),
     # What threat intelligence lists the event's source or destination address ("feed: note"), or NULL.
     ("events", "threat", "TEXT"),
+    # Web request fields (normalize.WEB_FIELDS). Older web events are filled from raw once, in init_schema.
+    ("events", "method", "TEXT"),
+    ("events", "url", "TEXT"),
+    ("events", "status_code", "INTEGER"),
+    ("events", "http_version", "TEXT"),
+    ("events", "referer", "TEXT"),
+    ("events", "user_agent", "TEXT"),
+    ("events", "cf_ip", "TEXT"),
+    ("events", "xff", "TEXT"),
     # Correlation rules an incident's alerts complete (correlate.PATTERNS), as [{"id", "alert_ids"}].
     ("incidents", "patterns", "TEXT NOT NULL DEFAULT '[]'"),
     # Host telemetry: auditd events and outbound connections (auditd.py, normalize._classify). Older rows stay NULL.
@@ -941,6 +994,36 @@ def transaction(conn):
             conn._tx_depth = restore
 
 
+def _fill_web_fields(conn):
+    """Once: read the request fields of web events stored before the columns existed out of their raw line."""
+    from .normalize import WEB_FIELDS, web_fields_from_raw
+    from .syslog_listener import parse_frame
+
+    if conn.execute("SELECT 1 FROM meta WHERE key = 'web_fields_filled'").fetchone():
+        return
+    update = f"UPDATE events SET {', '.join(f + ' = ?' for f in WEB_FIELDS)} WHERE id = ?"
+    last = 0
+    while True:
+        rows = conn.execute(
+            "SELECT id, raw FROM events WHERE id > ? AND event_type IN ('web_request', 'web_scan', 'web_error')"
+            " AND raw IS NOT NULL ORDER BY id LIMIT 5000", (last,)).fetchall()
+        if not rows:
+            break
+        found = []
+        for row in rows:
+            last = row["id"]
+            fields = web_fields_from_raw(row["raw"])
+            if fields is None and row["raw"].startswith("<"):  # received over syslog: the line is the message
+                try:
+                    fields = web_fields_from_raw(parse_frame(row["raw"])["msg"])
+                except ValueError:
+                    pass
+            if fields:
+                found.append([*(fields[f] for f in WEB_FIELDS), row["id"]])
+        conn.executemany(update, found)
+    conn.execute("INSERT INTO meta(key, value) VALUES ('web_fields_filled', '1')")
+
+
 def init_schema(conn):
     from . import process_groups, sigma
 
@@ -985,6 +1068,7 @@ def init_schema(conn):
         sigma.upgrade_stored_rules(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_process_patterns_group ON process_patterns(group_id)")
         process_groups.backfill(conn)
+        _fill_web_fields(conn)
     conn.execute(
         "INSERT INTO meta(key, value) VALUES ('schema_version', ?)"
         " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (str(SCHEMA_VERSION),)

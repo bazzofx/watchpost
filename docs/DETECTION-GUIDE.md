@@ -27,7 +27,7 @@ A finding is a dict with these keys:
 
 ## Built-in rules
 
-There are eighteen built-in rules. Seventeen functions are in `watchpost/rules.py`. `log_source_silent` is in `watchpost/sources.py`. Both are registered in `rules.RULE_FUNCTIONS`.
+There are 27 built-in rules. Seventeen functions are in `watchpost/rules.py`, nine `web_` rules are in `watchpost/web_rules.py`, and `log_source_silent` is in `watchpost/sources.py`. All are registered in `rules.RULE_FUNCTIONS`.
 
 `engine.seed_rules` inserts any built-in id that is missing, enabled, with the default params. An id that already exists keeps its stored params. Technique tags are copied from code on startup.
 
@@ -46,6 +46,15 @@ There are eighteen built-in rules. Seventeen functions are in `watchpost/rules.p
 | `data_exfil_volume` | One principal moves `bytes_threshold` bytes or `access_threshold` cloud reads | `exfiltration` | `nightly_backup` |
 | `unsanctioned_cloud_service` | An account uses a cloud service not in `sanctioned_services` | `shadow_it` | `sanctioned_saas` |
 | `cloud_logging_disabled` | A cloud message names an action in `logging_actions` | `logging_disabled` | `trail_maintenance` |
+| `web_enumeration` | One IP gets `distinct_paths` paths refused, `failure_percent` of requests refused | `web_wordlist_walk` | `web_broken_links` |
+| `web_enumeration_hit` | A success from an enumerating IP | `web_wordlist_walk` | `web_link_checker` |
+| `web_id_enumeration` | One IP sends `distinct_values` values of one identifier | `web_id_walk` | `web_catalog_browsing` |
+| `web_flood` | One IP sends `requests` requests inside the window | `web_request_flood` | `web_dashboard_polling` |
+| `web_command_injection` | A query holds one of `patterns` | `web_exploit_probes` | `web_search_punctuation` |
+| `web_shell_access` | A web shell name, or a script with a command parameter or under an upload folder | `web_exploit_probes` | `web_php_pages` |
+| `web_ssrf_attempt` | A query value points at an internal address or uses a listed scheme | `web_exploit_probes` | `web_link_parameters` |
+| `web_sensitive_path_hit` | One of `sensitive_paths` answered with 2xx or 3xx | `web_exploit_probes` | `web_public_files` |
+| `web_login_bruteforce` | One IP makes `threshold` login attempts on `login_paths` | `web_login_guessing` | `web_single_logins` |
 | `admin_action_from_new_source` | A privileged action comes from an IP that account has not used | `admin_new_source` | `admin_known_source` |
 | `server_egress_new_dest` | A server makes an outbound connection to a public address it has not reached in `history_seconds` | `server_egress_c2` | `server_egress_known_dest` |
 | `local_account_created` | useradd records a new local Linux account that is not a service account | `account_creation` | `package_service_account` |

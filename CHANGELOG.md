@@ -2,11 +2,41 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: web request fields in Hunt
+
+- Access log events now store the status code, method, URL, user agent, referer, HTTP version, and the `CF_IP` / `XFF` proxy addresses when the line has them.
+- Each can be searched in Hunt and added as a table column from an event's **View details** (**+**). `bytes` and `dest_port` can be added too.
+- Events stored earlier are filled from their original line once, at the next start.
+
+## Unreleased: excluded health checks no longer leak between uploads
+
+- An excluded `pg_isready` health check that the shipper split over two uploads was stored; it is now dropped.
+  Restart needed.
+
+## Unreleased: one Coverage page
+
+- Removed the **Coverage** page; **Coverage + rules** shows the same matrix. Old `#coverage` links open it. Restart needed.
+
+## Unreleased: bulk actions on the Alerts page
+
+- Select alerts (or all listed) to investigate, resolve or reopen them together.
+- Admins can **Add to exceptions…** for the whole selection, with a preview. Restart needed.
+
+## Unreleased: web attack rules and behaviour aggregation
+
+- Nine new rules on web access logs: directory and ID enumeration, request flood, command/NoSQL/template injection,
+  web shell, SSRF, sensitive files served and web login guessing. Their pattern lists are rule parameters.
+- `SIEM_AGGREGATE=1` (set in `start_live.ps1`) counts and archives repetitive events instead of storing each one;
+  **Traffic** shows the summaries. Restart needed.
+- Fixed: a finding of more than 32,766 events made detection fail for every rule.
+
 ## Unreleased: globe spin, stars and an Admin UI tab
 
-- The dashboard globe turns once in about 72 seconds, over a starfield.
-- Administration has a **UI** tab: **Globe spin** (on by default), and the HQ location and Live Feed UI, moved
-  there from **System**. Restart needed.
+- The dashboard globe turns once in 72 seconds by default, over a starfield.
+- Administration has a **UI** tab: **Seconds per spin** (0 to 1000; 0 holds the globe still), and the HQ location
+  and Live Feed UI, moved there from **System**. Restart needed.
+- Fixed: the globe did not turn on a device set to reduce motion. The turn now follows **Seconds per spin**;
+  other globe animations still stay held.
 
 ## Unreleased: agent installers tab
 

@@ -33,6 +33,7 @@ DEFAULT_LEARN_DAYS, MAX_LEARN_DAYS = 7, 30
 DEFAULT_EXCEPTION_DAYS, MAX_EXCEPTION_DAYS = 90, 90   # the same bound as a tuning exception (improve.py)
 MAX_EXCEPTIONS_PER_REQUEST = 100
 MAX_REMOVED_PER_REQUEST = 2000
+MAX_BULK_ALERTS = 500
 FIELDS = ("src_ip", "user", "dest_ip", "dest_port")
 ADDRESS_FIELDS = ("src_ip", "dest_ip")
 WIDEST = {4: 16, 6: 48}      # the widest network an exception may name
@@ -781,6 +782,188 @@ def add_exceptions(conn, host, items, reason, days, origin, actor, acknowledge=F
                    "expires_at": expires, "true_positives": sorted(i for i, r in confirmed.items() if r == rule_id)[:50]})
         _settle(conn, host)
     return {"host": host, "created": ids, "expires_at": expires}
+
+
+def _alert_conditions(conn, alert_id, fields, owners):
+    """The (host, conditions) pairs that cover all of an alert's evidence, or why there are none."""
+    out = {}
+    for e in conn.execute(
+            "SELECT DISTINCT e.host, e.source, e.src_ip, e.user, e.dest_ip, e.dest_port FROM alert_events ae"
+            " JOIN events e ON e.id = ae.event_id WHERE ae.alert_id = ?", (alert_id,)):
+        host = e["host"]
+        if not host:
+            if e["source"] not in owners:
+                owners[e["source"]] = source_owner(conn, e["source"])
+            host = owners[e["source"]]
+        if not host:
+            return None, "its evidence names no endpoint"
+        try:
+            conditions = clean_conditions({f: e[f] for f in fields})
+        except EndpointError as err:
+            return None, str(err)
+        if not conditions:
+            return None, "its evidence has none of the chosen fields"
+        out[(fold(host), json.dumps(conditions, sort_keys=True))] = (host, conditions)
+        if len(out) > MAX_EXCEPTIONS_PER_REQUEST:
+            return None, f"it needs more than {MAX_EXCEPTIONS_PER_REQUEST} exceptions"
+    return (out, None) if out else (None, "it has no evidence left")
+
+
+def _plan_from_alerts(conn, alert_ids, fields):
+    """Distinct exceptions for the alerts. An alert is covered in full or skipped, never in part."""
+    now, owners, plan, skipped, existing = now_iso(), {}, {}, [], set()
+    active = {(fold(r["host"]), r["rule_id"], r["conditions"]) for r in conn.execute(
+        "SELECT host, rule_id, conditions FROM endpoint_exceptions WHERE revoked_at IS NULL AND expires_at > ?", (now,))}
+    for alert_id in sorted(set(alert_ids)):
+        alert = conn.execute("SELECT a.rule_id, r.name FROM alerts a LEFT JOIN rules r ON r.id = a.rule_id"
+                             " WHERE a.id = ?", (alert_id,)).fetchone()
+        rule_id = alert["rule_id"] if alert else None
+        if alert is None:
+            why = "it no longer exists"
+        elif alert["name"] is None:
+            why = "its rule no longer exists"
+        elif rule_id in NEVER_LEARNED:
+            why = "a silent source is excused with a maintenance window on the Health page"
+        elif rule_id in rules_mod.EXCEPTION_ENABLES_BASELINE:
+            why = f"{rule_id} takes tuning exceptions on the Rules page"
+        else:
+            pairs, why = _alert_conditions(conn, alert_id, fields, owners)
+        if why:
+            skipped.append({"alert_id": alert_id, "why": why})
+            continue
+        for (host_key, stored), (host, conditions) in pairs.items():
+            key = (host_key, rule_id, stored)
+            if key in active:
+                existing.add(key)
+                continue
+            item = plan.setdefault(key, {"host": host, "rule_id": rule_id, "rule_name": alert["name"],
+                                         "conditions": conditions, "alert_ids": []})
+            item["alert_ids"].append(alert_id)
+    return list(plan.values()), skipped, len(existing)
+
+
+def add_exceptions_from_alerts(conn, alert_ids, fields, reason, days, actor, acknowledge=False, preview=False):
+    """Exceptions for every selected alert's endpoint and rule, all or none. `preview` only reads."""
+    if not isinstance(alert_ids, list) or not 0 < len(alert_ids) <= MAX_BULK_ALERTS \
+            or any(isinstance(i, bool) or not isinstance(i, int) or not 0 < i < 2**63 for i in alert_ids):
+        raise EndpointError(f"alert_ids must be a list of 1-{MAX_BULK_ALERTS} alert ids")
+    if not isinstance(fields, list) or not fields or any(f not in FIELDS for f in fields):
+        raise EndpointError(f"fields must be a list of any of {', '.join(FIELDS)}")
+    if preview:
+        plan, skipped, existing = _plan_from_alerts(conn, alert_ids, fields)
+        gate, evidence, confirmed = Gate(conn), {}, set()
+        for x in plan:
+            if x["rule_id"] not in evidence:
+                evidence[x["rule_id"]] = _alert_evidence(conn, x["rule_id"])
+            covered = _covered_alerts(gate, x["host"], x["conditions"], evidence[x["rule_id"]])
+            confirmed.update(i for i, verdict in covered.items() if verdict == "true_positive")
+        return {"exceptions": plan, "skipped": skipped, "existing": existing, "true_positives": sorted(confirmed),
+                "limit": MAX_EXCEPTIONS_PER_REQUEST,
+                "limits": {"exception_days": MAX_EXCEPTION_DAYS}}
+    reason = _reason(reason)
+    from . import queries  # here, not at the top: queries is a reader of what this module writes
+    with transaction(conn):
+        plan, skipped, existing = _plan_from_alerts(conn, alert_ids, fields)
+        if not plan:
+            raise EndpointError("these alerts need no new exception", 409)
+        if len(plan) > MAX_EXCEPTIONS_PER_REQUEST:
+            raise EndpointError(f"this makes {len(plan)} exceptions, and {MAX_EXCEPTIONS_PER_REQUEST} is the most"
+                                " at once; select fewer alerts or match fewer fields")
+        hosts, noted, created = {}, {}, []
+        for x in plan:
+            hosts.setdefault(fold(x["host"]), []).append(x)
+            for alert_id in x["alert_ids"]:
+                noted.setdefault(alert_id, []).append(x)
+        for items in hosts.values():
+            created += add_exceptions(conn, items[0]["host"], items, reason, days, "manual", actor, acknowledge)["created"]
+        for alert_id, items in noted.items():
+            matched = "; ".join(f"{x['host']}: " + ", ".join(f"{k}={v}" for k, v in x["conditions"].items())
+                                for x in items)
+            queries.add_note(conn, alert_id, actor,
+                             f"Added endpoint exceptions for rule {items[0]['rule_id']} ({matched}). Reason: {reason}"[:5000])
+    return {"created": created, "alerts": len(noted), "skipped": skipped, "existing": existing}
+
+
+def _plan_from_findings(conn, host, finding_ids, fields):
+    """Distinct exceptions for waiting pool entries. An entry is covered in full or skipped, never in part."""
+    now, plan, skipped, existing = now_iso(), {}, [], set()
+    active = {(r["rule_id"], r["conditions"]) for r in conn.execute(
+        "SELECT rule_id, conditions FROM endpoint_exceptions WHERE host = ? COLLATE NOCASE"
+        " AND revoked_at IS NULL AND expires_at > ?", (host, now))}
+    ids = sorted(set(finding_ids))
+    events = _pool_events(conn, ids)
+    for finding_id in ids:
+        row = conn.execute("SELECT l.rule_id, l.title, r.name FROM learning_findings l LEFT JOIN rules r"
+                           " ON r.id = l.rule_id WHERE l.id = ? AND l.status = 'pending' AND l.host = ? COLLATE NOCASE",
+                           (finding_id, host)).fetchone()
+        rule_id, pairs, why = row["rule_id"] if row else None, {}, None
+        if row is None:
+            why = "it is no longer waiting for a decision"
+        elif row["name"] is None:
+            why = "its rule no longer exists"
+        elif rule_id in NEVER_LEARNED:
+            why = "a silent source is excused with a maintenance window on the Health page"
+        elif rule_id in rules_mod.EXCEPTION_ENABLES_BASELINE:
+            why = f"{rule_id} takes tuning exceptions on the Rules page"
+        else:
+            for e in events[finding_id]:
+                try:
+                    conditions = clean_conditions({f: e[f] for f in fields})
+                except EndpointError as err:
+                    why = str(err)
+                    break
+                if not conditions:
+                    why = "its evidence has none of the chosen fields"
+                    break
+                pairs[json.dumps(conditions, sort_keys=True)] = conditions
+            if not why and not pairs:
+                why = "it has no evidence left"
+            if not why and len(pairs) > MAX_EXCEPTIONS_PER_REQUEST:
+                why = f"it needs more than {MAX_EXCEPTIONS_PER_REQUEST} exceptions"
+        if why:
+            skipped.append({"finding_id": finding_id, "title": row["title"] if row else None, "why": why})
+            continue
+        for stored, conditions in pairs.items():
+            if (rule_id, stored) in active:
+                existing.add((rule_id, stored))
+                continue
+            item = plan.setdefault((rule_id, stored), {"host": host, "rule_id": rule_id, "rule_name": row["name"],
+                                                       "conditions": conditions, "finding_ids": []})
+            item["finding_ids"].append(finding_id)
+    return list(plan.values()), skipped, len(existing)
+
+
+def add_exceptions_from_findings(conn, host, finding_ids, fields, reason, days, actor, acknowledge=False,
+                                 preview=False):
+    """Approve several pool entries: exceptions from their evidence, all or none. `preview` only reads."""
+    if not isinstance(finding_ids, list) or not 0 < len(finding_ids) <= POOL_LIMIT \
+            or any(isinstance(i, bool) or not isinstance(i, int) or not 0 < i < 2**63 for i in finding_ids):
+        raise EndpointError(f"finding_ids must be a list of 1-{POOL_LIMIT} pool entry ids")
+    if not isinstance(fields, list) or not fields or any(f not in FIELDS for f in fields):
+        raise EndpointError(f"fields must be a list of any of {', '.join(FIELDS)}")
+    if preview:
+        host = _known_host(conn, host)
+        plan, skipped, existing = _plan_from_findings(conn, host, finding_ids, fields)
+        gate, evidence, confirmed = Gate(conn), {}, set()
+        for x in plan:
+            if x["rule_id"] not in evidence:
+                evidence[x["rule_id"]] = _alert_evidence(conn, x["rule_id"])
+            covered = _covered_alerts(gate, host, x["conditions"], evidence[x["rule_id"]])
+            confirmed.update(i for i, verdict in covered.items() if verdict == "true_positive")
+        return {"exceptions": plan, "skipped": skipped, "existing": existing, "true_positives": sorted(confirmed),
+                "limit": MAX_EXCEPTIONS_PER_REQUEST, "limits": {"exception_days": MAX_EXCEPTION_DAYS}}
+    reason = _reason(reason)
+    with transaction(conn):
+        host = _known_host(conn, host)
+        plan, skipped, existing = _plan_from_findings(conn, host, finding_ids, fields)
+        if not plan:
+            raise EndpointError("these entries need no new exception", 409)
+        if len(plan) > MAX_EXCEPTIONS_PER_REQUEST:
+            raise EndpointError(f"this makes {len(plan)} exceptions, and {MAX_EXCEPTIONS_PER_REQUEST} is the most"
+                                " at once; select fewer entries or match fewer fields")
+        created = add_exceptions(conn, host, plan, reason, days, "manual", actor, acknowledge)["created"]
+    return {"created": created, "findings": len({i for x in plan for i in x["finding_ids"]}),
+            "skipped": skipped, "existing": existing}
 
 
 def revoke_exception(conn, exception_id, actor):
