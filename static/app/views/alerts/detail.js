@@ -136,6 +136,8 @@ async function alertDetail(id) {
       el("div", { class: "iw-head" }, el("h2", {}, "Summary"), head),
       el("dl", { class: "kv" },
         ...[["Alert", `#${a.id}`], ["Group", a.group_key], ["First seen", fmtTime(a.first_seen)], ["Last seen", fmtTime(a.last_seen)],
+          ["Times triggered", String(a.trigger_count ?? 1)], ["Alert raised", fmtTime(a.created_at)],
+          ["Last triggered", fmtTime(a.last_triggered_at ?? a.created_at)],
           ["Source IPs", entityLinks("src_ip", unique("src_ip"))], ["Accounts", entityLinks("user", unique("user"))],
           ["Hosts", entityLinks("host", unique("host"))], ["Destinations", unique("dest_ip").join(", ") || "—"],
           ["Assignee", a.assignee ?? "—"], ["Acknowledged", fmtTime(a.acknowledged_at)], ["Verdict", a.disposition ?? "—"],

@@ -190,6 +190,38 @@ def _existing_alert(conn, match_sql, match_args, first_seen, last_seen, window):
     ).fetchone()
 
 
+# What makes a piece of evidence the same as another: who, from where, to what, and which command or request.
+# Times, process ids, source ports and the rest of the log line differ on every repeat, so they are left out.
+# The log source counts only when an event names no host.
+_IDENTITY = (
+    "lower(coalesce(e.host, '')), CASE WHEN coalesce(e.host, '') = '' THEN e.source END, e.event_type,"
+    " e.src_ip, lower(e.user), e.dest_ip, e.dest_port, e.exe, e.cmdline, e.operation, e.file_path,"
+    " e.method, e.url, e.status_code, e.threat,"
+    " CASE WHEN instr(e.message, 'COMMAND=') > 0 THEN substr(e.message, instr(e.message, 'COMMAND=')) END"
+)
+
+
+def _identical_alert(conn, rule, match_sql, match_args, ids):
+    """The newest unresolved alert of this group that says the same as the finding, however old it is."""
+    candidates = conn.execute(f"SELECT a.* FROM alerts a WHERE {match_sql} AND status != 'resolved'"
+                              " ORDER BY id DESC", match_args).fetchall()
+    if not candidates or rule["id"] == sources_mod.RULE_ID:
+        # A silence is about its source and host (the group). Its evidence is only the last line before it.
+        return candidates[0] if candidates else None
+    wanted = set()
+    for start in range(0, len(ids), ID_CHUNK):
+        chunk = ids[start:start + ID_CHUNK]
+        wanted.update(tuple(r) for r in conn.execute(
+            f"SELECT DISTINCT {_IDENTITY} FROM events e WHERE e.id IN ({','.join('?' for _ in chunk)})", chunk))
+    for alert in candidates:
+        held = {tuple(r) for r in conn.execute(
+            f"SELECT DISTINCT {_IDENTITY} FROM events e JOIN alert_events ae ON ae.event_id = e.id"
+            " WHERE ae.alert_id = ?", (alert["id"],))}
+        if held == wanted:
+            return alert
+    return None
+
+
 def _weigh(conn, rule, alert_id, assets_idx):
     """Severity after asset weighting and threat intelligence, from every evidence event now on the alert."""
     events = [dict(r) for r in conn.execute(
@@ -212,7 +244,10 @@ ID_CHUNK = 10000
 
 
 def _apply_finding(conn, rule, finding, synthetic, assets_idx):
-    """Create or extend an alert. Returns 'created', 'updated', or 'unchanged'."""
+    """Create or extend an alert. Returns 'created', 'updated', or 'unchanged'.
+
+    No second alert is opened while an unresolved one says the same: it counts the repeat instead.
+    """
     ids = list(dict.fromkeys(finding["event_ids"]))
     match_sql = "a.rule_id = ? AND a.group_key = ?"
     match_args = (rule["id"], finding["group_key"])
@@ -235,6 +270,11 @@ def _apply_finding(conn, rule, finding, synthetic, assets_idx):
     window = rule["params"].get("window_seconds", 3600)
     existing = _existing_alert(conn, match_sql, match_args, finding["first_seen"],
                                finding["last_seen"], window)
+    # Inside the window a finding is the same activity going on, except for a silence: each one is new.
+    repeated = existing is not None and rule["id"] == sources_mod.RULE_ID
+    if existing is None:
+        existing = _identical_alert(conn, rule, match_sql, match_args, ids)
+        repeated = existing is not None
     if existing:
         conn.executemany("INSERT OR IGNORE INTO alert_events(alert_id, event_id) VALUES (?,?)",
                          [(existing["id"], i) for i in ids])
@@ -255,6 +295,14 @@ def _apply_finding(conn, rule, finding, synthetic, assets_idx):
             "INSERT INTO alert_activity(alert_id, actor, action, detail, created_at) VALUES (?,?,?,?,?)",
             (existing["id"], "detection", "evidence_added", f"now {count} related events", now),
         )
+        if repeated:
+            conn.execute("UPDATE alerts SET trigger_count = trigger_count + 1, last_triggered_at = ? WHERE id = ?",
+                         (now, existing["id"]))
+            conn.execute(
+                "INSERT INTO alert_activity(alert_id, actor, action, detail, created_at) VALUES (?,?,?,?,?)",
+                (existing["id"], "detection", "triggered_again",
+                 f"trigger {existing['trigger_count'] + 1}, activity at {finding['last_seen']}", now),
+            )
         if weighed["severity"] != existing["severity"]:
             conn.execute(
                 "INSERT INTO alert_activity(alert_id, actor, action, detail, created_at) VALUES (?,?,?,?,?)",

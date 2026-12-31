@@ -2,6 +2,10 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: no second alert for the same thing
+
+- While an alert is unresolved, an identical detection no longer creates another one. The alert counts it (**Times triggered**, **Last triggered** on the alert page). Anything different still raises a new alert. Restart needed; existing duplicates are not merged.
+
 ## Unreleased: one admin is enough, and CI is green again
 
 - One admin may propose and approve a change. The documentation and messages no longer ask for a second admin, and a Sigma rule approved by its own importer is no longer treated as unapproved at startup.

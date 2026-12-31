@@ -896,6 +896,9 @@ ADDED_COLUMNS = [
     ("events", "protocol", "TEXT"),
     ("events", "dedup_key", "TEXT"),
     ("events", "partial", "INTEGER"),
+    # How often an alert's detection fired while it was unresolved, and when it last did (NULL: only once).
+    ("alerts", "trigger_count", "INTEGER NOT NULL DEFAULT 1"),
+    ("alerts", "last_triggered_at", "TEXT"),
 ]
 
 
