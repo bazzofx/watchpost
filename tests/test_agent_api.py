@@ -101,7 +101,7 @@ class AgentApiTests(ServerTestCase):
         agent, bot = self.token("soc", ["read", "agent"]), self.client()
         viewer = self.client("viewer")
         self.assertEqual(viewer.get("/api/agent/status")[1],
-                         {"enabled": True, "interval_minutes": 5, "last_run": None})
+                         {"enabled": True, "interval_minutes": 5, "last_run": None, "running": None})
         run = {"started_at": "2026-01-01T00:00:00Z", "status": "partial", "error": "Ollama is not running"}
         self.assertEqual(bot.post("/api/agent/runs", run, headers=agent)[0], 201)
         last = viewer.get("/api/agent/status")[1]["last_run"]

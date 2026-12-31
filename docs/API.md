@@ -471,7 +471,7 @@ capability allows the three POSTs marked below and nothing else; findings are no
 | Route | Role | Notes |
 | --- | --- | --- |
 | `GET /api/agent/events?after_id=&limit=&synthetic=` | viewer | Events with `id` above `after_id`, oldest stored first, with the host telemetry and web columns. `limit` 1-2000 (default 500). Returns `{events, more, latest_id}`. Synthetic events only with `synthetic=1` |
-| `GET /api/agent/config` | analyst | `{settings, run_now_at, updated_at, updated_by}`. `settings.whitelist` holds the Connections Whitelist entries in force, as `{host, rule_id, conditions}` |
+| `GET /api/agent/config` | analyst | `{settings, run_now_at, updated_at, updated_by}`. `settings.whitelist` holds the Connections Whitelist entries in force, as `{host, rule_id, conditions}`. An agent token also gets `stop`, which changes when **Stop** is pressed, and sends `?stopping=1` as it exits |
 | `POST /api/agent/alerted` | token with `agent` | `{event_ids}` (at most 2000) → `{event_ids, alert_ids}`: which of them an alert already holds, whatever its status. Writes nothing |
 | `GET /api/agent/briefing` | analyst | The Agent page's Today list: `{checked_at, items, dismissed}`. Each item has `key`, `severity`, `area`, `title`, `detail`, `link`, `why`, `columns`, `rows` (`{cells, link}`, at most 25 of `total`) and `mark` |
 | `POST /api/agent/briefing/dismiss` | analyst, signed in | `{key, mark}` hides the item until something joins it that `mark` does not cover, or for 7 days |
@@ -491,8 +491,11 @@ capability allows the three POSTs marked below and nothing else; findings are no
 | `GET /api/agent/activity` | analyst | `{activity}`, newest 200 |
 | `GET /api/agent/briefing` | analyst | `{checked_at, items}`: what needs a person today |
 | `GET /api/agent/health` | admin | `{machine, ollama, agent}`: CPU, RAM and NVIDIA GPU of the machine Watchpost runs on, Ollama (`OLLAMA_URL`, default `http://127.0.0.1:11434`) with its loaded models and processes, and the agent's model calls and tokens. A figure that cannot be read is null; takes about half a second |
-| `GET /api/agent/status` | viewer | `{enabled, interval_minutes, last_run}` for the Agent page banner; `last_run` is `{status, error, finished_at, age_seconds}` or null |
+| `GET /api/agent/status` | viewer | `{enabled, interval_minutes, last_run, running}` for the Agent page banner; `running` is whether the agent program is up (null just after a restart); `last_run` is `{status, error, finished_at, age_seconds}` or null |
 | `GET /api/agent/findings?status=` | viewer | `{findings, omitted, counts, runs, usage_24h, status}` (viewer masking applies) |
 | `POST /api/agent/findings/{id}/status` | analyst | `{status: open, acknowledged, dismissed or resolved}` |
 | `GET /api/agent/settings`, `POST /api/agent/settings` | admin | Read, or change any subset of the settings; audited |
+| `POST /api/agent/start` | admin, signed in | Starts Ollama if needed, then the agent, on the Watchpost machine. `{ok, message, reason?, install_url?, install_command?}`; `reason` is `not_installed`, `ollama_remote`, `ollama_failed`, `no_agent` or `agent_failed` |
+| `POST /api/agent/pause` | admin, signed in | Turns the agent's `enabled` setting off. `{ok, message}` |
+| `POST /api/agent/stop` | admin, signed in | Ends the agent program; Ollama keeps running. `{ok, message}` |
 | `POST /api/agent/run-now` | analyst | Ask the agent to run at its next check |

@@ -29,7 +29,23 @@ added (the restart creates its tables and routes).
    only. Untick **ingest**.
 2. Save the token, which is shown once, in `watchpost-agent\data\token.txt`.
 3. Pull the model: `ollama pull qwen3.5`.
-4. From the `watchpost-agent` folder, run `.\start_agent.ps1`, or `.\start_agent.ps1 -Once` for a single cycle.
+4. Press **Start** on the **Agent** page, or from the `watchpost-agent` folder run `.\start_agent.ps1`
+   (`.\start_agent.ps1 -Once` for a single cycle).
+
+### Start, pause and stop
+
+Admins control the agent from the top of the **Agent** page. This works when the agent runs on the same machine
+as Watchpost.
+
+| Button | What it does |
+| --- | --- |
+| **Start** | Checks Ollama: if it is not installed, says how to install it; if it is not running, starts `ollama serve`. Then starts the agent, and turns **Agent on** back on |
+| **Pause** / **Resume** | Turns **Agent on** off or on. The program keeps running and does nothing while paused |
+| **Stop** | Ends the agent program. Ollama is left running, as other programs may use it |
+
+An agent started from the page writes its messages to `watchpost-agent\data\agent.log`, and keeps running when
+Watchpost is closed. An agent started by hand is told to stop and leaves within a few seconds, or after the model
+call it is making. Only one agent runs from a data folder at a time.
 
 | Variable | Default | |
 | --- | --- | --- |

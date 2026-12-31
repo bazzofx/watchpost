@@ -42,8 +42,9 @@ class Watchpost:
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise WatchpostError(f"Watchpost is not reachable: {exc}")
 
-    def config(self):
-        return self._request("/api/agent/config")
+    def config(self, stopping=False):
+        """`stopping` tells Watchpost this is the last request before the agent exits."""
+        return self._request("/api/agent/config" + ("?stopping=1" if stopping else ""))
 
     def events(self, after_id, limit=2000, synthetic=False):
         return self._request(f"/api/agent/events?after_id={after_id}&limit={limit}&synthetic={int(synthetic)}")

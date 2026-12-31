@@ -14,7 +14,7 @@ Python standard library only. Needs Watchpost with the `/api/agent/*` routes, an
    **agent** only (untick ingest).
 3. Save the token, shown once, in `data\token.txt` in this folder.
 4. Pull the model if you don't have it: `ollama pull qwen3.5`.
-5. Run `.\start_agent.ps1` (or `.\start_agent.ps1 -Once` for a single cycle).
+5. Press **Start** on the Agent page, or run `.\start_agent.ps1` (or `.\start_agent.ps1 -Once` for a single cycle).
 
 Everything else (interval, lookback, detectors, alert rules, model, limits, pause) is set on the Agent page and
 read by the agent at its next check.

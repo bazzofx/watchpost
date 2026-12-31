@@ -2,6 +2,28 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: web attack rules expand to NoSQL, GraphQL, metadata SSRF, redirects and uploads
+
+- Five new web rules on access logs, each proven by a labeled scenario and a benign look-alike
+  in the noise lab: `web_nosql_injection` (NoSQL operators and prototype pollution in a query),
+  `web_graphql_introspection` (introspection queries on GraphQL endpoints), `web_metadata_ssrf`
+  (requests to fetch cloud-metadata or loopback/private hosts), `web_open_redirect` (an auth
+  redirect parameter pointing at an external host or a `javascript:`/`data:` location) and
+  `web_upload_webshell` (a POST/PUT filing a server script into an upload folder). Single-request
+  attacks from each now survive aggregation, and their list parameters are tunable on the Rules page.
+- The web classifier's scanner-path list gains common admin/exploit surfaces (`/h2-console`,
+  `/actuator/`, `/swagger`, `/api-docs`, `/phpinfo`, `/jenkins`, …). The dedicated rules keep the
+  NoSQL/GraphQL/metadata detection precise instead of blurring them into the generic `web_scan` bucket.
+- The scan classification now recognises each new attack's own request as `web_scan` only through
+  the dedicated rules; a benign documentation page that merely mentions metadata is still an ordinary
+  `web_request`. Backward-compatible: score the new scenarios with `python3 -m watchpost.evaluate`.
+
+## Unreleased: start, pause and stop the agent from the Agent page
+
+- Admins get **Start**, **Pause** / **Resume** and **Stop** on the **Agent** page. Start checks that Ollama is
+  installed (and says how to install it), starts it if it is not running, then starts the agent. Stop ends the agent
+  and leaves Ollama running. Restart Watchpost, and close an agent that is already running once by hand.
+
 ## Unreleased: zoom and pan the root cause graph
 
 - On the alert and incident pages the graph can be zoomed with the wheel or a pinch and dragged to move around; **⟲** resets the view. A browser refresh is enough.

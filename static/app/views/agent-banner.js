@@ -590,12 +590,13 @@ const AgentBanner = (() => {
   // Which animation matches what the agent last told Watchpost.
   function stateFor(info, now = Date.now()) {
     if (!info) return "error";
+    if (info.running === false) return "stopped";
     if (info.enabled === false) return "paused";
     const run = info.last_run;
-    if (!run) return "stopped";
+    if (!run) return info.running === true ? "analyzing" : "stopped";
     const age = run.age_seconds ?? (now - Date.parse(run.finished_at)) / 1000;
     // The agent reports after every full cycle; a long model call can delay one.
-    if (age > (2 * (info.interval_minutes || 5) + 5) * 60) return "stopped";
+    if (info.running !== true && age > (2 * (info.interval_minutes || 5) + 5) * 60) return "stopped";
     if (run.status === "ok") return "analyzing";
     if (/ollama|the answer/i.test(run.error || "")) return "ollama";
     if (run.status === "error" || /watchpost/i.test(run.error || "")) return "logs";

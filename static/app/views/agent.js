@@ -2,7 +2,7 @@
 // ---------- agentic SOC ----------
 // Findings and settings of the separate watchpost-agent program (watchpost/agent_api.py). Every value from
 // a log or a model is drawn as text.
-const agentView = { tab: "today", filter: "open", open: new Set() };
+const agentView = { tab: "today", filter: "open", open: new Set(), said: null };
 const AGENT_STATUS = { open: "st-failing", acknowledged: "st-degraded", resolved: "st-ok", dismissed: "st-pending" };
 // The agent's powers: what it watches the logs for. The server and the agent call them detectors.
 const AGENT_POWERS = {
@@ -82,17 +82,52 @@ function agentStatusCard(data) {
     ? [["Last run", fmtTime(last.finished_at)], ["Result", pill(last.status, last.status === "ok" ? "st-ok" : last.status === "partial" ? "st-degraded" : "st-failing")],
       ["Newest event it has", last.cursor ? `${durationText(last.lag_seconds)} old` : "none yet"],
       ["Model calls, 24h", `${data.usage_24h.calls} (${data.usage_24h.tokens.toLocaleString()} tokens)`]]
-    : [["Last run", "The agent has not reported yet. Start it with start_agent.ps1."]];
+    : [["Last run", "The agent has not reported yet. Press Start, or run start_agent.ps1."]];
   return el("div", { class: "card" },
     el("div", { class: "agent-facts" }, facts.map(([name, value]) => el("div", {}, el("small", { class: "muted" }, name), el("div", {}, value)))),
     last?.error ? el("p", { class: "error", role: "alert" }, last.error) : null,
     el("p", { class: "muted" }, "The agent only reads events and writes findings; it changes nothing on any host. It cannot see events dropped by Process Log Exclusion or counted by traffic aggregation."),
+    agentControlNote(),
     el("div", { class: "row" },
+      agentControls(data.status),
       el("button", { type: "button", onclick: () => guarded(agentPage) }, "Refresh"),
       can("analyst") ? el("button", { type: "button", class: "ghost", onclick: () => guarded(async () => {
         await api("/api/agent/run-now", { method: "POST" });
         toast("The agent will run at its next check");
       }) }, "Analyse now") : null));
+}
+
+// Start, pause and stop (admin). A server not yet restarted sends no `running`, and has no routes for these.
+function agentControls(status) {
+  if (!can("admin") || !status || status.running === undefined) return null;
+  // `running` is null until a new server has heard from an agent: offer Start and Stop then.
+  const paused = !status.enabled, up = status.running === true, maybeUp = status.running !== false;
+  const button = (action, text, busy, ghost) => el("button", { type: "button", class: ghost ? "ghost" : null,
+    onclick: (ev) => guarded(async () => {
+      const pressed = ev.currentTarget, row = pressed.parentElement;
+      row.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      pressed.textContent = busy;
+      try {
+        agentView.said = await api(`/api/agent/${action}`, { method: "POST" });
+        if (agentView.said.ok) toast(agentView.said.message);
+      } finally {
+        await agentPage();
+      }
+    }) }, text);
+  return [
+    !up || paused ? button("start", up ? "Resume" : "Start", "Starting…") : null,
+    maybeUp && !paused ? button("pause", "Pause", "Pausing…", true) : null,
+    maybeUp ? button("stop", "Stop", "Stopping…", true) : null,
+  ];
+}
+
+// Why the last Start did not work stays on the page, with how to install Ollama when that is the reason.
+function agentControlNote() {
+  const said = agentView.said;
+  if (!said || said.ok) return null;
+  return el("div", { class: "error", role: "alert" }, el("p", {}, said.message),
+    said.install_url ? el("p", {}, el("a", { href: said.install_url, target: "_blank", rel: "noopener noreferrer" },
+      "Download Ollama"), " or run ", el("code", {}, said.install_command), " on the Watchpost machine.") : null);
 }
 
 function agentFindings(data) {

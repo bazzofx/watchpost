@@ -1,5 +1,14 @@
 # Web attack detection: gap analysis and candidate rules
 
+> **Implementation status (latest):** the access-log candidates below identified as
+> **A1** (API/NoSQL + prototype pollution), **A2** (GraphQL), **A3** (cloud-metadata SSRF),
+> **A5** (open redirect) and **A6** (upload webshell) are now implemented as dedicated rules
+> (`web_nosql_injection`, `web_graphql_introspection`, `web_metadata_ssrf`, `web_open_redirect`,
+> `web_upload_webshell`), each with a labeled attack scenario and a benign look-alike, plus an
+> expanded scanner-path classifier. The remaining items (cloud credential-stuffing, metric
+> encoding/B-full normalization, process-agent detectors C1–C4 and the correlation/D stages) are
+> still open and are marked below.
+
 Audience: Watchpost rule owners and detection builders. This reviews the existing web
 detection, finds what modern web attacks (drawn from public bug-bounty write-ups and
 technique catalogs) are not caught, and proposes concrete rules with tuning guidance.

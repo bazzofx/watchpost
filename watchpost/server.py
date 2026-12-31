@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, agent_remarks, briefing, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
+from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, agent_remarks, briefing, aggcache, aggregation, agent_bundle, agent_process, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
                live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -147,6 +147,7 @@ class App:
                              if config.public_demo else None)
         self.health_snapshot = HealthSnapshot(self.conn, config.db_path)
         self.storyline = storyline.Runner(self.conn)
+        self.agent = agent_process.AgentProcess(config.port, config.host)
         # Process-wide TTL cache for the expensive dashboard/metrics aggregates (aggcache.py).
         self.agg_cache = aggcache.store
 
@@ -902,7 +903,11 @@ def agent_events(req):
 
 @route("GET", "/api/agent/config", role="analyst")
 def agent_config(req):
-    return agent_api.agent_config(req.conn)
+    config = agent_api.agent_config(req.conn)
+    if req.user.get("via") == "token" and "agent" in req.user.get("capabilities", ()):
+        req.app.agent.polled(stopping=req.query.get("stopping") == "1")
+        config["stop"] = req.app.agent.stop_token
+    return config
 
 
 def _agent_only(req):
@@ -934,7 +939,43 @@ def agent_run(req):
 
 @route("GET", "/api/agent/status")
 def agent_status(req):
-    return agent_api.status_of(req.conn)
+    return _agent_status(req, agent_api.status_of(req.conn))
+
+
+def _agent_status(req, status):
+    """The stored status, plus whether the agent program is running now."""
+    poll = agent_api.get_settings(req.conn)["settings"]["fast_poll_seconds"]
+    return {**status, "running": req.app.agent.running(poll)}
+
+
+def _agent_control(req, action, result):
+    audit(req.conn, req.user["username"], f"agent_{action}", "agent",
+          {"ok": result["ok"], "message": result["message"]})
+    return result
+
+
+@route("POST", "/api/agent/start", role="admin")
+def agent_start(req):
+    _person_only(req)
+    settings = agent_api.get_settings(req.conn)["settings"]
+    result = req.app.agent.start(settings)
+    if result["ok"] and not settings["enabled"]:
+        agent_api.update_settings(req.conn, {"enabled": True}, req.user["username"])
+    return _agent_control(req, "start", result)
+
+
+@route("POST", "/api/agent/pause", role="admin")
+def agent_pause(req):
+    _person_only(req)
+    agent_api.update_settings(req.conn, {"enabled": False}, req.user["username"])
+    return _agent_control(req, "pause", {"ok": True, "message": "The agent is paused"})
+
+
+@route("POST", "/api/agent/stop", role="admin")
+def agent_stop(req):
+    _person_only(req)
+    poll = agent_api.get_settings(req.conn)["settings"]["fast_poll_seconds"]
+    return _agent_control(req, "stop", req.app.agent.stop(poll))
 
 
 @route("GET", "/api/agent/health", role="admin")
@@ -944,7 +985,8 @@ def agent_health(req):
 
 @route("GET", "/api/agent/findings")
 def agent_findings(req):
-    return agent_api.list_findings(req.conn, req.query.get("status"))
+    listed = agent_api.list_findings(req.conn, req.query.get("status"))
+    return {**listed, "status": _agent_status(req, listed["status"])}
 
 
 @route("POST", r"/api/agent/findings/(\d+)/status", role="analyst")

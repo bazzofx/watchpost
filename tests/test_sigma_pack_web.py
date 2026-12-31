@@ -294,5 +294,7 @@ class WebSigmaPackTests(unittest.TestCase):
         self.assertEqual(tech["level"], "mapped")
         self.assertEqual(tech["why"], (
             "web_command_injection detects web_exploit_probes, which sends exploit attempts but never shows one "
-            "succeeding; web_scanner detects web_scan, which probes and injects but never exploits; "
+            "succeeding; web_graphql_introspection detects no labeled scenario; web_metadata_ssrf detects no "
+            "labeled scenario; web_nosql_injection detects no labeled scenario; web_open_redirect detects no "
+            "labeled scenario; web_scanner detects web_scan, which probes and injects but never exploits; "
             "web_ssrf_attempt detects web_exploit_probes, which sends exploit attempts but never shows one succeeding."))
