@@ -395,7 +395,7 @@ class HuntUiTests(unittest.TestCase):
         self.assertIn("hunt: () => huntView(huntQueryFromHash(", app)
         # Entity pages and the event detail pivot into a prefilled hunt; values with spaces or quotes are quoted.
         self.assertIn("huntLink(e.kind, e.value,", app)
-        self.assertIn('huntLink(k, e[k], "Hunt",', app)
+        self.assertIn('huntLink(k, e[k], "View logs",', app)
         self.assertIn('`"${v.replace(/[\\\\"]/g, "\\\\$&")}"`', app)
         self.assertNotIn(".innerHTML", app)
 

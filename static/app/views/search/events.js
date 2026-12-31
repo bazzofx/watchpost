@@ -6,7 +6,7 @@ function renderSearch(filters, ...nodes) {
     title: filters ? "Switch back to the query search" : "Search with one field per filter",
     onclick: () => { state.focusMode = true; location.hash = !filters ? "events" : state.huntQuery ? huntHref(state.huntQuery) : "hunt"; } },
   "Field filters");
-  render(el("div", { class: "page-head search-head" }, el("h1", {}, "Hunt"), toggle), ...nodes);
+  render(el("div", { class: "page-head search-head" }, el("h1", {}, "View logs"), toggle), ...nodes);
   if (state.focusMode) { state.focusMode = false; toggle.focus({ preventScroll: true }); }
 }
 
@@ -196,11 +196,11 @@ async function eventDialog(id, row) {
     el("p", { class: "event-message" }, eventMessage(e)),
     el("dl", { class: "kv" }, ...["ts", "ingested_at", "source", "host", "event_type", "outcome", "severity", "user", "src_ip", "dest_ip", "batch_id"]
       .flatMap((k) => [el("dt", {}, fieldName(k)), el("dd", {}, e[k] ?? "—",
-        HUNT_PIVOTS.includes(k) && e[k] !== null ? [" ", huntLink(k, e[k], "Hunt", () => $("#modal").close())] : null)]), el("dt", {}, "synthetic"), el("dd", {}, e.synthetic ? "yes" : "no")),
+        HUNT_PIVOTS.includes(k) && e[k] !== null ? [" ", huntLink(k, e[k], "View logs", () => $("#modal").close())] : null)]), el("dt", {}, "synthetic"), el("dd", {}, e.synthetic ? "yes" : "no")),
     ...(WEB_COLUMNS.some((k) => e[k] !== null && e[k] !== undefined) ? [el("h3", {}, "Web request"), el("dl", { class: "kv" },
       ...[...WEB_COLUMNS, "bytes"].filter((k) => e[k] !== null && e[k] !== undefined)
         .flatMap((k) => [el("dt", {}, fieldName(k)), el("dd", {}, String(e[k]),
-          k === "bytes" ? null : [" ", huntLink(k, e[k], "Hunt", () => $("#modal").close())])]))] : []),
+          k === "bytes" ? null : [" ", huntLink(k, e[k], "View logs", () => $("#modal").close())])]))] : []),
     ...(e.operation ? [el("h3", {}, "Host telemetry"), el("dl", { class: "kv" },
       ...["operation", "category", "audit_key", "user", "effective_user", "comm", "exe", "cmdline", "file_path", "related_paths", "cwd",
         "pid", "ppid", "tty", "session_id", "syscall", "exit_code", "protocol"]

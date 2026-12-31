@@ -196,36 +196,51 @@ function endpointExceptionDialog(e, from = null, seed = null) {
 
 const CONNECTION_ICON = "M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8";
 
-// Empty before learning and after the endpoint is marked ready: the server sends no pool then.
+// One request per finding: the server raises one pool entry at a time.
+async function raiseSelected(e, ids) {
+  let raised = 0;
+  try {
+    for (const id of ids) {
+      await api(`/api/endpoints/pool/${id}/alert`, { method: "POST", body: {} });
+      raised += 1;
+    }
+    toast(`${countText(raised, "alert")} raised`);
+  } catch (err) {
+    toast(`${raised} of ${countText(ids.length, "alert")} raised: ${err.message}`, true);
+  }
+  guarded(() => endpointDetail(e.host));
+}
+
+// Lists only what still waits for a decision, and only while learning runs. Excepted findings are under
+// Approved exceptions; after learning, what is left is handled by Suggested exceptions and Mark as ready.
 function poolPanel(e) {
-  const { pending, excepted, alerted } = e.pool_counts;
-  const decided = { excepted: "excepted", alerted: "raised as alert", pending: "no decision" };
-  const boxes = new Map(can("admin") ? e.pool.filter((p) => p.status === "pending")
+  const open = e.stage === "learning" ? e.pool.filter((p) => p.status === "pending") : [];
+  const waiting = e.stage === "learning" ? e.pool_counts.pending : 0;
+  const boxes = new Map(can("analyst") ? open
     .map((p) => [p.id, el("input", { type: "checkbox", "aria-label": `Select ${p.title}` })]) : []);
   const ticked = () => [...boxes].filter(([, box]) => box.checked).map(([id]) => id);
   const removeTicked = el("button", { type: "button", class: "ghost", disabled: true, onclick: () => removeFindings(e, ticked()) }, "Remove selected");
   const approveTicked = el("button", { type: "button", class: "ghost", disabled: true,
     onclick: () => bulkExceptionDialog(ticked(), { host: e.host, done: () => guarded(() => endpointDetail(e.host)) }) }, "Approve selected");
-  boxes.forEach((box) => box.addEventListener("change", () => { removeTicked.disabled = approveTicked.disabled = !ticked().length; }));
+  const alertTicked = el("button", { type: "button", class: "ghost", disabled: true,
+    onclick: () => { alertTicked.disabled = true; raiseSelected(e, ticked()); } }, "Alert selected");
+  boxes.forEach((box) => box.addEventListener("change", () => {
+    removeTicked.disabled = approveTicked.disabled = alertTicked.disabled = !ticked().length;
+  }));
   return el("div", { class: "exc-panel", id: "endpoint-pool" },
-    el("h3", {}, `Learning pool (${(pending + excepted + alerted).toLocaleString()})`),
-    el("p", { class: "muted" }, `${countText(pending, "unresolved finding")} during learning · ${excepted} covered by exceptions · ${alerted} raised as alerts.`),
-    boxes.size ? el("div", { class: "row" }, removeTicked,
-      twiceButton("Remove all without a decision", () => removeFindings(e, [...boxes.keys()])), approveTicked) : null,
-    table([...(boxes.size ? [el("span", { class: "sr-only" }, "Select")] : []), "Severity", "Finding", "Rule", "Events", "Last seen", "Decision"],
-      e.pool.map((p) => ({ menu: () => RadialMenus.finding(e, p), cells: [...(boxes.size ? [boxes.get(p.id) || ""] : []), sev(p.severity),
+    el("h3", {}, `Learning pool (${waiting.toLocaleString()})`),
+    el("p", { class: "muted" }, `${countText(waiting, "finding")} waiting for a decision.`),
+    boxes.size ? el("div", { class: "row" }, can("admin") ? [removeTicked,
+      twiceButton("Remove all without a decision", () => removeFindings(e, [...boxes.keys()])), approveTicked] : null, alertTicked) : null,
+    table([...(boxes.size ? [el("span", { class: "sr-only" }, "Select")] : []), "Severity", "Finding", "Rule", "Events", "Last seen"],
+      open.map((p) => ({ menu: () => RadialMenus.finding(e, p), cells: [...(boxes.size ? [boxes.get(p.id) || ""] : []), sev(p.severity),
         el("span", { class: "pool-finding", title: p.explanation }, p.title, " ", p.threat.length ? pill("threat list", "sev-critical") : null),
         el("span", { class: "pool-rule", title: p.rule_name || p.rule_id }, p.rule_name || p.rule_id),
-        el("span", { class: "pool-count" }, countText(p.event_count, "event")), stamp(p.last_seen),
-        p.alert_id ? el("a", { href: `#alerts/${p.alert_id}` }, `alert #${p.alert_id}`)
-          : p.status !== "pending" || !can("analyst") ? decided[p.status] : el("span", { class: "row" },
-            can("admin") && e.rules.some((r) => r.id === p.rule_id) ? el("button", { type: "button", class: "ghost", "aria-label": `Approve: add exception for ${p.title}`, onclick: () => endpointExceptionDialog(e, p) }, "Approve") : null,
-            el("button", { type: "button", class: "ghost", "aria-label": `Raise as alert: ${p.title}`,
-              onclick: () => endpointAction(e.host, `/api/endpoints/pool/${p.id}/alert`, {}, (r) => `Alert #${r.alert_id} raised`) }, "Alert"),
-            can("admin") ? el("button", { type: "button", class: "ghost", "aria-label": `Remove ${p.title} from the pool`, onclick: () => removeFindings(e, [p.id]) }, "Remove") : null)] })),
+        el("span", { class: "pool-count" }, countText(p.event_count, "event")), stamp(p.last_seen)] })),
       null, "endpoint-pool", { monitoring: "Learning has not started on this endpoint.",
-        ready: "The endpoint is ready: the learning pool was cleared." }[e.stage] || "Nothing has been found on this endpoint since learning started."),
-    e.pool_omitted ? el("p", { class: "muted" }, `${e.pool_omitted.toLocaleString()} more not shown.`) : null);
+        review: "Learning has ended: the pool is empty.",
+        ready: "The endpoint is ready: the learning pool was cleared." }[e.stage] || "Nothing is waiting for a decision."),
+    waiting > open.length ? el("p", { class: "muted" }, `${(waiting - open.length).toLocaleString()} more not shown.`) : null);
 }
 
 const NO_EXCEPTION_ICON = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM5.6 5.6l12.8 12.8";

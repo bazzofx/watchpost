@@ -44,7 +44,7 @@ async function huntView(query = "", offset = 0) {
   const form = el("form", { class: "card" },
     el("div", { class: "row" },
       el("label", { style: { flex: "1 1 220px", minWidth: "0" } }, "Query", input),
-      el("button", { type: "submit" }, "Hunt"),
+      el("button", { type: "submit" }, "View logs"),
       can("analyst") ? el("button", { type: "button", class: "ghost", onclick: () => saveHuntDialog(input.value.trim()) }, "Save search") : null),
     el("div", { id: "hunt-examples" },
       el("p", { class: "muted" }, "Example hunts"),
