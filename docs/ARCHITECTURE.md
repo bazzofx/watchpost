@@ -181,6 +181,10 @@ flowchart TD
 - The budget is per source IP, so an attack spread over many addresses still stores up to the budget for each.
 - Rows stored before aggregation was turned on are not compacted.
 
+### OWASP CRS
+
+With CRS on, `crs_detect.Screen` checks each web request before the ingest transaction, within a time budget, so a match is known before aggregation can drop the request (which gets its own keep reason, capped at 100 a minute). Events are not changed. Matches go to `crs_matches` (evidence, capped; removed by a trigger with their event) and `crs_counts` (per rule, source, IP and minute, 30 days). The `crs_<category>` rules read `crs_matches` during detection.
+
 ## Auth
 
 Roles are `viewer`, `analyst`, and `admin`, in that order. A route names the minimum role. `viewer` accounts may only `GET`, plus logout. Ingest routes require `analyst` for a session.

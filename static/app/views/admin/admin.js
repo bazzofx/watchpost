@@ -60,10 +60,10 @@ async function admin() {
   if (viewerRedirect()) return;
   if (!can("admin")) return render(el("p", {}, "Admins only."), el("p", {}, el("a", { href: "#dashboard" }, "← Dashboard")));
   const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"), api("/api/users"),
-    ...["/api/agents", "/api/live-feed/settings"].map((path) =>
+    ...["/api/agents", "/api/live-feed/settings", "/api/crs"].map((path) =>
       api(path).catch((e) => { if (e.status === 404) return null; throw e; }))]));  // 404: the server was not restarted after an update
   if (!result) return;
-  const [tokens, audit, inventory, chain, sessions, kept, intel, users, agents, feed] = result;
+  const [tokens, audit, inventory, chain, sessions, kept, intel, users, agents, feed, owasp] = result;
   const tokenOut = el("div");
   const tokenExpired = (t) => Boolean(t.expires_at) && new Date(t.expires_at) <= new Date();
   const tokenForm = el("form", { class: "row token-form" },
@@ -126,6 +126,7 @@ async function admin() {
           sessionsTable(sessions, "/api/sessions", admin, true), resetForm),
         el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
           table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] }))))] },
+      ...(owasp ? [{ id: "crs", label: "OWASP CRS", content: crsCards(owasp) }] : []),
       ...(feed ? [{ id: "ui", label: "UI", content: [liveFeedCard(feed)] }] : []),
       { id: "system", label: "System", content: [
         storyCard(),

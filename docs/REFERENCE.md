@@ -271,6 +271,12 @@ Caddy (Let's Encrypt, for a domain) or nginx (self-signed, for a bare IP) in fro
 
 The `web_` rules above read access logs only: request bodies are not in them. Their thresholds are starting values that need tuning against your own traffic. Their lists (`patterns`, `sensitive_paths`, `login_paths`, `shell_*`, `internal_hosts`, `url_schemes`, `nosql_patterns`, `graphql_endpoints`, `graphql_markers`, `metadata_hosts`, `redirect_params`, `trusted_hosts`, `upload_paths`, `upload_shell_extensions`, `ignore_params`) are rule parameters, changed on the Rules page like any other. New rules of your own can be added without code by importing a Sigma rule or promoting a saved search.
 
+## OWASP Core Rule Set
+
+Off until an admin turns it on (**Administration → OWASP CRS**, `POST /api/crs` with `enabled`, `paranoia` 1-4 and `off_for`). CRS 4.32.0 rule files are vendored unchanged in `watchpost/crs_rules/` and evaluated in Python (`crs.py`) on the URL, User-Agent and Referer of each web request during ingest: 30 request detection rules see everything they inspect, 196 see only part of it, 63 cannot run. Details and limits: [user guide](user-guide/detection/owasp-crs.md).
+
+`GET /api/crs` lists settings, rules and ATT&CK mappings; `GET /api/crs/matches?crs_id=` the matched stored events; `POST /api/crs/scan` (admin) checks stored events. `SIEM_CRS_SECONDS` (default 30) is the checking time per upload.
+
 ## Behaviour aggregation
 
 `SIEM_AGGREGATE=1` keeps repetitive events out of the database (`watchpost/aggregation.py`). It applies to `web_request`, `web_scan`, `web_error`, `auth_failure` and `fw_deny` events from real sources. Every line is parsed and classified first. Per source, source address, event type and minute, the first 30 events are stored (more if an enabled rule's threshold is higher). Beyond that an event is still stored, under a cap, when it has a new path, user name or port, matches a single-request web rule, a Sigma rule or a saved-search rule, involves a threat-listed address, or succeeds among mostly refused requests. The rest is counted in a behaviour record (**Traffic** in the console, `GET /api/behaviours`) and appended to `aggregated/raw-YYYY-MM-DD.jsonl.gz` next to the database before the commit. If that file cannot be written, everything is stored.

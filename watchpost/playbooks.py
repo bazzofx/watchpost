@@ -111,7 +111,7 @@ PLAYBOOKS = [
     {"id": "network_recon", "name": "Scanning",
      "description": "One source probing many ports or web paths.",
      "rules": ("web_scanner", "firewall_port_sweep", "web_enumeration", "web_id_enumeration", "web_flood",
-               "web_enumeration_hit", "web_sensitive_path_hit"),
+               "web_enumeration_hit", "web_sensitive_path_hit", "web_graphql_introspection"),
      "steps": (
          _CONTEXT, _NOTIFY,
          _manual("classify_source", "triage", "Identify the source",
@@ -122,7 +122,8 @@ PLAYBOOKS = [
          _VERDICT)},
     {"id": "web_attack", "name": "Web attack",
      "description": "A request that tries to run commands, reach internal services or use a web shell.",
-     "rules": ("web_command_injection", "web_shell_access", "web_ssrf_attempt"),
+     "rules": ("web_command_injection", "web_shell_access", "web_ssrf_attempt",
+               "web_nosql_injection", "web_metadata_ssrf", "web_open_redirect", "web_upload_webshell"),
      "steps": (
          _CONTEXT, _NOTIFY,
          _manual("check_response", "triage", "Find out whether it worked",

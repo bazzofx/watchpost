@@ -119,6 +119,7 @@ The recommended learning path for a new user is:
   - [Noise lab](detection/noise-lab.md)
   - [Coverage](detection/coverage.md)
   - [Importing detections](detection/importing-detections.md)
+  - [OWASP Core Rule Set](detection/owasp-crs.md)
 - [Operations](operations/README.md)
   - [Ingest](operations/ingest.md)
   - [Endpoints](operations/endpoints.md)

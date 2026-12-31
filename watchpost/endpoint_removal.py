@@ -104,6 +104,7 @@ def _remove_behaviours(conn, host):
     """This endpoint's traffic summaries and counters, while its events still name its sources without a host.
     The archive files of aggregated lines are shared by every source and are left alone."""
     mine = (f"SELECT source FROM events WHERE id IN ({_GONE_EVENTS}) AND host IS NULL")
+    conn.execute(f"DELETE FROM crs_counts WHERE source IN ({mine})")
     conn.execute(f"DELETE FROM behaviour_minutes WHERE source IN ({mine}) OR source IN"
                  " (SELECT source FROM behaviours WHERE host = ? COLLATE NOCASE)", (host,))
     conn.execute(f"DELETE FROM behaviours WHERE host = ? COLLATE NOCASE OR source IN ({mine})", (host,))

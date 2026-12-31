@@ -2,6 +2,15 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: OWASP Core Rule Set detection (off by default)
+
+- **Administration → OWASP CRS** checks web requests against CRS 4.32.0 on their URL, User-Agent and Referer (not
+  bodies or cookies): 30 request rules in full, 196 partially, 63 not at all. Original CRS IDs, per-server switch,
+  paranoia level, per-rule disable through change approval, ATT&CK mapping and a scan of stored events.
+- Eleven `crs_*` alert rules, added the first time CRS is turned on. Existing rules and stored events are unchanged.
+- New tables `crs_matches` and `crs_counts`, bounded under floods; each upload gets 30 s of checking
+  (`SIEM_CRS_SECONDS`) and reports what it skipped. A server restart and a browser refresh are needed.
+
 ## Unreleased: web attack rules expand to NoSQL, GraphQL, metadata SSRF, redirects and uploads
 
 - Five new web rules on access logs, each proven by a labeled scenario and a benign look-alike

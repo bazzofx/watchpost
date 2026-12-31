@@ -18,7 +18,7 @@ CONSOLE_SCRIPTS = (
     "app/views/agent.js",
     "app/views/endpoints/list.js", "app/views/endpoints/detail.js", "app/views/endpoints/process.js",
     "app/views/endpoints/page.js", "app/views/admin/admin.js", "app/views/admin/account.js",
-    "app/views/admin/assets.js", "app/shell/keyboard.js", "app/main.js",
+    "app/views/admin/assets.js", "app/views/admin/crs.js", "app/shell/keyboard.js", "app/main.js",
 )
 # URLs that are served by joining several files.
 BUNDLES = {"/console.css": CONSOLE_STYLES, "/app.js": CONSOLE_SCRIPTS}

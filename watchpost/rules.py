@@ -9,12 +9,14 @@ Every rule also lists the MITRE ATT&CK techniques it maps to (see attack.py).
 Rules are deliberately simple, threshold-based, and explainable. No machine learning.
 """
 
+import functools
 import ipaddress
 import re
 from collections import Counter, defaultdict, deque
 
 from . import geo
 from . import search_rules
+from . import crs_detect
 from . import sigma
 from . import web_rules
 from .attack import techniques
@@ -342,6 +344,11 @@ def validate_params(rule_id, params):
         try:
             return search_rules.validate_params(params)
         except search_rules.SearchRuleError as exc:
+            raise RuleConfigError(str(exc)) from exc
+    if crs_detect.is_crs(rule_id):  # an OWASP CRS category (crs_detect.py)
+        try:
+            return crs_detect.validate_params(params)
+        except ValueError as exc:
             raise RuleConfigError(str(exc)) from exc
     defaults = next((r["params"] for r in DEFAULT_RULES if r["id"] == rule_id), None)
     if defaults is None:
@@ -1202,6 +1209,8 @@ def rule_function(rule_id):
         return sigma.run
     if search_rules.is_search(rule_id):
         return search_rules.run
+    if crs_detect.is_crs(rule_id):
+        return functools.partial(crs_detect.run, rule_id[len(crs_detect.PREFIX):])
     return RULE_FUNCTIONS.get(rule_id)
 
 

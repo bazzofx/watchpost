@@ -21,6 +21,7 @@ from pathlib import Path
 from . import endpoints
 from . import process_learning
 from . import web_rules
+from .crs_detect import EVIDENCE
 from .db import iso, now_iso, parse_iso, row_to_dict
 from .diagnostics import record_error
 
@@ -30,7 +31,7 @@ BUDGET_MAX = 1000  # however high a rule's threshold is set
 # Stored rows that may still carry a new path, user or port, the budget included.
 DISTINCT_CAP = {"web_request": 40, "web_scan": 100, "web_error": 40, "auth_failure": 100, "fw_deny": 100}
 # Further rows per minute, by the reason they matter.
-CAPS = {"success": 20, "match": 50, "threat": 100, "custom": 200}
+CAPS = {"success": 20, "match": 50, "threat": 100, "custom": 200, "crs": 100}
 IDLE_SECONDS = 300       # a quiet gap longer than this starts a new behaviour record
 MINUTES_KEPT_DAYS = 30
 PATH_HASHES = 5000       # distinct paths counted per record; beyond it the count reads "5000+"
@@ -61,8 +62,9 @@ def _count(counter, key, limit=50):
 class Screen:
     """Counts and filters one batch. Call `apply` inside the ingest transaction, then `save`."""
 
-    def __init__(self, conn, source, synthetic):
+    def __init__(self, conn, source, synthetic, crs=None):
         self.conn, self.source, self.aggregated = conn, source or "", 0
+        self.crs = crs   # this batch's OWASP matches (crs_detect.Screen)
         self.directory = archive_dir(conn) if enabled() and not synthetic else None
         self.minutes, self.records, self.dropped = {}, {}, []
 
@@ -146,6 +148,13 @@ class Screen:
                     keep = keep or capped(rule_id, CAPS["match"], web["path"])
             if web["status"] < 400 and record["failed"] * 100 >= 80 * record["total"]:
                 keep = keep or capped("success", CAPS["success"], web["path"])
+        if not keep and self.crs:  # a few requests per category and score, as evidence for its alert
+            for category, score in self.crs.keys(event):
+                for slot in range(EVIDENCE):
+                    value = f"{category}|{score}|{slot}"
+                    if f"crs:{_hash(value)}" not in seen:
+                        keep = keep or capped("crs", CAPS["crs"], value)
+                        break
         if not keep and event.get("threat"):
             keep = capped("threat", CAPS["threat"], key)
         if not keep and self.custom:

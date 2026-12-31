@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, agent_remarks, briefing, aggcache, aggregation, agent_bundle, agent_process, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
+from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, agent_remarks, briefing, aggcache, aggregation, agent_bundle, agent_process, crs_detect, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
                live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -1646,6 +1646,40 @@ def rule_suggestions(req):
     return {"created": created,
             "message": f"{len(created)} new proposal(s) from analyst feedback" if created
             else "no new suggestions: each rule needs at least 2 false-positive verdicts with a common cause"}
+
+
+@route("GET", "/api/crs")
+def crs_overview(req):
+    return crs_detect.overview(req.conn)
+
+
+@route("GET", "/api/crs/matches")
+def crs_matches(req):
+    wanted = req.query.get("crs_id") or ""
+    if not (wanted.isdigit() and len(wanted) <= 7):
+        raise ApiError(400, "crs_id must be a CRS rule number")
+    return crs_detect.matched_events(req.conn, int(wanted))
+
+
+@route("POST", "/api/crs", role="admin")
+def crs_save(req):
+    data = body_json(req)
+    try:
+        return crs_detect.save_settings(req.conn, req.user["username"], data)
+    except ValueError as exc:
+        raise ApiError(400, str(exc))
+
+
+@route("POST", "/api/crs/scan", role="admin")
+def crs_scan(req):
+    try:
+        result = crs_detect.scan(req.conn)
+    except ValueError as exc:
+        raise ApiError(400, str(exc))
+    audit(req.conn, req.user["username"], "crs_scan", "stored_events", result)
+    if result["matched"]:
+        result["detection"] = engine.run_detection(req.conn, trigger="crs-scan")
+    return result
 
 
 @route("GET", "/api/settings")

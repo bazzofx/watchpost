@@ -16,6 +16,7 @@ from . import grouping
 from . import playbooks
 from . import process_learning
 from . import threat_intel
+from . import crs_detect
 from . import rules as rules_mod
 from . import sources as sources_mod
 from . import stream
@@ -117,27 +118,32 @@ def store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic=F
     now = now_iso()
     threat_intel.tag(conn, events)  # sets each event's `threat`; whatever a sender put there is overwritten
     screen = screen or process_learning.Screen(conn, source, fmt, submitted_by, synthetic)
-    repeats = aggregation.Screen(conn, source, synthetic)
+    owasp = crs_detect.Screen(conn, source)
+    owasp.evaluate(events)  # before the transaction: checking must not hold the database locked
+    repeats = aggregation.Screen(conn, source, synthetic, owasp)
     with transaction(conn):
-        rows = repeats.apply(screen.load().apply(_new_events(conn, events, screen)))
+        fresh = _new_events(conn, events, screen)
+        rows = repeats.apply(screen.load().apply(fresh))
         conn.executemany(
             f"INSERT INTO events(ingested_at, synthetic, batch_id, {', '.join(EVENT_COLUMNS)})"
             f" VALUES (?, ?, ?, {', '.join('?' for _ in EVENT_COLUMNS)})",
             [(now, int(synthetic), batch_id, *[e.get(c) for c in EVENT_COLUMNS]) for e in rows],
         )
+        owasp.save(fresh, rows, batch_id)
         screen.save()
         repeats.save()
         conn.execute(
             "INSERT INTO ingest_batches(id, created_at, source, format, received, accepted, rejected,"
-            " errors, synthetic, submitted_by, detection_status, suppressed, aggregated)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " errors, synthetic, submitted_by, detection_status, suppressed, aggregated, crs_skipped)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (batch_id, now, source, fmt, len(events) + len(rejections), len(events), len(rejections),
              json.dumps(rejections[:REJECTION_LIMIT]), int(synthetic), submitted_by, "pending", screen.suppressed,
-             repeats.aggregated),
+             repeats.aggregated, owasp.skipped),
         )
     screen.committed()
     aggcache.clear_all()  # freshly stored events must not sit behind a stale dashboard/metrics
     screen.aggregated = repeats.aggregated
+    screen.crs_skipped = owasp.skipped
     return batch_id
 
 
@@ -157,6 +163,8 @@ def ingest(conn, events, rejections, source, fmt, submitted_by, synthetic=False)
         result["suppressed"] = screen.suppressed
     if screen.aggregated:   # counted in a behaviour record and archived, not stored (aggregation.py)
         result["aggregated"] = screen.aggregated
+    if screen.crs_skipped:  # stored as usual, but not checked against the OWASP rules
+        result["crs_skipped"] = screen.crs_skipped
     remaining = [e for e in events if e.get("dedup_key") not in screen.dropped_keys] if screen.dropped_keys else events
     _publish_events(conn, batch_id, len(remaining), synthetic)
     if not remaining:
@@ -471,12 +479,14 @@ def scan_events(conn, rules, max_id, start=None, end=None):
     if not (start and end):
         events = [dict(r) for r in conn.execute(sql, args)]
         aggregation.add_dropped(conn, events)
+        crs_detect.add_matches(conn, events)
         return events, [], None
     pad = timedelta(seconds=rules_mod.lookback_seconds(rules))
     scan_start = iso(parse_iso(start) - pad)
     events = [dict(r) for r in conn.execute(sql + " AND ts >= ? AND ts <= ?",
                                             args + [scan_start, iso(parse_iso(end) + pad)])]
     aggregation.add_dropped(conn, events)
+    crs_detect.add_matches(conn, events)
     # Rules that compare with earlier activity also get the span before the scan window, but only
     # the event types they read: a week of every event per batch was most of the ingest time.
     history_events = []

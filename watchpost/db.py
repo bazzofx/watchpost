@@ -124,6 +124,34 @@ CREATE TABLE IF NOT EXISTS behaviour_minutes (
 );
 CREATE INDEX IF NOT EXISTS idx_behaviour_minutes_minute ON behaviour_minutes(minute);
 
+-- OWASP CRS (watchpost/crs_detect.py): the evidence its alerts are built from, and how often each rule matched.
+CREATE TABLE IF NOT EXISTS crs_matches (
+    event_id INTEGER NOT NULL,
+    category TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    rules TEXT NOT NULL,
+    crs_version TEXT NOT NULL,
+    source TEXT NOT NULL,
+    src_ip TEXT NOT NULL,
+    minute TEXT NOT NULL,
+    PRIMARY KEY (event_id, category)
+);
+CREATE INDEX IF NOT EXISTS idx_crs_matches_key ON crs_matches(source, src_ip, category, minute);
+CREATE INDEX IF NOT EXISTS idx_crs_matches_minute ON crs_matches(minute);
+-- A match goes with its event, however the event is removed (retention, endpoint removal).
+CREATE TRIGGER IF NOT EXISTS crs_matches_gone AFTER DELETE ON events BEGIN
+    DELETE FROM crs_matches WHERE event_id = old.id;
+END;
+CREATE TABLE IF NOT EXISTS crs_counts (
+    crs_id INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    src_ip TEXT NOT NULL,
+    minute TEXT NOT NULL,
+    total INTEGER NOT NULL,
+    PRIMARY KEY (crs_id, source, src_ip, minute)
+);
+CREATE INDEX IF NOT EXISTS idx_crs_counts_minute ON crs_counts(minute);
+
 CREATE TABLE IF NOT EXISTS rules (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -856,6 +884,8 @@ ADDED_COLUMNS = [
     ("ingest_batches", "suppressed", "INTEGER NOT NULL DEFAULT 0"),
     # Events counted in a behaviour record and archived instead of stored (aggregation.py).
     ("ingest_batches", "aggregated", "INTEGER NOT NULL DEFAULT 0"),
+    # Web requests the OWASP rules did not check (time budget or error).
+    ("ingest_batches", "crs_skipped", "INTEGER NOT NULL DEFAULT 0"),
     # The behaviour group a learned pattern belongs to (process_groups.py).
     ("process_patterns", "group_id", "INTEGER"),
     # What threat intelligence lists the event's source or destination address ("feed: note"), or NULL.

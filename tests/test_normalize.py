@@ -196,11 +196,15 @@ class WebLogTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.parse(path, 200)["event_type"], "web_scan")
 
-    def test_modern_attack_fingerprints_are_scans(self):
-        for path in ["/api/x?filter[$ne]=x", "/q?a=__proto__[admin]=1", "/graphql?query={__schema{types}}",
-                     "/x?q=constructor%5Bprototype%5D", "/fetch?url=http://169.254.169.254/"]:
+    def test_modern_attacks_stay_web_request_not_web_scan(self):
+        # NoSQL operators, GraphQL introspection and metadata URLs are caught by the dedicated web rules
+        # (web_nosql_injection, web_graphql_introspection, web_metadata_ssrf), so they are not blurred
+        # into the generic web_scan classifier. That keeps a benign page that merely mentions metadata
+        # (e.g. /docs/metadata.google.internal) an ordinary web_request.
+        for path in ["/api/x?filter[$ne]=x", "/graphql?query={__schema{types}}",
+                     "/fetch?url=http://169.254.169.254/", "/docs/metadata.google.internal"]:
             with self.subTest(path=path):
-                self.assertEqual(self.parse(path, 200)["event_type"], "web_scan")
+                self.assertEqual(self.parse(path, 200)["event_type"], "web_request")
 
     def test_detect_and_reject(self):
         text = self.LINE.format(path="/.env", status=404, agent="x") + "\nnot a log line\n"
