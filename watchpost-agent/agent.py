@@ -53,6 +53,17 @@ class Agent:
                 if a["rule_id"] in rules and (a.get("host") or "").lower() == host][:3]
         return out
 
+    @staticmethod
+    def remarks(settings):
+        """The notes people typed, newest first, bounded so they cannot crowd out the events."""
+        out, room = [], 2000
+        for line in settings.get("remarks") or ():
+            room -= len(str(line))
+            if room < 0:
+                break
+            out.append(str(line))
+        return out
+
     def recall(self, hits, events, settings):
         """Attach what is remembered to each lead, and drop the ones set to not be raised again."""
         memories, by_id = Memories(settings.get("memories")), {e["id"]: e for e in events}
@@ -173,7 +184,7 @@ class Agent:
         self.state.save_candidate(candidate)
         try:
             answer, usage = self.model.analyse(settings["model"], findings.bundle(
-                self.state, candidate, self.history(candidate, settings)))
+                self.state, candidate, self.history(candidate, settings), self.remarks(settings)))
         except ModelUnavailable as exc:
             # Not an attempt: nothing was asked, so it waits however long that takes and costs no budget.
             candidate["status"], candidate["next_attempt"] = "retry_pending", findings.backoff(0)
@@ -252,6 +263,8 @@ class Agent:
                 continue
             bundle = {"host": host, "why_selected": ["a routine review of recent notable activity"],
                       "events": [findings.compact(e) for e in events]}
+            if self.remarks(settings):
+                bundle["analyst_notes"] = self.remarks(settings)
             try:
                 answer, usage = self.model.analyse(settings["model"], bundle)
             except ModelError as exc:

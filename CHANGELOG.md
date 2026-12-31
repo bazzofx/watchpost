@@ -2,6 +2,10 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: tell the agent something
+
+- **Agent > Memory** takes typed notes (planned work, edge cases). The local model checks each one and keeps it as one line; notes can be removed, not edited. Restart Watchpost and the agent.
+
 ## Unreleased: ask the agent why, and dismiss Today items
 
 - Clicking an item on the **Agent** page's **Today** tab opens a panel with why it was raised, the rows that were

@@ -39,6 +39,12 @@ class MemoryTests(unittest.TestCase):
         self.cycle(MEMORY)
         self.assertEqual(seen[0]["analyst_history"], [{"verdict": "false_positive", "reason": "health check"}])
 
+    def test_the_model_is_given_the_typed_notes(self):
+        self.cycle(remarks=["web01 is patched on Saturday", "x" * 3000])
+        # The list is bounded, so a long one cannot crowd out the events.
+        self.assertEqual(self.model.calls[0]["analyst_notes"], ["web01 is patched on Saturday"])
+        self.assertEqual(len(self.watchpost.findings), 1)   # a note drops nothing
+
     def test_dont_raise_again_drops_the_lead_and_says_so(self):
         run = self.cycle({**MEMORY, "suppress": True})
         self.assertEqual(self.watchpost.findings, [])

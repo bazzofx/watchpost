@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, briefing, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
+from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, agent_remarks, briefing, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
                live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -997,6 +997,23 @@ def agent_memory_change(req, memory_id):
     _person_only(req)
     return _agent_memory_call(agent_memory.change_memory, req.conn, int(memory_id), body_json(req),
                               req.user["username"])
+
+
+@route("GET", "/api/agent/remarks", role="analyst")
+def agent_remarks_list(req):
+    return agent_remarks.listing(req.conn)
+
+
+@route("POST", "/api/agent/remarks", role="analyst")
+def agent_remark_add(req):
+    _person_only(req)
+    return agent_remarks.add(req.conn, body_json(req), req.user["username"])
+
+
+@route("POST", r"/api/agent/remarks/(\d+)/remove", role="analyst")
+def agent_remark_remove(req, note_id):
+    _person_only(req)
+    return agent_remarks.remove(req.conn, int(note_id), req.user["username"])
 
 
 @route("GET", "/api/agent/activity", role="analyst")

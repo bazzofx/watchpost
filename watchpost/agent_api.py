@@ -122,6 +122,8 @@ def agent_config(conn):
                               " AND (expires_at IS NULL OR expires_at > ?) ORDER BY id", (now_iso(),))]
     config["settings"]["memories"] = agent_memory.active(conn)
     config["settings"]["alert_verdicts"] = agent_memory.alert_verdicts(conn)
+    from . import agent_remarks   # here: it imports this module
+    config["settings"]["remarks"] = agent_remarks.active(conn)
     return config
 
 

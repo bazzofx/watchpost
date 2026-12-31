@@ -619,6 +619,15 @@ CREATE TABLE IF NOT EXISTS agent_memories (
     hits INTEGER NOT NULL DEFAULT 0,
     last_hit_at TEXT
 );
+-- Notes people typed for the agent (agent_remarks.py). Added and removed, never changed.
+CREATE TABLE IF NOT EXISTS agent_remarks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    revoked_at TEXT,
+    revoked_by TEXT
+);
 CREATE TABLE IF NOT EXISTS agent_activity (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts TEXT NOT NULL,

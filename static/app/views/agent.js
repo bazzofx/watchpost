@@ -33,7 +33,7 @@ async function agentPage() {
   if (can("analyst")) {
     items.unshift({ id: "today", label: "Today", content: agentToday() });
     items.push({ id: "notes", label: "Notes", content: agentNotes() },
-      { id: "memory", label: "Memory", content: agentMemoryList() },
+      { id: "memory", label: "Memory", content: el("div", {}, agentRemarks(), agentMemoryList()) },
       { id: "activity", label: "Activity", content: agentActivity() });
   }
   if (admin) items.push({ id: "settings", label: "Settings", content: agentSettingsForm(config, ruleList) },

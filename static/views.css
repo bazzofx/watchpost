@@ -1638,6 +1638,7 @@ body.authed .rules-head { flex-wrap: wrap; justify-content: space-between; }
 .agent-health-tile > b { font-size: 22px; }
 .agent-health-tile meter { width: 100%; height: 8px; }
 .agent-settings .agent-check { display: block; }
+.agent-remark textarea { width: 100%; resize: vertical; }
 .agent-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; }
 
 /* The agent's status in the top bar. */

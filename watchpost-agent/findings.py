@@ -132,7 +132,7 @@ def evidence_events(state, candidate):
     return sorted(events, key=lambda e: (e["ts"], e["id"]))
 
 
-def bundle(state, candidate, history=()):
+def bundle(state, candidate, history=(), notes=()):
     events = evidence_events(state, candidate)
     context = skills.gather(state, candidate, events)
     out = {
@@ -146,6 +146,8 @@ def bundle(state, candidate, history=()):
     }
     if history:
         out["analyst_history"] = list(history)
+    if notes:
+        out["analyst_notes"] = list(notes)
     size = len(json.dumps(out))
     for event in context:
         item = compact(event)

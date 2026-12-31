@@ -7,6 +7,7 @@ One page per feature. For setup, detectors, settings and exceptions see the [Age
 | [No duplicate alerts](no-duplicate-alerts.md) | the agent | Raises nothing for what already has an alert |
 | [Verdicts](verdicts.md) | **Findings** tab | True positive, false positive or benign, with a reason |
 | [Agent memory](memory.md) | **Memory** tab | What your verdicts taught it |
+| [Notes you type](typed-notes.md) | **Memory** tab | Planned work and edge cases you tell it |
 | [Smarter analysis](smarter-analysis.md) | each finding | Past verdicts shown to you and to the model |
 | [Activity timeline](activity-timeline.md) | **Activity** tab | What it raised, and what it did not and why |
 | [Detector scorecard](detector-scorecard.md) | **Findings** tab | Your verdicts counted per detector |

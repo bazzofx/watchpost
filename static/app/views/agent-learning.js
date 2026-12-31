@@ -85,6 +85,47 @@ function agentNotes() {
   });
 }
 
+// Typed notes: checked by the server, live once saved, removed but never edited (watchpost/agent_remarks.py).
+function agentRemarks() {
+  const box = el("textarea", { name: "text", rows: 3, maxlength: 2000, required: true, "aria-label": "Note for the agent",
+    placeholder: "e.g. We patch web01 on Saturday 22:00 to 23:00, expect restarts and apt running" });
+  const button = el("button", { type: "submit" }, "Add to memory");
+  const status = el("p", { class: "muted", role: "status" });
+  let reloadList = async () => {};
+  const list = agentPanel("/api/agent/remarks", (data, reload) => {
+    reloadList = reload;
+    return data.remarks.length ? table(["Note", "Added", ""], data.remarks.map((n) => ({ cells: [
+      n.text, `${n.created_by}, ${fmtTime(n.created_at)}`,
+      can("analyst") ? el("button", { type: "button", class: "ghost", "aria-label": `Remove note ${n.id}`, onclick: () => guarded(async () => {
+        await api(`/api/agent/remarks/${n.id}/remove`, { method: "POST", body: {} });
+        toast("Note removed");
+        await reload();
+      }) }, "Remove") : null] })))
+      : el("p", { class: "table-empty muted" }, "No notes yet.");
+  });
+  const form = el("form", { class: "agent-remark", onsubmit: async (ev) => {
+    ev.preventDefault();
+    button.disabled = true;
+    status.className = "muted";
+    status.textContent = "Checking with the local model. This can take a minute.";
+    try {
+      const saved = await api("/api/agent/remarks", { method: "POST", body: { text: box.value } });
+      box.value = "";
+      status.textContent = `Saved: ${saved.text}`;
+      await reloadList();
+    } catch (e) {
+      // What was typed stays in the box, so it can be reworded.
+      status.className = "error";
+      status.textContent = e.message;
+    } finally {
+      button.disabled = false;
+    }
+  } }, box, el("div", { class: "row" }, button), status);
+  return el("section", { class: "card agent-finding" }, el("h3", {}, "Tell the agent something"),
+    el("p", { class: "muted" }, "Planned work or an edge case. It is checked, kept as one line and used from the next check. Notes can be removed, not edited."),
+    can("analyst") ? form : null, list);
+}
+
 function agentMemoryList() {
   return agentPanel("/api/agent/memories", (data, reload) => {
     const change = (memory, body, done) => guarded(async () => {

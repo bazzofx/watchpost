@@ -483,6 +483,9 @@ capability allows the three POSTs marked below and nothing else; findings are no
 | `GET /api/agent/observations?status=` | analyst | `{observations, open}` |
 | `POST /api/agent/observations/{id}` | analyst, signed in | `{action: worry, normal or ignore, reason?}` |
 | `POST /api/agent/findings/{id}/verdict` | analyst, signed in | `{verdict: true_positive, false_positive or benign, reason, remember?, host, program, command, address, suppress?, expires_days?}` |
+| `GET /api/agent/remarks` | analyst | `{remarks}`: the typed notes in force |
+| `POST /api/agent/remarks` | analyst, signed in | `{text}` → `{id, text}`. Safety check and one line by the local model. 422 refused, 409 repeat, full or model off, 502 no model (nothing saved) |
+| `POST /api/agent/remarks/{id}/remove` | analyst, signed in | Removes a note. There is no edit |
 | `GET /api/agent/memories` | analyst | `{memories}` |
 | `POST /api/agent/memories/{id}` | analyst, signed in | `{revoke: true}`, or changes to `reason`, `host`, `program`, `command`, `address`, `suppress`, `expires_days` |
 | `GET /api/agent/activity` | analyst | `{activity}`, newest 200 |
