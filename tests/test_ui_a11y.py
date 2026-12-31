@@ -147,8 +147,12 @@ class ShortcutHandlerTests(unittest.TestCase):
             for n, line in enumerate(lines):
                 if not re.search(r'el\("(input|select|textarea)"', line) or 'el("label"' in line or "aria-label" in line:
                     continue
+                if 'type: "hidden"' in line:   # nothing to see, so nothing to label
+                    continue
                 var = re.match(r"\s*const (\w+) = el\(", line)
-                wrapped_later = var and re.search(rf'el\("label"[^\n]*\b{var.group(1)}\)', src)
+                if not var and line.lstrip().startswith(":"):   # second line of `const x = cond ? null : el(`
+                    var = re.match(r"\s*const (\w+) = ", lines[n - 1])
+                wrapped_later = var and re.search(rf'el\("label"[^\n]*[,(] {var.group(1)}[,)]', src)
                 wrapped_above = 'el("label"' in lines[n - 1]
                 with self.subTest(file=path, line=n + 1):
                     self.assertTrue(wrapped_later or wrapped_above, line.strip())

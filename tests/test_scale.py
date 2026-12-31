@@ -15,7 +15,7 @@ from watchpost.config import Config
 from watchpost.db import SCHEMA_VERSION, audit, connect, init_schema, verify_chain
 from watchpost.normalize import parse_payload
 
-NEW_INDEXES = ("idx_events_user_nocase", "idx_events_host", "idx_events_dest_ip", "idx_events_severity",
+NEW_INDEXES = ("idx_events_user_nocase", "idx_events_host_nocase", "idx_events_dest_ip", "idx_events_severity",
                "idx_events_ingested", "idx_events_synthetic")
 
 

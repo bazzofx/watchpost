@@ -54,10 +54,10 @@ optional **sensitive-data** tags (`pii`, `pci`, `phi`, `credentials`,
   changes.
 - **Reviewed edits:** because the inventory can *lower* severity, an edit that
   could do that (lowering criticality, removing a tag or address, renaming,
-  deleting, or claiming another asset's address) needs a **second admin**.
-  Such edits are proposed for review and appear under **Rules & review →
+  deleting, or claiming another asset's address) is not applied directly.
+  Such edits are proposed for review (you may approve your own) and appear under **Rules & review →
   Change requests**.
-- **Delete** an asset always requires a second admin's approval.
+- **Delete** an asset always goes through an approved change request.
 
 ## Role-scoped API tokens
 

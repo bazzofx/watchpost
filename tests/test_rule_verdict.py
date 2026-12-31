@@ -75,8 +75,8 @@ class RuleListUiTests(unittest.TestCase):
         page = function_body(app, "rules")
         name_at = page.index('class: "row rule-name"')
         self.assertLess(page.index('api("/api/noise-lab")'), name_at)
-        self.assertLess(name_at, page.index("r.name"))
-        self.assertLess(page.index("r.name"), page.index("ruleLabPill(ruleLabMark(r, lab.rules))"))
+        shown_at = page.index("r.name", name_at)   # the search box reads r.name earlier in the function
+        self.assertLess(shown_at, page.index("ruleLabPill(ruleLabMark(r, lab.rules))"))
         self.assertLess(page.index("ruleLabPill(ruleLabMark(r, lab.rules))"), page.index("sev(r.severity)"))
         pill = function_body(app, "ruleLabPill")
         self.assertIn("Noise lab ${mark.verdict}", pill)

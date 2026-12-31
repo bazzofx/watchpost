@@ -33,10 +33,9 @@ import re
 import shlex
 import threading
 from collections import OrderedDict
-from datetime import timedelta
 
 from . import auditd, endpoints, health_checks, process_groups, recommendations, search_rules, sigma
-from .db import audit, iso, now_iso, parse_iso, transaction
+from .db import audit, now_iso, parse_iso, transaction
 from .endpoints import EndpointError, fold
 
 CATEGORY = "process"

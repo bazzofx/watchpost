@@ -2,6 +2,11 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: one admin is enough, and CI is green again
+
+- One admin may propose and approve a change. The documentation and messages no longer ask for a second admin, and a Sigma rule approved by its own importer is no longer treated as unapproved at startup.
+- The agent installer can be run again on Ubuntu 26.04. Filtering by batch ID uses an index again. Five built-in rules that had no playbook have one. The TLS gateway no longer resets a connection it is refusing.
+
 ## Unreleased: tell the agent something
 
 - **Agent > Memory** takes typed notes (planned work, edge cases). The local model checks each one and keeps it as one line; notes can be removed, not edited. Restart Watchpost and the agent.

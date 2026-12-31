@@ -3,9 +3,9 @@
 function assetsCard(inv) {
   const pending = inv.pending || [];
   const proposed = (c) => el("div", { class: "pending-note st-pending" }, `Proposed: ${assetChangeText(c)} (pending review, `, el("a", { href: "#rules" }, `change #${c.id}`), ")");
-  // A delete always needs a second admin: it is proposed with a reason, never applied from here.
+  // A delete always needs approval: it is proposed with a reason, never applied from here.
   const remove = (a) => {
-    const reason = prompt(`Deleting "${a.name}" needs a second admin's approval. Reason for the change request:`);
+    const reason = prompt(`Deleting "${a.name}" needs approval (on the Rules page). Reason for the change request:`);
     if (reason === null) return;
     guarded(async () => {
       const r = await api(`/api/assets/${a.id}/proposals`, { method: "POST", body: { delete: true, reason } });

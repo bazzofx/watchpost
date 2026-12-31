@@ -11,7 +11,7 @@ Boost rule (capped at two levels, never past `critical`):
 Pure helpers (`match`, `boost`, `weigh`, `review_reasons`) take plain dicts; the rest reads and writes the
 database.
 
-Two-person review: an edit that could lower an alert's severity (`review_reasons`) is never applied by one
+Change review: an edit that could lower an alert's severity (`review_reasons`) is never applied by one
 admin. It becomes a change request (improve.py, kinds asset_add/asset_update/asset_delete) that a different
 admin approves; `plan_change` checks it against the inventory at proposal and again at approval.
 """
@@ -132,7 +132,7 @@ def validate(data):
 # and the addresses decide what `match` finds. Anything else (a new asset, higher criticality, more tags or
 # addresses, owner, kind, description) can only keep or raise severity, so it applies at once and is audited.
 def review_reasons(before, after, taken=frozenset()):
-    """Why the edit from `before` to `after` (clean asset dicts; None when absent) needs a second admin.
+    """Why the edit from `before` to `after` (clean asset dicts; None when absent) needs a reviewed change request.
 
     Returns short phrases, empty when the edit may apply directly. `taken` holds the addresses already on
     other assets: claiming one is still reviewed, though `match` counts every asset that lists an address.

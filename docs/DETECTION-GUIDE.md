@@ -107,7 +107,7 @@ spread = rules.brute_force_ip(make([fail(i * 60) for i in range(10)]), params)
 
 Change params through review. Do not edit the function to quiet one IP.
 
-`POST /api/rules/{id}/proposals` (analyst) takes `{params, enabled, reason}`. `params` may be a partial object. The server merges it with the current params, runs the labeled scenarios, and backtests stored events. A different admin approves with `POST /api/changes/{id}/review`. The body needs `decision`, `note`, and the `evidence_digest` of the evidence they were shown. If the change drops a labeled detection, it also needs `acknowledge_detection_loss: true`. Self-review is refused.
+`POST /api/rules/{id}/proposals` (analyst) takes `{params, enabled, reason}`. `params` may be a partial object. The server merges it with the current params, runs the labeled scenarios, and backtests stored events. An admin, who may be the proposer, approves with `POST /api/changes/{id}/review`. The body needs `decision`, `note`, and the `evidence_digest` of the evidence they were shown. If the change drops a labeled detection, it also needs `acknowledge_detection_loss: true`.
 
 An approved tuning exception (`POST /api/rules/{id}/suppressions`) skips that `(rule_id, group_key)` on later runs. `data_exfil_volume` does not skip. An exception for that rule turns on a baseline for that principal instead.
 
@@ -354,7 +354,7 @@ A passing sample shows that these events match. It does not show that the rule c
 
 `?dry_run=1` compiles the rule and creates nothing. The body has `compiled` (rule id, conditions, warnings, sha256, params), `sample`, and `backtest`. The preview is the last 7 days of stored events, through the same scan the engine uses. A bad rule is `{ok: false, refused: "<reason>"}`.
 
-Without `dry_run` the server opens a `sigma_add` change request. A different admin approves it with the evidence digest. Approval inserts the rule **disabled**, and stores the YAML, its sha256, and the sample on `sigma_rules`.
+Without `dry_run` the server opens a `sigma_add` change request. An admin approves it with the evidence digest. Approval inserts the rule **disabled**, and stores the YAML, its sha256, and the sample on `sigma_rules`.
 
 Replace the sample later with `POST /api/rules/<id>/sigma-sample`. That is a `sigma_sample` change request. It bumps the rule version.
 
@@ -364,7 +364,7 @@ Enable with an ordinary `rule_update` that sets `enabled: true`. Proposal and ap
 python3 -m unittest tests.test_sigma.CompileTests tests.test_sigma.SigmaGroupKeyTests
 ```
 
-`tests.test_sigma.ImportWorkflowTests` covers dry run, two-person approval, the enable gate, and an alert on ingested events.
+`tests.test_sigma.ImportWorkflowTests` covers dry run, approval, the enable gate, and an alert on ingested events.
 
 ## When you need a count
 

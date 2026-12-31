@@ -40,8 +40,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def finish(self):
         try:
             super().finish()
+            self.drain()
         finally:
             self.request.close()
+
+    def drain(self):
+        """Read what the client still had to say (bounded), so closing does not reset the connection."""
+        try:
+            self.request.settimeout(1)
+            for _ in range(16):
+                if not self.request.recv(4096):
+                    return
+        except OSError:
+            pass
 
     def answer(self, status, body=b"", content_type="application/json"):
         self.close_connection = True

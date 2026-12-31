@@ -1,7 +1,6 @@
 """Health checks, tags and the tightened Keep and Candidate rules."""
 
 import json
-import time
 import unittest
 from unittest import mock
 

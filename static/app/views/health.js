@@ -59,7 +59,7 @@ function sourceHealthCard(s) {
       guarded(async () => {
         const c = await api("/api/sources/maintenance", { method: "POST", body: { source: f.get("source").trim(), host: f.get("host").trim() || null,
           start: new Date(f.get("start")).toISOString(), end: new Date(f.get("end")).toISOString(), reason: f.get("reason") } });
-        toast(`Change request #${c.id} created: a second admin approves it on the Rules page`);
+        toast(`Change request #${c.id} created: approve it on the Rules page`);
         form.reset();
       });
     });

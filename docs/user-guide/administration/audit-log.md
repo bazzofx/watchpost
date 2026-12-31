@@ -27,7 +27,7 @@ The audit log table lists **When**, **Actor**, **Action**, **Target** and
 **Detail** for each record. Examples of recorded actions include `login_failed`,
 `login_success`, `note_added`, `alert_resolved`, `rule_update`, `setting_changed`,
 `session_revoked`, `case_exported`, `playbook_action_requested`,
-`archive_created`, `rules_imported`, and the two-person review decisions.
+`archive_created`, `rules_imported`, and the change review decisions.
 
 ## Verification
 
@@ -61,7 +61,7 @@ reach.
 ## Related Features
 
 - [Security settings](security-settings.md) — the `SIEM_AUDIT_KEY` is set via configuration, not the UI.
-- [Rules & review](../detection/rules-and-review.md) — every two-person review decision is audited.
+- [Rules & review](../detection/rules-and-review.md) — every change review decision is audited.
 
 ## Troubleshooting
 

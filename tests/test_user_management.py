@@ -136,8 +136,8 @@ class ChangePasswordTests(unittest.TestCase):
         auth.create_user(self.conn, "alice", PASSWORD, "analyst")
 
     def changed(self):
-        return self.conn.execute(
-            "SELECT actor, target FROM audit_log WHERE action = 'password_changed'").fetchall()
+        return [tuple(row) for row in self.conn.execute(
+            "SELECT actor, target FROM audit_log WHERE action = 'password_changed'")]
 
     def test_self_change_keeps_the_changing_session_and_revokes_the_rest(self):
         keep = _sign_in(self.conn, "alice")
@@ -147,8 +147,8 @@ class ChangePasswordTests(unittest.TestCase):
         with self.assertRaises(AuthError):
             auth.login(self.conn, "alice", PASSWORD, 3600)  # old password is gone
         auth.login(self.conn, "alice", "brand-new-password-1", 3600)  # new password works
-        hashes = set(self.conn.execute(
-            "SELECT token_hash FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username='alice')"))
+        hashes = {row[0] for row in self.conn.execute(
+            "SELECT token_hash FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username='alice')")}
         self.assertIn(auth.sha256(keep), hashes)      # the changing session survived
         self.assertNotIn(auth.sha256(dropped), hashes)  # the other session was revoked
         self.assertEqual(self.changed(), [("alice", "alice")])

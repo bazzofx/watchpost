@@ -17,9 +17,13 @@ from watchpost.db import connect, init_schema
 # The address is first so /api/entities/src_ip/{value} is one address (anything else is 400).
 # It is TEST-NET-2, the same documentation range the demo uses. A user or host of that
 # string is still an empty entity, which is 200.
-GROUP_SAMPLES = ["203.0.113.1", "1", "brute_force_ip", "login_lockout_threshold", "md", "0123456789abcdef", "2026-01-01"]
+GROUP_SAMPLES = ["203.0.113.1", "1", "brute_force_ip", "login_lockout_threshold", "md", "0123456789abcdef", "2026-01-01", "revoke"]
+# Read routes that answer 400 without parameters.
+QUERIES = {"/api/playback": "?start=2026-01-01T00:00:00Z&end=2026-01-02T00:00:00Z",
+           "/api/endpoints/process/search": "?host=web01&q=bash"}
 # Non-GET routes a viewer may call.
-VIEWER_POSTS = {"/api/auth/login", "/api/auth/mfa", "/api/auth/logout", "/api/auth/demo"}  # login steps are public
+VIEWER_POSTS = {"/api/auth/login", "/api/auth/mfa", "/api/auth/logout", "/api/auth/demo",  # login steps are public
+                "/api/auth/password"}  # anyone may change their own password
 
 
 def sample_path(pattern):
@@ -77,7 +81,7 @@ class ViewerAccessTests(ServerTestCase):
                 continue
             path = sample_path(pattern)
             with self.subTest(path=path, role=role):
-                status, ctype, _ = self.get_raw(self.viewer, path)
+                status, ctype, _ = self.get_raw(self.viewer, path + QUERIES.get(path, ""))
                 if role in ("public", "viewer"):
                     self.assertEqual(status, 200, path)
                 else:

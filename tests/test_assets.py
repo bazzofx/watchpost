@@ -4,7 +4,6 @@ import json
 import sqlite3
 import unittest
 from datetime import timedelta
-from pathlib import Path
 
 from tests.helpers import app_source, ServerTestCase
 from watchpost import assets

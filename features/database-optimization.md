@@ -29,7 +29,8 @@ expected impact of each remaining item. All numbers are from the same host used 
   never the chosen seek index:
   - `idx_events_user(user, ts)` — all user equality uses `COLLATE NOCASE` → covered by `idx_events_user_nocase`
   - `idx_events_host(host, ts)` — all host equality uses `COLLATE NOCASE` → covered by `idx_events_host_nocase`
-  - `idx_events_batch_nocase(batch_id COLLATE NOCASE, ts)` — batch reads are exact → covered by `idx_events_batch`
+  - (`idx_events_batch_nocase` was also dropped here, then restored: the Events filter and Hunt compare
+    `batch_id` with `COLLATE NOCASE` and scanned every event without it.)
 - Added idempotent `DROP INDEX IF EXISTS` in `init_schema` so existing databases migrate in place.
 - Kept `SCHEMA_VERSION = 15` (multiple tests pin it); index pruning is a startup-maintenance action.
 - Events table now has **17 indexes** (was 20).

@@ -48,8 +48,8 @@ product; Sigma rules and promoted searches add your own.
 
 **Change request**
 A proposed change (rule change, tuning exception, suppression window, Sigma
-import, promoted search, asset edit, or security setting) that a second admin
-must approve.
+import, promoted search, asset edit, or security setting) that an admin
+must approve before it applies.
 
 **Backtest**
 A replay of a proposed rule-parameter change over stored events, reporting

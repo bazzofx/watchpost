@@ -226,7 +226,7 @@ WATCHED = {
     "wp_systemd": ["/etc/systemd/system/"],
     "wp_audit_config": ["/etc/audit/"],
     "wp_security_config": ["/etc/security/"],
-    "wp_firewall_config": ["/etc/ufw/", "/etc/iptables/"],
+    "wp_firewall_config": ["/etc/ufw/"],   # /etc/iptables/ ships commented out
     "wp_loader_persistence": ["/etc/ld.so.preload"],
 }
 

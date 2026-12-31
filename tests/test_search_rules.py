@@ -349,13 +349,16 @@ class PromoteWorkflowTests(ServerTestCase):
         status, change, _ = analyst.post(f"/api/rules/{RULE_ID}/search-sample",
                                          {"sample": GOOD_SAMPLE, "reason": "fixed sample"})
         self.approve(admin, change)
-        self.assertEqual(self.technique(admin, "T1190")["level"], "mapped")
+        # Built-in web rules already validate T1190; the disabled search rule must not be among its proofs.
+        proof = f"search_sample:{RULE_ID}"
+        self.assertNotIn(proof, self.technique(admin, "T1190")["scenarios"])
         status, change, _ = analyst.post(f"/api/rules/{RULE_ID}/proposals", {"enabled": True, "reason": "turn it on"})
         self.assertEqual(status, 201, change)
         self.approve(admin, change)
         self.assertTrue(self.rule(admin)["enabled"])
         t = self.technique(admin, "T1190")
-        self.assertEqual((t["level"], t["scenarios"]), ("validated", [f"search_sample:{RULE_ID}"]))
+        self.assertEqual(t["level"], "validated")
+        self.assertIn(proof, t["scenarios"])
         lab = next(r for r in admin.get("/api/noise-lab")[1]["rules"] if r["rule_id"] == RULE_ID)
         self.assertTrue(lab["sample"]["passes"])
 

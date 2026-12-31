@@ -94,7 +94,7 @@ This pair of views proves entity risk is a published formula with the arithmetic
 
 Click **Rules & review**.
 
-Read **How rules change** before any rule card. A rule change, a tuning exception, a suppression window, a Sigma import, a promoted search, and an asset edit that could lower severity all become a change request. A different admin has to approve it. The request is tested against labeled scenarios, and a rule-parameter change is also backtested on stored events. Two false positives with a shared cause can produce a suggested exclusion or threshold change. **Suggest improvements** and **Run evaluation** are not on this account.
+Read **How rules change** before any rule card. A rule change, a tuning exception, a suppression window, a Sigma import, a promoted search, and an asset edit that could lower severity all become a change request. An admin has to approve it; the same admin may propose and approve. The request is tested against labeled scenarios, and a rule-parameter change is also backtested on stored events. Two false positives with a shared cause can produce a suggested exclusion or threshold change. **Suggest improvements** and **Run evaluation** are not on this account.
 
 **Export rules (JSON)** downloads parameters and enabled flags. Detection logic stays in code, so an import can only retune rules this instance already has, and an import applies nothing until review. **Import** is absent. A Sigma rule, a documented subset, is the one path that adds logic: it is imported disabled and can be enabled only after its labeled sample passes.
 

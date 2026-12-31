@@ -136,7 +136,7 @@ class AlertQueueViewTests(unittest.TestCase):
         self.assertIn("storeAlertFilter(p.toString() || ALERT_QUEUE_ALL)", body)
         self.assertLess(body.index('id: "alert-filter"'), body.index('name: "status"'))
         self.assertIn("filterNote", body)
-        self.assertLess(body.index("filterNote"), body.index("list.map"))
+        self.assertLess(body.index("filterNote"), body.index("alertResultsTable(list"))
         css = read("style.css")
         self.assertIn("#alert-filter {", css)
         self.assertIn("#alert-filter-reset {", css)

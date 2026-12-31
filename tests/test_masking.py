@@ -17,13 +17,14 @@ import unittest
 import urllib.error
 from unittest import mock
 import urllib.request
+from datetime import timedelta
 from urllib.parse import quote
 
 from tests.helpers import VIEWER_PW, ServerTestCase
 from tests.pdfparse import ParsedPDF
 from watchpost import masking, server
 from watchpost.auth import create_user
-from watchpost.db import connect, init_schema
+from watchpost.db import connect, init_schema, iso, utcnow
 
 PSEUDO_USER = re.compile(r"user-[0-9a-f]{8}")
 PSEUDO_IP = re.compile(r"internal-[0-9a-f]{8}")
@@ -333,6 +334,10 @@ class MaskingServerTests(ServerTestCase):
             "/api/alerts": ["?status=open", "?limit=500"],
             "/api/changes": ["?status=approved", "?status=pending"],
         }
+        # Read routes that answer 400 without parameters: only the path with them is walked.
+        now = utcnow()
+        required = {"/api/playback": [f"?start={iso(now - timedelta(days=30))}&end={iso(now)}"],
+                    "/api/endpoints/process/search": ["?host=web01&q=dave", "?host=web01&q=10.0.1.23"]}
         walked = 0
         viewer_routes = [(p, fn, role) for m, p, fn, role, _ in server.ROUTES
                          if m == "GET" and role in ("public", "viewer")]
@@ -351,6 +356,8 @@ class MaskingServerTests(ServerTestCase):
             paths = self.fill(pattern, ids)
             base = pattern.pattern.strip("^$")
             paths += [base + q for q in extra.get(base, [])]
+            if base in required:
+                paths = [base + q for q in required[base]]
             for path in paths:
                 with self.subTest(path=path):
                     status, ctype, body = self.get_raw(self.viewer, path)

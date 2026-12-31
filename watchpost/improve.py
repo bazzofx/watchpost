@@ -304,7 +304,7 @@ def generate_suggestions(conn, actor="system:feedback"):
     return created
 
 
-# --- Change requests (two-person review) ------------------------------------------------
+# --- Change requests (reviewed changes) -------------------------------------------------
 
 def _validate_change(conn, kind, target, payload):
     if not isinstance(payload, dict):

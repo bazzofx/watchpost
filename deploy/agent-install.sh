@@ -213,10 +213,18 @@ log "API key accepted"
 # --- Install -----------------------------------------------------------------------------
 id -u "$SERVICE_USER" >/dev/null 2>&1 ||
     useradd --system --no-create-home --shell /usr/sbin/nologin --groups adm "$SERVICE_USER"   # adm can read /var/log
+put() {  # put MODE PATH [OWNER]: stdin to PATH. `install ... /dev/stdin PATH` fails over an existing PATH on Ubuntu 26.04.
+    local tmp
+    tmp="$(mktemp)"
+    cat >"$tmp"
+    install -m "$1" ${3:+-o "$3"} "$tmp" "$2" || { rm -f "$tmp"; die "could not write $2"; }
+    rm -f "$tmp"
+}
+
 install -m 0755 "$SRC/shipper.py" "$BIN"
 install -d -m 0750 -o "$SERVICE_USER" "$CONF" "$STATE"
 install -m 0644 "$SRC/ca.pem" "$CONF/ca.pem"
-printf '%s\n' "$KEY" | install -m 0600 -o "$SERVICE_USER" /dev/stdin "$CONF/token"
+printf '%s\n' "$KEY" | put 0600 "$CONF/token" "$SERVICE_USER"
 unset KEY
 
 install_packages() {  # Installs the Debian packages given. Never asks, so it also works in scripts.
@@ -265,7 +273,7 @@ if [ "$EGRESS" -eq 1 ]; then
     [ ${#missing[@]} -eq 0 ] || install_packages "${missing[@]}"
     systemctl enable --now auditd || true
     systemctl is-active --quiet auditd || warn "auditd is not running; outbound connections are logged without it"
-    install -m 0755 /dev/stdin "$EGRESS_BIN" <<'EOF'
+    put 0755 "$EGRESS_BIN" <<'EOF'
 #!/usr/bin/env bash
 # Logs new outbound connections to public IPv4 addresses in the kernel log. It blocks nothing.
 # Written by the Watchpost agent installer and run by watchpost-egress.service, because iptables and
@@ -368,7 +376,7 @@ if [ "$AUDIT" -eq 1 ]; then
     systemctl is-active --quiet auditd || die "auditd does not run; see: journalctl -u auditd -n 30"
     rules="$(audit_rules)"
     install -d -m 0750 "$AUDIT_DIR"
-    printf '%s\n' "$rules" | install -m 0640 /dev/stdin "$AUDIT_FILE"
+    printf '%s\n' "$rules" | put 0640 "$AUDIT_FILE"
     if auditctl -s 2>/dev/null | grep -qE '^enabled 2'; then
         warn "the audit rules are locked (-e 2): the new rules are used after a restart of the server"
     else

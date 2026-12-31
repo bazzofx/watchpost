@@ -20,7 +20,6 @@ from pathlib import Path
 
 from . import endpoints
 from . import process_learning
-from . import rules as rules_mod
 from . import web_rules
 from .db import iso, now_iso, parse_iso, row_to_dict
 from .diagnostics import record_error

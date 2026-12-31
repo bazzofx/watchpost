@@ -10,7 +10,8 @@ of the console.
 
 Detection rules are explainable functions over events. Because changing a rule
 can change what you detect, Watchpost routes every change through a
-**two-person review**: an analyst proposes, a different admin approves. This
+**change review**: an analyst or admin proposes, an admin approves (an admin
+may approve their own proposal). This
 view shows both sides — the current rules and the pending changes.
 
 **How to access**
@@ -69,14 +70,15 @@ findings as:
 
 A backtest cannot predict traffic you have not stored yet.
 
-## Change requests (two-person review)
+## Change requests
 
 The **Change requests** tab lists pending and recent proposals. Each row shows
 the **target** (rule, exception, suppression window, Sigma import, promoted
 search, asset, or security setting), the **change**, the **scenario impact
 (before → after)**, the proposer and the reviewer.
 
-- Analysts **propose**; a **different** admin approves or rejects.
+- Analysts and admins **propose**; an admin approves or rejects, including their
+  own proposals.
 - Approvals send the reviewer's **evidence digest**; if the evidence changed in
   the meantime, the approval is refused and the reviewer must look again.
 - Approving a change that loses a **labeled attack** or an **open alert**
@@ -111,7 +113,7 @@ windows stay visible; an admin can **End** a window early.
 The **Security settings** tab lists reviewed settings (for example lockout
 threshold and duration, `viewer_masking`, `playbook_automation`). Each has a
 value, its allowed range, and when it last changed. An admin can **Propose…**
-a new value; a different admin approves it. See
+a new value; an admin approves it. See
 [Security settings](../administration/security-settings.md).
 
 ## Evaluation history
@@ -136,7 +138,7 @@ improvements** runs fixed, transparent heuristics — for example, if ≥ 2 fals
 positives share an account that never appears in a true positive, it proposes
 excluding that account; otherwise it may propose a higher threshold. Each
 suggestion is scored against the labeled scenarios before and after, and goes
-through the same two-person review.
+through the same change review.
 
 ## Understanding the Results
 
@@ -156,8 +158,7 @@ through the same two-person review.
 
 ## Troubleshooting
 
-- **I can't approve my own change** — approval must come from a **different**
-  admin.
+- **I can't approve a change** — approving needs the admin role.
 - **Approval refused** — the evidence changed after you viewed it; re-open the
   change request and review the fresh evidence.
 - **No "Propose change" on a rule** — you are signed in as a viewer; proposals

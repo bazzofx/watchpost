@@ -5,7 +5,7 @@ code in rules.py and is not exported, so an import cannot add a rule or change h
 
 An import applies nothing. Each rule whose tuning differs from today's becomes an ordinary `rule_update`
 change request through improve.propose_change, with the same validation, backtest evidence, detection-loss
-gate and two-person review as a proposal made by hand.
+gate and change review as a proposal made by hand.
 """
 
 import json

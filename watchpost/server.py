@@ -366,7 +366,7 @@ def sources_health(req):
 
 @route("POST", "/api/sources/maintenance", role="admin")
 def maintenance_propose(req):
-    """Propose a maintenance window; it excuses silence only once a second admin approves it."""
+    """Propose a maintenance window; it excuses silence only once an admin approves it."""
     data = body_json(req)
     req.status = 201
     return improve.propose_change(req.conn, "maintenance_add", data.get("source"),
@@ -1678,7 +1678,7 @@ def _review_required(req, exc, proposal_route):
 
 
 # Edits that can only keep or raise alert severity apply here at once; the rest are refused with 409 and go
-# through /proposals and a second admin's review (assets.review_reasons decides which is which).
+# through /proposals and an admin's review (assets.review_reasons decides which is which).
 @route("POST", "/api/assets", role="admin")
 def asset_create(req):
     try:
@@ -1700,7 +1700,7 @@ def asset_update(req, asset_id):
 
 @route("POST", r"/api/assets/(\d+)/delete", role="admin")
 def asset_delete(req, asset_id):
-    """A delete always needs a second admin. Kept as a route so older clients get a pointer, not a 404."""
+    """A delete always needs an approved change request. Kept as a route so older clients get a pointer, not a 404."""
     assets.get_asset(req.conn, int(asset_id))  # an unknown asset is still a 404
     return _review_required(req, assets.ReviewRequired(assets.review_reasons(None, None)),
                             f"/api/assets/{asset_id}/proposals")
@@ -1787,7 +1787,7 @@ def agents(req):
 
 
 @route("POST", "/api/agents/settings", role="admin")
-def agent_settings(req):
+def agent_bundle_settings(req):
     return agent_bundle.save_settings(req.conn, req.app.config, body_json(req), req.user["username"])
 
 

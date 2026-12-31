@@ -4,8 +4,9 @@
 
 **Security settings** are a handful of reviewed configuration values that
 control behaviours such as account lockout, viewer data masking, and playbook
-automation. Because they are security-relevant, changing one needs a **two-
-person review**: an admin proposes, a different admin approves.
+automation. Because they are security-relevant, changing one goes
+through a **change request**: an admin proposes, then approves it (no second
+person is needed).
 
 **How to access**
 
@@ -31,7 +32,7 @@ The settings present depend on the build, but commonly include:
 1. As an admin, press **Propose…** on the setting.
 2. Enter a **New value** (within the allowed range) and a **Reason**.
 3. Press **Submit for review**. The proposal becomes a change request.
-4. A **different admin** approves or rejects it under **Rules & review →
+4. An **admin** (you may approve your own) approves or rejects it under **Rules & review →
    Change requests**. Approval applies the change and records it in the audit
    log.
 
@@ -63,4 +64,4 @@ identifies people. Analyst and admin responses are never masked.
 ## Troubleshooting
 
 - **I changed a setting but it did nothing** — it was probably still a pending
-  change request; another admin must approve it.
+  change request; approve it under **Rules & review → Change requests**.

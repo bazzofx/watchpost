@@ -61,8 +61,9 @@ CREATE INDEX IF NOT EXISTS idx_events_source_nocase ON events(source COLLATE NOC
 -- Outcome equality compares with COLLATE NOCASE (ASCII). Grouping by outcome stays exact.
 -- An outcome prefix uses this index too.
 CREATE INDEX IF NOT EXISTS idx_events_outcome_nocase ON events(outcome COLLATE NOCASE, ts);
--- Exact batch reads (ingest publish) use idx_events_batch. The COLLATE NOCASE batch index was
--- dropped (P2 item 6): ingest batch ids are stored lowercase hex, so an exact match is enough.
+-- Exact batch reads (ingest publish) use idx_events_batch. The Events filter and Hunt compare
+-- batch_id with COLLATE NOCASE, which needs this one; without it they scan every event.
+CREATE INDEX IF NOT EXISTS idx_events_batch_nocase ON events(batch_id COLLATE NOCASE, ts);
 
 CREATE TABLE IF NOT EXISTS ingest_batches (
     id TEXT PRIMARY KEY,
@@ -1166,11 +1167,9 @@ def init_schema(conn):
             "init_schema cannot run inside a transaction; executescript would commit it")
     conn.executescript(SCHEMA)
     # P2 item 6: drop redundant event indexes. Every user/host equality uses COLLATE NOCASE served by
-    # the *_nocase covering indexes, and batch ids are read by exact match (idx_events_batch). These
-    # three indexes were never the chosen seek index and only added write amplification.
+    # the *_nocase covering indexes, so these two only added write amplification.
     conn.execute("DROP INDEX IF EXISTS idx_events_user")
     conn.execute("DROP INDEX IF EXISTS idx_events_host")
-    conn.execute("DROP INDEX IF EXISTS idx_events_batch_nocase")
     for table, column, kind in ADDED_COLUMNS:
         _ensure_column(conn, table, column, kind)
     # A process or endpoint exception approved with no/0 expiry days never expires: its expires_at is NULL.

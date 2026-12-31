@@ -26,7 +26,7 @@ hunt.compile_query in SQL.
 Hunt fields the engine does not load (outcome, severity, batch_id) are refused, and so are time terms: the
 window replaces them. The rule's params are the compiled definition; only `threshold` and `window_seconds`
 are tunable through a reviewed rule_update. A new query means a new rule. Like an imported Sigma rule, it
-is added disabled through a two-person `search_add` change request and can be enabled only once its labeled
+is added disabled through a reviewed `search_add` change request and can be enabled only once its labeled
 sample passes: the malicious events must raise a finding and the benign look-alikes must raise none.
 """
 

@@ -1118,7 +1118,7 @@ def upgrade_stored_rules(conn):
             " FROM rules r LEFT JOIN sigma_rules s ON s.rule_id = r.id"
             " LEFT JOIN change_requests c ON c.id = s.change_request_id AND c.kind = 'sigma_add'"
             " AND c.status = 'approved' AND c.target = r.id AND c.reviewed_by = s.approved_by"
-            " AND c.proposed_by = s.imported_by AND c.proposed_by != c.reviewed_by WHERE r.id = ?", (rule_id,)
+            " AND c.proposed_by = s.imported_by WHERE r.id = ?", (rule_id,)
         ).fetchone()
         enabled = row["enabled"]
         note = "Recompiled from the approved Sigma source"

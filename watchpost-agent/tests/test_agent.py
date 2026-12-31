@@ -11,7 +11,7 @@ import main
 from agent import Agent
 from client import WatchpostError
 from config import Config, ConfigError
-from llm import ModelError, ModelUnavailable, Ollama, validate
+from llm import ModelError, Ollama, validate
 from state import State, iso, now
 
 SETTINGS = {

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from tests.helpers import ServerTestCase
 from tests.test_entities import ANCHOR, add_alert, add_event
+from watchpost.config import Config
 from watchpost.db import connect, init_schema
 from watchpost.server import DASHBOARD_ENTITIES, dashboard
 
@@ -37,7 +38,9 @@ class RiskyEntitiesOmittedTests(unittest.TestCase):
         self.addCleanup(self.conn.close)
 
     def board(self):
-        body = dashboard(SimpleNamespace(conn=self.conn))
+        app = SimpleNamespace(config=Config.from_env(db_path=":memory:"),
+                              agg_cache=SimpleNamespace(get=lambda key, compute: compute()))
+        body = dashboard(SimpleNamespace(conn=self.conn, app=app))
         return body["risky_entities_omitted"], [
             (row["kind"], row["value"], row["score"]) for row in body["risky_entities"]]
 

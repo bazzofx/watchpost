@@ -426,6 +426,5 @@ class NestedChildrenTests(unittest.TestCase):
     def test_no_el_child_list_is_nested_two_deep(self):
         # el() flattens one level, so `.map(x => [el(...), " "])` renders "[object HTMLSpanElement]"; use flatMap.
         import re
-        from pathlib import Path
         app = app_source()
         self.assertEqual(re.findall(r"\.map\(\([^)]*\) => \[el\(", app), [])

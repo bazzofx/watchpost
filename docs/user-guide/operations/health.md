@@ -57,7 +57,7 @@ status: **silent**, **late**, **healthy**, **learning**.
 
 - On a late or silent row, **Hunt its events** opens a 7-day hunt for that
   source and host.
-- **Maintenance windows** (admin proposes, second admin approves on the Rules
+- **Maintenance windows** (an admin proposes and approves, on the Rules
   page) excuse planned silence. An admin can **End now** a window early.
 - Silence is not trusted blindly: a source going quiet can be an outage, a
   blocked forwarder, or an idle host — it is a reason to look, not proof of

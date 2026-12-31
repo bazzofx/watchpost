@@ -14,7 +14,7 @@ own detections without writing Python code:
 Built-in rules cover common attacks, but every environment is different.
 Sigma rules let you reuse the community's detection content; a promoted saved
 search lets you alert on a pattern you already hunt for. Both go through the
-same two-person review as any other change.
+same change review as any other change.
 
 **Important limits**
 
@@ -41,7 +41,7 @@ The workflow:
    events, returning the compiled conditions, any warnings, the sample result,
    and a preview of findings. Nothing has been created.
 4. Press **Submit for review**. This creates a change request.
-5. A **different admin** approves it. The rule is added **disabled**.
+5. An **admin** approves it (you may approve your own). The rule is added **disabled**.
 6. Attach a labeled sample (see below), then enable the rule with a normal
    **Propose change…** — enabling is refused unless the stored sample passes.
 
@@ -76,7 +76,7 @@ sliding **window** of **W** minutes.
    - Optional **Labeled sample (JSON)** and a **Reason**.
 4. Press **Dry run** to preview findings on stored events, then **Submit for
    review**.
-5. A different admin approves; the rule is added disabled as
+5. An admin approves; the rule is added disabled as
    `search_<name>`.
 6. Attach/enable a labeled sample as above; `threshold` and `window_seconds`
    remain tunable through a normal proposal.
