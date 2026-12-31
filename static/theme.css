@@ -140,6 +140,7 @@ body.authed .view-bar a:not(.button):not(.chip) { padding: 6px 12px; border-radi
 #p-feed-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; flex: 1 1 100%; overflow: visible; }
 #p-feed-meta select, #p-feed-meta input { width: auto; margin: 0; padding: 3px 6px; min-height: 30px; font-size: 12px; }
 #p-feed-meta input[type="datetime-local"] { flex: 1 1 150px; max-width: 190px; }
+#p-feed-meta #feed-sev { margin-right: auto; }
 .pb-bar { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .pb-bar[hidden], #p-feed-meta [hidden] { display: none; }
 .pb-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

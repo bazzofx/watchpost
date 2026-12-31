@@ -549,17 +549,16 @@ SCENARIO_TECHNIQUES = {
     "port_sweep": ["T1046"],
     "impossible_travel": ["T1078", "T1133"],
     "privilege_escalation": ["T1078", "T1548.003"],
-    "cloud_new_principal": ["T1078.004", "T1098.001", "T1136.003"],
+    "cloud_new_principal": ["T1078.004", "T1098.001", "T1098.003", "T1136.003"],
     "exfiltration": ["T1530"],
-    "shadow_it": ["T1567"],
+    "shadow_it": ["T1567", "T1567.002"],
     "logging_disabled": ["T1562.008"],
     # Stopping a host's log forwarder blocks its events from reaching the SIEM.
     "log_source_stops": ["T1562.006"],
-    # A valid cloud account used from new infrastructure. Its CreateAccessKey is also T1098.001, but the rule
-    # that detects it does not map T1098.001, so the tag would prove nothing.
-    "admin_new_source": ["T1078.004"],
+    # A valid cloud account used from new infrastructure, which then adds a key and attaches a policy.
+    "admin_new_source": ["T1078.004", "T1098.001", "T1098.003"],
     # A server beaconing out to a never-seen address: the C2 / reverse-shell channel of a web-app compromise.
-    "server_egress_c2": ["T1048"],
+    "server_egress_c2": ["T1048", "T1071.001"],
     "account_creation": ["T1136.001", "T1548.003"],
 }
 for _name, _techniques in SCENARIO_TECHNIQUES.items():
@@ -751,11 +750,11 @@ def web_single_logins(day, rng):
 _WEB_ATTACKS = (
     (web_wordlist_walk, ["web_enumeration", "web_enumeration_hit"], "203.0.113.81", ["T1595.003"],
      "One IP walks 200 guessed paths and finds two."),
-    (web_request_flood, ["web_flood"], "203.0.113.85", ["T1499"], "One IP sends 900 requests in 15 seconds."),
-    (web_id_walk, ["web_id_enumeration"], "203.0.113.82", ["T1595.003"],
+    (web_request_flood, ["web_flood"], "203.0.113.85", ["T1499", "T1499.002"], "One IP sends 900 requests in 15 seconds."),
+    (web_id_walk, ["web_id_enumeration"], "203.0.113.82", ["T1595.003", "T1119"],
      "One IP reads 40 orders by counting up the id."),
     (web_exploit_probes, ["web_command_injection", "web_shell_access", "web_ssrf_attempt",
-                          "web_sensitive_path_hit"], "203.0.113.83", ["T1505.003"],
+                          "web_sensitive_path_hit"], "203.0.113.83", ["T1505.003", "T1552.005", "T1005"],
      "Command injection, a web shell, an internal fetch and a served database dump."),
     (web_login_guessing, ["web_login_bruteforce"], "203.0.113.84", ["T1110.001"],
      "25 refused web logins in 25 seconds."),
@@ -773,6 +772,44 @@ for _build, _rules, _ip, _techniques, _text in _WEB_ATTACKS:
 for _build, _rule in _WEB_LOOKALIKES:
     SCENARIOS[_build.__name__] = {"build": _build, "malicious": False, "expected": {}, "lookalike_of": _rule,
                                   "description": _build.__doc__}
+
+
+# --- Proof for the two techniques the scenarios above only approach (T1595.001, T1190). Outside
+# DEMO_SCENARIOS too, so the demo dataset is unchanged.
+
+def ip_block_scan(day, rng):
+    """One source tries the same ports on every address of a block, and the firewall denies each try."""
+    ip, start = "198.51.100.141", _at(day, 13, 5)
+    ports = [21, 22, 23, 80, 135, 139, 443, 445, 3306, 3389, 5900, 8080]
+    targets = [f"10.0.0.{n}" for n in range(1, 9)]
+    return [_event(start + timedelta(seconds=i), "ip_block_scan", "fw_deny", None, ip, host="fw01",
+                   message=f"[SYNTHETIC] firewall deny {ip} -> {target}:{port}/tcp", dest_ip=target, dest_port=port)
+            for i, (target, port) in enumerate((t, p) for t in targets for p in ports)]
+
+
+def web_app_exploit(day, rng):
+    """An injected command is answered with 200, and the web server account then starts a shell."""
+    ip = "203.0.113.86"
+    events = _web(day, 10, 40, "web_app_exploit", ip, [
+        ("GET", "/status?host=127.0.0.1%3Bid", 200), ("GET", "/status?host=127.0.0.1%3Bwhoami", 200)])
+    events.append(_event(_at(day, 10, 40, 2), "web_app_exploit", "process_start", "www-data", "10.0.0.10",
+                         message="[SYNTHETIC] process start: /bin/sh -c id (parent: web application)"))
+    return events
+
+
+SCENARIOS.update({
+    "ip_block_scan": {
+        "build": ip_block_scan, "malicious": True, "expected": {"firewall_port_sweep": "198.51.100.141"},
+        "techniques": ["T1595.001", "T1046"],
+        "description": "One source scans twelve ports on each of eight addresses in a block."},
+    "web_app_exploit": {
+        "build": web_app_exploit, "malicious": True, "expected": {"web_command_injection": "203.0.113.86"},
+        "techniques": ["T1190", "T1059.004"],
+        "description": "A command injected into a public web page runs: the request succeeds and a shell starts."},
+})
+
+# Normal activity imitates no one rule; it is the background for valid-account use.
+SCENARIOS["baseline"]["resembles"] = ["T1078"]
 
 
 def build(scenario_names=None, seed=7, now=None):

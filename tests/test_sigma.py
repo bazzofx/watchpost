@@ -9,7 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from watchpost import backtest
+from watchpost import backtest, improve, simulate
 from watchpost import rules as rules_mod
 from watchpost import sigma
 from watchpost.db import connect, init_schema, iso, now_iso, utcnow
@@ -600,6 +600,13 @@ class ImportWorkflowTests(ServerTestCase):
         self.assertEqual(next(r for r in result["rules"] if r["id"] == WEB_ID)["outcome"], "unchanged", result)
 
     def test_enable_needs_a_passing_sample_and_coverage_follows_it(self):
+        # Hide the built-in exploit scenario, so only the imported rule's sample can prove T1190.
+        improve._NOISE_LAB_CACHE.clear()
+        self.addCleanup(improve._NOISE_LAB_CACHE.clear)
+        patcher = patch.dict(simulate.SCENARIOS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        del simulate.SCENARIOS["web_app_exploit"]
         analyst, admin = self.client("analyst"), self.client("admin")
         self.approve(admin, self.import_rule(analyst)[1])
         status, data, _ = analyst.post(f"/api/rules/{WEB_ID}/proposals", {"enabled": True, "reason": "turn it on"})

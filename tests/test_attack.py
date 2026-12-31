@@ -21,7 +21,7 @@ class CatalogTests(unittest.TestCase):
     def test_catalog_only_holds_used_techniques(self):
         used = {t["id"] for r in rules.DEFAULT_RULES for t in r["techniques"]}
         self.assertEqual(set(attack.TECHNIQUES), used)
-        self.assertTrue(15 <= len(attack.TECHNIQUES) <= 25)
+        self.assertTrue(15 <= len(attack.TECHNIQUES) <= 40)
         with self.assertRaises(KeyError):
             attack.technique("T9999")
 
@@ -182,8 +182,15 @@ class ScenarioTechniqueTests(unittest.TestCase):
         levels = {t["id"]: t["level"] for t in result["techniques"]}
         by_id = {t["id"]: t for t in result["techniques"]}
         # web_scan probes and injects but never exploits; port_sweep hits one host, not IP blocks.
-        # T1048 is validated now: server_egress_c2 shows a real exfiltration/C2 channel (a server beaconing out).
-        self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, {"T1190", "T1595.001"})
+        self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, set())
+        self.assertEqual(by_id["T1190"]["scenarios"], ["web_app_exploit"])
+        self.assertEqual(by_id["T1595.001"]["scenarios"], ["ip_block_scan"])
+        # Without the two scenarios that prove them, both fall back to mapped and say why.
+        partial = {n: s for n, s in simulate.SCENARIOS.items() if n not in ("web_app_exploit", "ip_block_scan")}
+        result = attack.evidence(attack.coverage(engine.load_rules(conn, enabled_only=False), {}),
+                                 improve.noise_lab(conn)["rules"], partial)
+        by_id = {t["id"]: t for t in result["techniques"]}
+        self.assertEqual({i for i, t in by_id.items() if t["level"] != "validated"}, {"T1190", "T1059.004", "T1595.001"})
         self.assertIn("web_scanner detects web_scan, which probes and injects but never exploits",
                       by_id["T1190"]["why"])
         self.assertEqual(by_id["T1595.001"]["why"],
@@ -195,10 +202,10 @@ class ScenarioTechniqueTests(unittest.TestCase):
         layer = {t["techniqueID"]: t for t in attack.navigator_layer(result)["techniques"]}
         self.assertIn(by_id["T1190"]["why"], layer["T1190"]["comment"])
         self.assertNotIn("never exploits", layer["T1110"]["comment"])
-        self.assertEqual(len(attack.TECHNIQUES), 23)  # T1505.003 and T1499 came with the web rules
+        self.assertEqual(len(attack.TECHNIQUES), 31)
         self.assertEqual(result["summary"]["levels"],
-                         {"validated": len(attack.TECHNIQUES) - 2, "mapped": 2, "disabled": 0, "gap": 0})
-        # Each of those rules proves its technique with its own scenario, not by borrowing another rule's.
+                         {"validated": len(attack.TECHNIQUES) - 3, "mapped": 3, "disabled": 0, "gap": 0})
+        # (still the partial result) Each of those rules proves its technique with its own scenario, not by borrowing another rule's.
         self.assertEqual(by_id["T1685.002"]["scenarios"], ["logging_disabled"])
         self.assertEqual({r["id"]: r["proves"] for r in by_id["T1685.002"]["rules"]},
                          {"cloud_logging_disabled": ["logging_disabled"]})
@@ -419,16 +426,14 @@ class PersistedMappingTests(unittest.TestCase):
             self.assertNotIn(missing, ids)
             self.assertNotIn("sigma_sample:" + unknown, technique["scenarios"])
 
-        # The stock fixtures stay mapped-only; the one-host sweep stays proved.
-        self.assertEqual(by_id["T1190"]["level"], "mapped")
-        self.assertEqual(by_id["T1190"]["scenarios"], [])
-        self.assertIn("never exploits", by_id["T1190"]["why"])
+        # Imported rules add no proof: only the built-in exploit and block-scan scenarios do.
+        self.assertEqual((by_id["T1190"]["level"], by_id["T1190"]["scenarios"]), ("validated", ["web_app_exploit"]))
         # T1048 is validated now by the server-egress scenario, not mapped-only.
         self.assertEqual((by_id["T1048"]["level"], by_id["T1048"]["scenarios"]), ("validated", ["server_egress_c2"]))
-        self.assertEqual((by_id["T1595.001"]["level"], by_id["T1595.001"]["scenarios"]), ("mapped", []))
-        self.assertIn("never scans IP blocks", by_id["T1595.001"]["why"])
+        self.assertEqual((by_id["T1595.001"]["level"], by_id["T1595.001"]["scenarios"]),
+                         ("validated", ["ip_block_scan"]))
         self.assertEqual((by_id["T1530"]["level"], by_id["T1530"]["scenarios"]), ("validated", ["exfiltration"]))
-        self.assertEqual((by_id["T1046"]["level"], by_id["T1046"]["scenarios"]), ("validated", ["port_sweep"]))
+        self.assertEqual((by_id["T1046"]["level"], by_id["T1046"]["scenarios"]), ("validated", ["ip_block_scan", "port_sweep"]))
 
         layer = {t["techniqueID"]: t for t in attack.navigator_layer(result)["techniques"]}
         self.assertNotIn("T1562.008", layer)

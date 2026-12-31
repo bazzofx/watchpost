@@ -101,9 +101,9 @@ class CaseExportTests(ServerTestCase):
 
     def test_demo_case_copies_coverage_levels(self):
         graded = {row["id"]: row["level"] for row in self.analyst.get("/api/attack/coverage")[1]["techniques"]}
-        # T1048 is validated now (server_egress_c2); T1190 stays the mapped-only exemplar.
+        # T1048 is proved by server_egress_c2 and T1190 by web_app_exploit.
         self.assertEqual(graded["T1048"], "validated")
-        self.assertEqual(graded["T1190"], "mapped")
+        self.assertEqual(graded["T1190"], "validated")
         incident_id = None
         for summary in self.analyst.get("/api/incidents")[1]:
             detail = self.analyst.get(f"/api/incidents/{summary['id']}")[1]

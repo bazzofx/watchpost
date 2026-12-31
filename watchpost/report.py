@@ -55,6 +55,12 @@ ACTIONS = {
     "T1098.001": ["Revoke credentials or access keys added during the incident and rotate the rest."],
     "T1021": ["Restrict remote access between internal hosts to named jump hosts."],
     "T1021.004": ["Review SSH authorized_keys on reached hosts and restrict SSH to a bastion."],
+    "T1059": ["Check what the web or service account ran, end those processes and remove anything they left."],
+    "T1552": ["Rotate the credentials the host or instance role could read, and require IMDSv2 or block the "
+              "metadata address."],
+    "T1005": ["Remove the exposed file from the web root and treat every secret or record in it as disclosed."],
+    "T1119": ["Count the records the source read and require an ownership check on each object id."],
+    "T1071": ["Isolate the host and inspect the outbound web connections to the new address."],
     "T1530": ["Review object-level access logs for the storage involved and tighten bucket policies."],
     "T1567": ["Block the destination service and estimate the volume of data that left."],
     "T1048": ["Block the outbound destination and review egress rules for the source host."],

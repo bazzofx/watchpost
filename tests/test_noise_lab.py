@@ -37,6 +37,17 @@ class ScenarioTests(unittest.TestCase):
                 self.assertEqual(spec["expected"], {})
                 self.assertIn(spec["lookalike_of"], rules.RULE_FUNCTIONS)
 
+    def test_every_scenario_is_listed_under_an_attack_technique(self):
+        conn = connect(":memory:")
+        self.addCleanup(conn.close)
+        init_schema(conn)
+        engine.seed_rules(conn)
+        listed = {s["name"]: [t["id"] for t in s["attack"]] for s in improve.noise_lab(conn)["scenarios"]}
+        self.assertEqual([n for n, ids in listed.items() if not ids], [])
+        self.assertEqual(listed["ip_block_scan"], ["T1595.001", "T1046"])
+        self.assertEqual(listed["authorized_port_scan"], ["T1046", "T1595.001"])  # what it resembles
+        self.assertEqual(listed["baseline"], ["T1078"])
+
     def test_every_rule_has_a_lookalike(self):
         covered = {s["lookalike_of"] for s in simulate.SCENARIOS.values() if "lookalike_of" in s}
         self.assertEqual(covered, set(rules.RULE_FUNCTIONS))
@@ -375,7 +386,7 @@ class ShadowItTests(unittest.TestCase):
 
     def test_mapped_to_exfiltration_over_web_service(self):
         rule = next(r for r in rules.DEFAULT_RULES if r["id"] == "unsanctioned_cloud_service")
-        self.assertEqual([(t["id"], t["tactic"]) for t in rule["techniques"]], [("T1567", "Exfiltration")])
+        self.assertEqual([(t["id"], t["tactic"]) for t in rule["techniques"]], [("T1567", "Exfiltration"), ("T1567.002", "Exfiltration")])
 
     def test_cloudtrail_style_json_reaches_the_rule(self):
         record = {"eventTime": iso(utcnow() - timedelta(minutes=5)), "eventName": "PutObject",
@@ -746,7 +757,7 @@ process.stdout.write(JSON.stringify(noiseStripFacts(input)));
 
     def test_the_strip_is_above_the_scenario_list(self):
         page = function_body(self.app, "noiseLab")
-        self.assertLess(page.index("noiseStrip(lab.strip)"), page.index("The benign look-alikes"))
+        self.assertLess(page.index("noiseStrip(lab.strip)"), page.index("Scenarios and MITRE ATT&CK"))
         self.assertLess(page.index('el("h1", {}, "Noise lab")'), page.index("noiseStrip(lab.strip)"))
         self.assertIn('id: "noise-scenarios"', page)
         strip = function_body(self.app, "noiseStrip")

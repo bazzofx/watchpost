@@ -791,18 +791,13 @@ body[data-view="noise"] .lab-fig span {
   font-weight: 600;
 }
 body[data-view="noise"] #noise-scenarios table {
-  table-layout: fixed;
   width: 100%;
   min-width: 720px;
 }
-body[data-view="noise"] #noise-scenarios th:nth-child(1),
-body[data-view="noise"] #noise-scenarios td:nth-child(1) { width: 232px; }
-body[data-view="noise"] #noise-scenarios th:nth-child(2),
-body[data-view="noise"] #noise-scenarios td:nth-child(2) { width: 292px; }
-body[data-view="noise"] #noise-scenarios td:nth-child(1) code,
-body[data-view="noise"] #noise-scenarios td:nth-child(2) code { white-space: nowrap; }
+body[data-view="noise"] #noise-scenarios td:nth-child(1) code { white-space: nowrap; }
+body[data-view="noise"] #noise-scenarios td:nth-child(5) code { overflow-wrap: anywhere; }
 body[data-view="noise"] #noise-scenarios td:first-child { color: #fff; font-weight: 600; }
-body[data-view="noise"] #noise-scenarios td:nth-child(3) {
+body[data-view="noise"] #noise-scenarios td:nth-child(6) {
   color: var(--ink);
   line-height: 1.5;
 }
@@ -1552,6 +1547,8 @@ details.learn-item-body { display: block; }
 .proc-search input { flex: 1; min-width: 0; margin: 0; }
 .proc-found { max-height: 320px; overflow: auto; overflow-wrap: anywhere; }
 .proc-found:not(:empty) { margin-bottom: 12px; }
+#view .table-wrap.five-rows { overflow: auto; scrollbar-width: thin; margin-bottom: 12px; }
+.five-rows th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 .learn-scroll { max-height: 420px; overflow: auto; scrollbar-width: thin; padding-right: 4px; }
 .proc-all { margin-bottom: 8px; }
 .learn-view .tabs button.is-muted { filter: grayscale(1); opacity: .5; }

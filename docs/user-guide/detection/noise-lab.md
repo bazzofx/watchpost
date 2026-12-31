@@ -35,8 +35,13 @@ Click **Noise lab** in the **Detection** group.
   - A short **summary** sentence.
   - **Smoke test (N)** (analyst/admin) replays the rule's labeled scenarios and
     reports the results; **How to reproduce** shows the exact replay command.
-- **"The benign look-alikes"** — a table of each look-alike scenario, the rule
-  it was written for, and what happens.
+- **"Scenarios and MITRE ATT&CK"** — every scenario with its kind, its ATT&CK
+  techniques (each links to the technique panel), the rule it was written for,
+  what happens, and its own **Smoke test** button. A look-alike lists the
+  technique it resembles, which proves nothing.
+- The technique panel on the Coverage matrix lists the same scenarios and has a
+  **Smoke test (N)** button that replays them all.
+- A smoke test stores synthetic events and can raise alerts in this instance.
 
 ## Verdict meanings
 

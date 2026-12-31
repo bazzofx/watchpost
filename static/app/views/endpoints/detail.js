@@ -61,9 +61,10 @@ function endpointStepper(e) {
 }
 
 // One titled box holding a learning pool beside what was approved from it.
-function exceptionSectionCard({ id, title, icon, actions, leftPanel, rightPanel }) {
+function exceptionSectionCard({ id, title, icon, about, actions, leftPanel, rightPanel }) {
   return el("section", { class: "card exc-section", id, "aria-label": title },
     el("div", { class: "row card-head" }, el("h2", { class: "exc-title" }, lineIcon(icon), title), actions),
+    about ? el("p", { class: "muted" }, about) : null,
     el("div", { class: "exc-pair" }, leftPanel, rightPanel));
 }
 
@@ -95,7 +96,7 @@ function learningHeader(e) {
       el("button", { type: "button", class: "danger", onclick: () => removeEndpoint(e) }, "Remove endpoint")) : null);
 }
 
-const EXCEPTION_NOTE = "Hides matching findings of this rule for this endpoint only. Addresses on a threat list still alert.";
+const EXCEPTION_NOTE = "No alerts from this rule for matching connections on this endpoint. The logs are still saved. Addresses on a threat list still alert.";
 const exceptionTail = (e) => [
   el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
   expiryField(e.limits)];
@@ -114,7 +115,7 @@ function suggestionsCard(e) {
   const sync = () => {
     const picked = chosen();
     submit.disabled = !picked.length || picked.some((s) => !s.available);
-    submit.textContent = picked.length > 1 ? `Add ${picked.length} exceptions` : "Add exception";
+    submit.textContent = picked.length > 1 ? `Add ${picked.length} to whitelist` : "Add to whitelist";
     remove.disabled = !picked.length;
     remove.textContent = picked.length > 1 ? `Remove ${picked.length} from pool` : "Remove from pool";
     const risky = picked.some((s) => s.true_positives);
@@ -142,15 +143,15 @@ function suggestionsCard(e) {
     const f = new FormData(form);
     endpointAction(e.host, "/api/endpoints/exceptions", { host: e.host, origin: "suggested", reason: f.get("reason"), days: Number(f.get("days")),
       acknowledge_true_positive: confirmBox.firstChild.checked,
-      exceptions: chosen().map((s) => ({ rule_id: s.rule_id, conditions: s.conditions })) }, (r) => `${countText(r.created.length, "exception")} added`);
+      exceptions: chosen().map((s) => ({ rule_id: s.rule_id, conditions: s.conditions })) }, (r) => `${r.created.length.toLocaleString()} added to the whitelist`);
   });
   return el("div", { class: "card", id: "endpoint-suggestions" },
-    el("h2", {}, "Suggested exceptions"),
-    e.suggestions.length ? [el("p", { class: "muted" }, "Based on the pool and this endpoint's logs during learning. Tick what is normal and add it as an exception, or remove it from the pool."), form]
-      : el("p", { class: "muted" }, e.pool_counts.pending ? "No narrow exception fits the findings left in the pool. You can add one by hand below." : "Nothing left to decide in the pool."),
+    el("h2", {}, "Suggested whitelist entries"),
+    e.suggestions.length ? [el("p", { class: "muted" }, "Based on the pool and this endpoint's logs during learning. Tick what is normal and add it to the whitelist, or remove it from the pool."), form]
+      : el("p", { class: "muted" }, e.pool_counts.pending ? "No narrow whitelist entry fits the findings left in the pool. You can add one by hand below." : "Nothing left to decide in the pool."),
     e.suggestions_omitted ? el("p", { class: "muted" }, `${countText(e.suggestions_omitted, "other pattern")} not shown.`) : null,
     admin ? el("div", { class: "row review-done" }, readyButton(e, e.suggestions.length ? "ghost" : ""),
-      el("span", { class: "muted" }, e.pool_counts.pending ? `Clears the ${countText(e.pool_counts.pending, "finding")} without a decision. Your exceptions stay.` : "Every finding has a decision.")) : null);
+      el("span", { class: "muted" }, e.pool_counts.pending ? `Clears the ${countText(e.pool_counts.pending, "finding")} without a decision. Your whitelist stays.` : "Every finding has a decision.")) : null);
 }
 
 // `from` is a pool finding: the dialog opens with its rule chosen.
@@ -164,7 +165,7 @@ function endpointExceptionDialog(e, from = null, seed = null) {
   const filled = (label, name, attrs = {}) => el("label", {}, label, el("input", { name, ...attrs, value: seed?.[name] ?? null }));
   const error = el("p", { class: "error", role: "alert" });
   const form = el("form", {},
-    el("h2", {}, `Add exception: ${e.host}`),
+    el("h2", {}, `Add to connections whitelist: ${e.host}`),
     from ? el("p", {}, from.title) : null,
     el("p", { class: "muted" }, `${EXCEPTION_NOTE} Fill in at least one condition; all of them must match.`),
     el("label", {}, "Rule", rule),
@@ -173,7 +174,7 @@ function endpointExceptionDialog(e, from = null, seed = null) {
     filled("Source address or network", "src_ip", { class: "mono", maxlength: 64 }),
     filled("Account", "user", { maxlength: 256 }),
     exceptionTail(e), confirmBox, error,
-    el("div", { class: "row" }, el("button", { type: "submit" }, "Add exception"),
+    el("div", { class: "row" }, el("button", { type: "submit" }, "Add to whitelist"),
       el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -184,7 +185,7 @@ function endpointExceptionDialog(e, from = null, seed = null) {
     try {
       await api("/api/endpoints/exceptions", { method: "POST", body: { host: e.host, origin: "manual", reason: f.get("reason"), days: Number(f.get("days")),
         acknowledge_true_positive: confirmBox.firstChild.checked, exceptions: [{ rule_id: f.get("rule_id"), conditions }] } });
-      $("#modal").close(); toast("Exception added"); guarded(() => endpointDetail(e.host));
+      $("#modal").close(); toast("Added to the whitelist"); guarded(() => endpointDetail(e.host));
     } catch (err) {
       error.textContent = err.message;
       if (err.status === 409 && /true positive/.test(err.message)) confirmBox.hidden = false;
@@ -211,8 +212,8 @@ async function raiseSelected(e, ids) {
   guarded(() => endpointDetail(e.host));
 }
 
-// Lists only what still waits for a decision, and only while learning runs. Excepted findings are under
-// Approved exceptions; after learning, what is left is handled by Suggested exceptions and Mark as ready.
+// Lists only what still waits for a decision, and only while learning runs. Whitelisted findings are under
+// Whitelisted connections; after learning, what is left is handled by Suggested whitelist entries and Mark as ready.
 function poolPanel(e) {
   const open = e.stage === "learning" ? e.pool.filter((p) => p.status === "pending") : [];
   const waiting = e.stage === "learning" ? e.pool_counts.pending : 0;
@@ -244,14 +245,14 @@ function poolPanel(e) {
 }
 
 const NO_EXCEPTION_ICON = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM5.6 5.6l12.8 12.8";
-const SCOPE_CHIPS = [["Endpoint only", "What these exceptions cover"], ["Rule-wide", "Set on the Rules page, not here"],
-  ["Global", "Process exceptions can apply to every server"]];
+const SCOPE_CHIPS = [["Endpoint only", "What these whitelist entries cover"], ["Rule-wide", "Set on the Rules page, not here"],
+  ["Global", "Process log exclusions can apply to every server"]];
 
 function endpointExceptionsPanel(e) {
   const active = e.exceptions.filter((x) => x.active), past = e.exceptions.length - active.length;
   return el("div", { class: "exc-panel", id: "endpoint-exceptions" },
-    el("div", { class: "row card-head" }, el("h3", {}, `Approved exceptions (${active.length})`),
-      can("admin") ? el("button", { type: "button", class: "ghost", onclick: () => endpointExceptionDialog(e) }, "+ Add exception") : null),
+    el("div", { class: "row card-head" }, el("h3", {}, `Whitelisted connections (${active.length})`),
+      can("admin") ? el("button", { type: "button", class: "ghost", onclick: () => endpointExceptionDialog(e) }, "+ Add to whitelist") : null),
     el("p", { class: "muted" }, EXCEPTION_NOTE),
     active.length ? el("ul", { class: "learn-items learn-scroll" }, active.map((x) => el("li", {},
       el("div", { class: "learn-item-body" },
@@ -259,15 +260,16 @@ function endpointExceptionsPanel(e) {
         el("small", {}, x.rule_name || x.rule_id),
         el("small", { class: "muted" }, `${x.reason}. Added by ${x.created_by}${x.origin === "suggested" ? " (suggested)" : ""}, ${x.expires_at ? `expires ${fmtTime(x.expires_at).slice(0, 10)}` : "never expires"}`)),
       pill("Endpoint only", "tag"),
-      can("admin") ? el("button", { type: "button", class: "ghost", "aria-label": `Remove exception ${conditionText(x.conditions)}`,
-        onclick: () => endpointAction(e.host, `/api/endpoints/exceptions/${x.id}/revoke`, {}, "Exception removed") }, "Remove") : null)))
+      can("admin") ? el("button", { type: "button", class: "ghost", "aria-label": `Remove from whitelist: ${conditionText(x.conditions)}`,
+        onclick: () => endpointAction(e.host, `/api/endpoints/exceptions/${x.id}/revoke`, {}, "Removed from the whitelist") }, "Remove") : null)))
       : el("div", { class: "learn-empty" }, lineIcon(NO_EXCEPTION_ICON),
-        el("p", {}, "No exceptions configured for this endpoint"),
+        el("p", {}, "Nothing is whitelisted on this endpoint"),
         el("div", { class: "row" }, SCOPE_CHIPS.map(([name, about]) => el("span", { class: "pill tag", title: about }, name)))),
-    past ? el("p", { class: "muted" }, `${countText(past, "earlier exception")} expired or removed; the audit log keeps them.`) : null);
+    past ? el("p", { class: "muted" }, `${countText(past, "earlier whitelist entry", "earlier whitelist entries")} expired or removed; the audit log keeps them.`) : null);
 }
 
-const connectionSection = (e) => exceptionSectionCard({ id: "connection-exceptions", title: "Connection Exceptions", icon: CONNECTION_ICON,
+const connectionSection = (e) => exceptionSectionCard({ id: "connection-exceptions", title: "Connections Whitelist", icon: CONNECTION_ICON,
+  about: "Whitelisting stops alerts, such as for a new external destination. The connections are still logged and saved.",
   leftPanel: poolPanel(e), rightPanel: endpointExceptionsPanel(e) });
 
 // What the endpoint's audit log reported. Only drawn for an endpoint that sends one.
@@ -279,15 +281,15 @@ function endpointAuditCard(e) {
   return el("div", { class: "card endpoint-audit" }, el("h2", {}, "Audit events"),
     el("p", { class: "muted" }, total ? `${total.toLocaleString()} in the last 24 hours, by operation. Select one to hunt its events.`
       : "Nothing in the last 24 hours. The newest ones are below."),
-    total ? table(["Operation", "Category", "Events 24h", "Failed"], audit.operations.map((o) => ({ cells: [
-      el("a", { href: hunt(o) }, o.operation), o.category ?? "—", { num: o.events.toLocaleString() }, { num: o.failed.toLocaleString() }] }))) : null,
-    el("h3", {}, "Latest audit events"),
-    table(["Time", "Severity", "Operation", "User", "File or command"],
+    total ? fiveRows(table(["Operation", "Category", "Events 24h", "Failed"], audit.operations.map((o) => ({ cells: [
+      el("a", { href: hunt(o) }, o.operation), o.category ?? "—", { num: o.events.toLocaleString() }, { num: o.failed.toLocaleString() }] })))) : null,
+    el("h3", {}, "Newest first"),
+    fiveRows(table(["Time", "Severity", "Operation", "User", "File or command"],
       audit.recent_events.map((x) => ({ id: x.id,
       menu: (row) => RadialMenus.event({ ...x, host: e.host, message: x.cmdline || x.file_path || x.exe || x.operation }, row), cells: [stamp(x.ts), sev(x.severity),
         el("span", {}, x.operation, x.outcome === "failure" ? [" ", pill("failed", "st-failing")] : null),
         el("span", {}, x.user ?? "—", x.effective_user && x.effective_user !== x.user ? el("small", { class: "muted" }, ` as ${x.effective_user}`) : null),
         el("div", {}, el("code", { class: "audit-target" }, x.file_path || x.cmdline || x.exe || "—"),
           el("button", { type: "button", class: "event-details ghost", "aria-haspopup": "dialog", "aria-label": `View details for event #${x.id}` }, "View details"))] })),
-      (r, row) => guarded(() => eventDialog(r.id, row)), "endpoint-audit-events"));
+      (r, row) => guarded(() => eventDialog(r.id, row)), "endpoint-audit-events")));
 }

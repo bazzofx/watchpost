@@ -456,17 +456,17 @@ RULES = [
           "Fires when one source IP requests at least `distinct_values` different values of one query parameter "
           "or numeric path segment within `window_seconds`, whatever the answers (OWASP A01). "
           "`ignore_params` lists parameters that change normally, such as paging.",
-          ("T1595.003",), "medium",
+          ("T1595.003", "T1119"), "medium",
           {"distinct_values": 20, "window_seconds": 300,
            "ignore_params": ["_", "t", "ts", "v", "cb", "page", "offset", "limit"]}),
     _rule("web_flood", "Request flood from one IP",
           "Fires when one source IP sends at least `requests` web requests within `window_seconds`, counting "
           "requests that were aggregated and not stored one by one. Denial of service or an aggressive tool.",
-          ("T1499",), "medium", {"requests": 600, "window_seconds": 60}),
+          ("T1499", "T1499.002"), "medium", {"requests": 600, "window_seconds": 60}),
     _rule("web_command_injection", "Command, NoSQL or template injection attempt",
           "Fires when a request's query string holds one of `patterns` (OWASP A03). SQL injection and script "
           "tags are already classified as scanning. Request bodies are not in access logs.",
-          ("T1190",), "high",
+          ("T1190", "T1059.004"), "high",
           {"patterns": [";id", ";cat", ";ls", ";whoami", ";uname", ";wget", ";curl", ";nc", "|id", "|cat",
                         "|whoami", "|sh", "|bash", "&&id", "&&whoami", "&&cat", "`id`", "`whoami`", "$(",
                         "/bin/sh", "/bin/bash", "cmd.exe", "powershell", "[$ne]", "[$gt]", "[$regex]", "[$where]",
@@ -483,14 +483,14 @@ RULES = [
     _rule("web_ssrf_attempt", "Server-side request forgery attempt",
           "Fires when a query value is a URL to a loopback, private or link-local address or a name in "
           "`internal_hosts`, or starts with a scheme in `url_schemes` (OWASP A10).",
-          ("T1190",), "high",
+          ("T1190", "T1552.005"), "high",
           {"internal_hosts": ["localhost", "metadata.google.internal"], "url_schemes": ["file:", "gopher:", "dict:"],
            "window_seconds": 300}),
     _rule("web_sensitive_path_hit", "Sensitive path served",
           "Fires when a request for one of `sensitive_paths` is answered with 2xx or 3xx (OWASP A01, A05). An "
           "entry starting with /. matches that segment anywhere, another starting with / matches from the site "
           "root, and any other entry matches the end of the path. Add your own administrators to `ignore_ips`.",
-          ("T1595.003",), "medium",
+          ("T1595.003", "T1005"), "medium",
           {"sensitive_paths": ["/.env", "/.git", "/.svn", "/.aws", "/.ssh", "/.htpasswd", "/backup", "/admin",
                                "/config", "/server-status", "/phpinfo.php", ".bak", ".old", ".sql", ".zip",
                                ".tar.gz"],

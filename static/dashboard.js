@@ -34,6 +34,10 @@ function mapSeverityVisible(severity, severities) {
   return severities.includes(severity === "info" ? "low" : severity);
 }
 
+// The Live event stream's own filter: the lowest severity of log event it lists. Alerts and incidents ignore it.
+const FEED_FILTERS = [["info", "All severities"], ["low", "Low and up"], ["medium", "Medium and up"],
+  ["high", "High and up"], ["critical", "Critical only"]];
+
 // ---------- small helpers ----------
 function svgNode(markup) {
   const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
@@ -352,6 +356,7 @@ const LiveFeed = {
 const Live = {
   es: null, mode: "off", timers: {}, errors: 0, opened: false, subscribers: 0,
   lastEventId: 0, epm: [], summary: null, incidents: { state: "loading" }, health: {}, healthStatus: null,
+  incidentMark: Infinity, announced: new Set(),   // highest incident id at first load, and those listed since
   story: undefined,
 
   start() {
@@ -369,6 +374,8 @@ const Live = {
     for (const t of Object.values(this.timers)) { clearInterval(t); clearTimeout(t); }
     this.timers = {};
     this.summaryRequest = null;
+    this.incidentMark = Infinity;
+    this.announced.clear();
     this.setMode("off");
   },
 
@@ -382,7 +389,7 @@ const Live = {
     on("hello", () => { this.opened = true; this.errors = 0; this.stopPolling(); this.setMode("live"); });
     on("event", (d) => this.onEvents(d.events || [], d.count || 0));
     on("alert", (a) => this.onAlert(a));
-    on("incident", () => this.refreshIncidents());
+    on("incident", (i) => this.onIncident(i));
     on("health", (h) => this.onHealth(h));
     on("heartbeat", (h) => { this.subscribers = h.subscribers; if (Dash.mounted) Dash.renderHealth(); });
     on("resync", () => { this.refreshSummary(); this.refreshIncidents(); });
@@ -451,6 +458,14 @@ const Live = {
     if (Dash.mounted && a.change === "created") Dash.alertRow(a);
     this.scheduleRefresh();
   },
+  // The stream repeats an incident each time it changes; only one opened since the page loaded gets a row.
+  onIncident(i) {
+    if (i.id > this.incidentMark && !this.announced.has(i.id)) {
+      this.announced.add(i.id);
+      if (Dash.mounted) Dash.incidentRow(i);
+    }
+    this.refreshIncidents();
+  },
   onHealth(h) {
     Object.assign(this.health, h.checks || {});
     if (!h.partial && h.status) this.healthStatus = h.status;
@@ -488,6 +503,9 @@ const Live = {
     if (!state.user) return;
     const r = await optional("/api/incidents");
     this.incidents = r.state === "ok" ? { state: "ok", list: normIncidents(r.data) } : r;
+    if (r.state === "ok" && this.incidentMark === Infinity) {
+      this.incidentMark = Math.max(0, ...this.incidents.list.map((i) => i.id));
+    }
     this.renderStrip();
     if (Dash.mounted) Dash.renderBoard();
   },
@@ -565,6 +583,7 @@ const Dash = {
   mounted: false, data: null, coverage: { state: "loading" }, details: null,
   queue: [], feedCount: 0, paused: false, mapView: null, lastMapEvent: null, mapSize: null, timers: {}, observer: null,
   views: [], viewsError: "", currentView: null, severities: DASH_FILTERS.all, layout: DASH_LAYOUTS.full,
+  feedMin: "info",   // kept while the console is open
 
   mount() {
     this.unmount();
@@ -575,12 +594,17 @@ const Dash = {
     this.mapView = new AttackMapView();
     this.feedCount = 0;
     const pause = el("button", { class: "mini ghost", id: "feed-pause", type: "button", "aria-pressed": "false", onclick: () => this.togglePause() }, "Pause");
-    const playback = globalThis.Playback?.mount();   // range and Replay beside Pause, progress above the stream
+    const playback = this.playback = globalThis.Playback?.mount();   // range and Replay beside Pause, progress above the stream
+    const only = el("select", { id: "feed-sev", "aria-label": "Filter the stream by event severity",
+      title: "Events below this severity are hidden. Alerts and incidents always show." },
+      ...FEED_FILTERS.map(([value, label]) => el("option", { value }, label)));
+    only.value = this.feedMin;
+    only.addEventListener("change", () => { this.feedMin = only.value; this.applySeverity(); this.loadStored(); });
     render(el("div", { class: "view-bar", id: "dashboard-view-bar", hidden: true }),
       el("div", { id: "dash-empty", hidden: true }),
       el("div", { class: "soc", id: "soc", hidden: true },
       this.mapView.card,
-      panel("p-feed", "Live event stream", [el("span", { class: "muted", id: "feed-poll", hidden: true }), el("span", { class: "muted", id: "feed-rate" }), ...(playback?.before || []), pause, ...(playback?.after || [])],
+      panel("p-feed", "Live event stream", [el("span", { class: "muted", id: "feed-poll", hidden: true }), el("span", { class: "muted", id: "feed-rate" }), only, ...(playback?.before || []), pause, ...(playback?.after || [])],
         playback?.bar,
         el("div", { class: "feed-head" }, el("span", {}, "Time"), el("span", {}, "Sev"), el("span", {}, "Event")),
         el("p", { class: "empty-note feed-filter-empty", role: "status" }, "No matching events."),
@@ -794,7 +818,29 @@ const Dash = {
     for (const severity of SEV_ORDER) {
       // Info goes with low, as on the map: most server logs are info, so hiding it empties the stream.
       const shown = mapSeverityVisible(severity, this.severities);
-      for (const node of soc.querySelectorAll(`.sev-${severity}`)) node.hidden = !shown;
+      for (const node of soc.querySelectorAll(`.sev-${severity}`)) {
+        if (!node.closest("#feed")) node.hidden = !shown;
+        else if (node.classList.contains("fr")) {
+          // Alert and incident rows override both the saved view's filter and the stream's own.
+          node.hidden = !node.classList.contains("alert-row")
+            && !(shown && SEV_RANK[severity] >= SEV_RANK[this.feedMin]);
+        }
+      }
+    }
+  },
+  // Keeps the newest FEED_MAX event rows, plus older ones the filter still shows until there are FEED_MAX
+  // of those. Alert and incident rows are counted apart, so events never push them out. Run after applySeverity.
+  trimFeed(feed) {
+    let events = 0, shown = 0, raised = 0;
+    for (const row of [...feed.children]) {
+      if (row.classList.contains("alert-row")) {
+        if (++raised > FEED_MAX) row.remove();
+        continue;
+      }
+      const wanted = !row.hidden && shown < FEED_MAX;
+      if (wanted) shown++;
+      if (!wanted && (events >= FEED_MAX || !row.hidden)) row.remove();
+      events++;
     }
   },
   applyView() {
@@ -948,6 +994,39 @@ const Dash = {
       : [el("p", { class: "empty-note" }, "No events received yet.")]));
     this.feedCount = list.length || 1;
     this.applySeverity();
+    this.loadStored();
+  },
+  // The newest rows only reach back a few minutes, so the chosen period's alerts, incidents and events
+  // matching the filter are read from the server and merged in by time.
+  async loadStored() {
+    if (!this.mounted || this.replayRows || !state.user) return;
+    const request = this.stored = (this.stored || 0) + 1;
+    const { start, end } = this.playback?.window() || { start: Date.now() - 24 * 3600000, end: null };
+    const inPeriod = (at) => Date.parse(at) >= start && (!end || Date.parse(at) <= end);
+    const query = new URLSearchParams({ limit: FEED_MAX, start: new Date(start).toISOString(),
+      severity: SEV_ORDER.filter((s) => SEV_RANK[s] >= SEV_RANK[this.feedMin]).join(",") });
+    if (end) query.set("end", new Date(end).toISOString());
+    const [events, alerts, incidents] = await Promise.all([
+      this.feedMin === "info" ? null : optional(`/api/events?${query}`),   // "All" already lists the newest
+      optional("/api/alerts?limit=500"), optional("/api/incidents?limit=500")]);
+    const feed = $("#feed");
+    if (!feed || request !== this.stored || this.replayRows) return;
+    const list = (r) => (r?.state === "ok" && Array.isArray(r.data) ? r.data : []).filter((x) => inPeriod(x.last_seen));
+    this.mergeRows(feed, [
+      ...((events?.state === "ok" && events.data.events) || []).map((e) => this.feedRow(e, false)),
+      ...list(alerts).map((a) => this.alertElement(a)),
+      ...list(incidents).map((i) => this.incidentElement(i))]);
+  },
+  // Adds the rows that are not listed yet and puts the stream in time order, newest first.
+  mergeRows(feed, rows) {
+    const byKey = new Map();
+    for (const row of [...feed.querySelectorAll(".fr"), ...rows]) {
+      if (!byKey.has(row.dataset.key)) byKey.set(row.dataset.key, row);
+    }
+    if (!byKey.size) return;
+    feed.replaceChildren(...[...byKey.values()].sort((a, b) => Date.parse(b.dataset.at) - Date.parse(a.dataset.at)));
+    this.applySeverity();
+    this.trimFeed(feed);
   },
   enqueue(events) {
     if (this.replayRows) return;   // the stream is showing a replay; it is refilled on return
@@ -973,8 +1052,8 @@ const Dash = {
       this.pulse(e);
     }
     this.feedCount += take;
-    while (feed.childElementCount > FEED_MAX) feed.lastElementChild.remove();
     this.applySeverity();
+    this.trimFeed(feed);
   },
   feedRow(e, fresh) {
     const s = sevOf(e.severity);
@@ -984,21 +1063,32 @@ const Dash = {
       e.src_ip ? el("code", {}, e.src_ip) : null,
       e.src_ip && target ? el("span", { class: "arrow" }, "→") : null,
       target ? el("span", { class: "fu" }, target) : null) : null;
-    return el("div", { class: `fr sev-${s}${fresh ? " new" : ""}`, title: msg },
+    return el("div", { class: `fr sev-${s}${fresh ? " new" : ""}`, title: msg, "data-key": `e${e.id}`, "data-at": e.ts },
       el("span", { class: "ft" }, clock(e.ts)),
       sevTag(s),
       el("span", { class: "fy" }, el("span", { class: "fn" }, e.event_type)),
       el("span", { class: "fd" }, route, msg ? el("span", { class: "fm" }, msg) : null));
   },
-  alertRow(a) {
+  alertElement(a) { return this.raisedElement(a, `a${a.id}`, `#alerts/${a.id}`, `Alert · ${a.rule_id}`); },
+  incidentElement(i) { return this.raisedElement(i, `i${i.id}`, `#incidents/${i.id}`, `Incident #${i.id}`); },
+  raisedElement(item, key, href, note) {
+    return el("a", { class: `fr alert-row sev-${sevOf(item.severity)}`, href, title: `${item.title} · ${fmtTime(item.last_seen)}`,
+      "data-key": key, "data-at": item.last_seen },
+      el("span", { class: "ft" }, clock(item.last_seen)), sevTag(item.severity),
+      el("span", { class: "fy" }, el("span", { class: "fn" }, item.title)),
+      el("span", { class: "fd" }, el("span", { class: "fm" }, note)));
+  },
+  alertRow(a) { this.raisedRow(this.alertElement(a)); },
+  incidentRow(i) { this.raisedRow(this.incidentElement(i)); },
+  raisedRow(row) {
     const feed = $("#feed");
     if (!feed || this.replayRows) return;
-    const row = el("a", { class: `fr alert-row sev-${sevOf(a.severity)} new`, href: `#alerts/${a.id}` },
-      el("span", { class: "ft" }, clock(a.last_seen)), sevTag(a.severity),
-      el("span", { class: "fy" }, el("span", { class: "fn" }, a.title)),
-      el("span", { class: "fd" }, el("span", { class: "fm" }, a.rule_id)));
+    row.classList.add("new");
+    feed.querySelector(`[data-key="${row.dataset.key}"]`)?.remove();
+    feed.querySelector(".empty-note")?.remove();
     feed.prepend(row);
     this.applySeverity();
+    this.trimFeed(feed);
     const p = $("#p-feed");
     if (p) { p.classList.remove("flash"); void p.offsetWidth; p.classList.add("flash"); }
   },

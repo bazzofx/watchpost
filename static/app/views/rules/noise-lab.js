@@ -153,6 +153,39 @@ function noiseSmokeRow(name, r) {
     el("span", {}, `accepted ${r.accepted}, rejected ${r.rejected} · alerts ${alerts} · detection ${d.status}${d.error ? ` (${d.error})` : ""}`));
 }
 
+// ATT&CK ids of a scenario, each a link to its technique panel. `attack` is absent until the server restarts.
+function attackLinks(scenario) {
+  const list = scenario.attack || [];
+  if (!list.length) return el("span", { class: "muted" }, "none");
+  return el("span", { class: "tokens" }, list.map((t) => el("a", { href: `#matrix/${t.id}`, title: `${t.name} (${t.tactic})` },
+    el("code", {}, t.id))));
+}
+
+// Replays the named scenarios one by one and lists what each raised. An attack should raise alerts.
+function smokeRunner(names, label) {
+  const out = el("div", { class: "nr-smoke-out", "aria-live": "polite" });
+  const button = el("button", { class: "ghost", type: "button", disabled: !can("analyst"),
+    title: can("analyst") ? "Replay into this instance as synthetic events and run detection" : "Analyst role required" },
+    label);
+  button.addEventListener("click", () => guarded(async () => {
+    button.disabled = true;
+    out.replaceChildren();
+    try {
+      for (const name of names) {
+        out.append(noiseSmokeRow(name, await api("/api/demo/simulate", { method: "POST", body: { scenario: name } })));
+      }
+      refreshBanner();
+    } catch (e) {
+      out.append(el("p", { class: "error", role: "alert" }, e.message));
+    } finally {
+      button.disabled = !can("analyst");
+    }
+  }));
+  return el("div", { class: "nr-smoke" }, button, out);
+}
+
+const scenarioKind = (s) => (s.malicious ? "Attack" : s.lookalike_of ? "Look-alike" : "Normal activity");
+
 async function noiseLab() {
   const lab = await readView("noise", () => api("/api/noise-lab"));
   if (!lab) return;
@@ -167,7 +200,7 @@ async function noiseLab() {
     pill(r.verdict, VERDICT_CLASS[r.verdict] || "st-rejected"),
     el("p", { class: "nr-read" }, r.summary),
     el("div", { class: "nr-test" }, noiseSmokeButton(r, lab), noiseRepro(r, lab))));
-  const lookalikes = lab.scenarios.filter((s) => s.lookalike_of);
+  const linked = lab.scenarios.filter((s) => (s.attack || []).length).length;
   render(
     el("h1", {}, "Noise lab"),
     noiseStrip(lab.strip),
@@ -177,8 +210,11 @@ async function noiseLab() {
       el("p", { class: "muted" }, "Recall measures attacks caught. Precision measures the share of detections that are attacks. This run uses current rules and approved exceptions (seed ", lab.seed, "). data_exfil_volume uses flat thresholds, so the nightly backup fires here until a tuning exception for the backup server is approved; only then is that one principal compared with its own history.")),
     el("div", { class: "card" }, el("h2", {}, "Rules against their look-alikes"),
       el("div", { class: "noise-rules" }, rules)),
-    el("div", { class: "card", id: "noise-scenarios" }, el("h2", {}, "The benign look-alikes"),
-      table(["Scenario", "Written for", "What happens"], lookalikes.map((s) => ({ cells: [
-        el("code", {}, s.name), el("code", {}, s.lookalike_of), s.description] })))),
+    el("div", { class: "card", id: "noise-scenarios" }, el("h2", {}, "Scenarios and MITRE ATT&CK"),
+      el("p", {}, `${linked} of ${lab.scenarios.length} scenarios are linked to a technique. An attack shows its technique; a look-alike shows the one it resembles.`),
+      table(["Scenario", "Kind", "ATT&CK", "Smoke test", "Written for", "What happens"], lab.scenarios.map((s) => ({ cells: [
+        el("code", {}, s.name), scenarioKind(s), attackLinks(s), smokeRunner([s.name], "Smoke test"),
+        s.lookalike_of ? el("code", {}, s.lookalike_of) : tokenList(s.expected_rules || []),
+        s.description] })))),
   );
 }

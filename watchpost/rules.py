@@ -125,7 +125,7 @@ DEFAULT_RULES = [
         "description": "Fires when a cloud principal changes IAM (creates users, access keys, or policies) "
                        "without any cloud activity of its own in the preceding `history_seconds`. Further "
                        "IAM changes by that principal within `window_seconds` join the same alert.",
-        "techniques": techniques("T1098.001", "T1136.003", "T1078.004"),
+        "techniques": techniques("T1098.001", "T1136.003", "T1078.004", "T1098.003"),
         "severity": "high",
         "params": {"history_seconds": 86400, "window_seconds": 3600, "ignore_ips": [], "ignore_users": []},
     },
@@ -159,7 +159,7 @@ DEFAULT_RULES = [
                        "stay two. Sanctioned-service matching still folds the whole service name. Unsanctioned "
                        "is not the same as hostile: "
                        "a newly approved tool alerts until the list is changed through review.",
-        "techniques": techniques("T1567"),
+        "techniques": techniques("T1567", "T1567.002"),
         "severity": "medium",
         "params": {"sanctioned_services": ["amazonaws.com", "corp-drive.example"], "window_seconds": 3600,
                    "ignore_ips": [], "ignore_users": []},
@@ -190,7 +190,7 @@ DEFAULT_RULES = [
                        "(cloud_iam_change_by_new_principal covers a never-seen cloud principal). Events without a "
                        "source IP, such as most local sudo lines, are skipped and never guessed. Later privileged "
                        "actions from the same new source within `window_seconds` join the same alert.",
-        "techniques": techniques("T1078", "T1078.004"),
+        "techniques": techniques("T1078", "T1078.004", "T1098.001", "T1098.003"),
         "severity": "medium",
         "params": {"history_seconds": 604800, "min_prior_actions": 3, "window_seconds": 3600,
                    "ignore_ips": [], "ignore_users": []},
@@ -210,7 +210,7 @@ DEFAULT_RULES = [
                        "baseline and never alerts. Later connections to the same new destination within "
                        "`window_seconds` join the same alert. Needs the firewall (or host) to log outbound/allowed "
                        "traffic, not blocks alone.",
-        "techniques": techniques("T1048"),
+        "techniques": techniques("T1048", "T1071.001"),
         "severity": "high",
         "params": {"history_seconds": 604800, "min_prior_egress": 3, "window_seconds": 3600,
                    "internal_cidrs": [], "ignore_dest": [], "ignore_ips": [], "ignore_users": []},

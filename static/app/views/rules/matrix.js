@@ -109,6 +109,16 @@ function matrixPanel({ cov, list, changes, changeRow, exceptions, suppressionWin
   const detail = el("div", { class: "card", "aria-live": "polite" },
     el("p", { class: "muted" }, "Select a technique to list its rules, then select a rule to review it, see its metrics and propose a change."));
   const cells = new Map();
+  // The noise lab scenarios listed under one technique, with a button that replays them.
+  const labPanel = (t) => {
+    const list = lab.scenarios.filter((s) => (s.attack || []).some((a) => a.id === t.id));
+    return el("div", { class: "cov-lab" },
+      el("h3", {}, `Noise lab scenarios (${list.length})`),
+      list.length ? el("ul", {}, list.map((s) => el("li", {}, el("code", {}, s.name), ` ${scenarioKind(s)}: ${s.description}`)))
+        : el("p", { class: "muted" }, "No noise lab scenario is listed under this technique."),
+      list.length ? smokeRunner(list.map((s) => s.name), `Smoke test (${list.length})`) : null);
+  };
+
   const show = (t) => {
     matrixTech = t.id;
     cells.forEach((b, id) => b.setAttribute("aria-pressed", String(id === t.id)));
@@ -118,7 +128,8 @@ function matrixPanel({ cov, list, changes, changeRow, exceptions, suppressionWin
       el("p", { class: "muted" }, `Tactic: ${t.tactic}. ${t.hits} live alert(s). Proving scenarios: ${t.scenarios.join(", ") || "none"}.`),
       el("h3", {}, `Rules (${t.rules.length})`),
       t.rules.length ? el("div", { class: "rd-list" }, t.rules.map((r) => ruleRow(r, r.hits)))
-        : el("p", { class: "muted" }, "No rule maps to this technique.")].filter(Boolean));
+        : el("p", { class: "muted" }, "No rule maps to this technique."),
+      labPanel(t)].filter(Boolean));
   };
 
   const columns = cov.tactics.map((tac) => [tac, cov.techniques.filter((t) => t.tactic === tac.name)])

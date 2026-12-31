@@ -2,6 +2,16 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: every noise lab scenario is linked to MITRE ATT&CK
+
+- The Noise lab lists all scenarios with their ATT&CK techniques and a **Smoke test** button each.
+- A technique panel on the Coverage matrix lists its scenarios and can smoke-test them.
+- Two new attack scenarios, `ip_block_scan` (T1595.001) and `web_app_exploit` (T1190), so all 23 techniques are
+  validated. The demo dataset is unchanged. Restart needed.
+- The catalog grows from 23 to 31 techniques (T1005, T1059.004, T1071.001, T1098.003, T1119, T1499.002, T1552.005,
+  T1567.002), each mapped to an existing rule and shown by a scenario. Alerts from those rules now add the Execution
+  and Command and Control tactics to incidents, which can raise an incident's severity.
+
 ## Unreleased: saved searches are shown above the Hunt results
 
 - The **Saved searches** card was below up to 100 result rows, so a saved search seemed to be missing. It is now

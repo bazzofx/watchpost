@@ -36,6 +36,15 @@ globalThis.Playback = (() => {
     fill();
     range.addEventListener("change", () => { chosen.range = range.value; fill(); });
     for (const input of [start, end]) input.addEventListener("input", () => { range.value = "custom"; });
+    // The same range bounds the alerts, incidents and matching events listed in the live stream.
+    for (const control of [range, start, end]) control.addEventListener("change", () => {
+      if (!data) Dash.fillFeed(Live.summary?.recent_events);
+    });
+    const period = () => {
+      const picked = RANGES.find(([value]) => value === range.value);
+      return picked ? { start: Date.now() - picked[2] * 3600000, end: null }
+        : { start: readInput(start.value) || 0, end: readInput(end.value) || null };
+    };
 
     const only = el("button", { type: "button", class: "mini ghost", title: "Replay all endpoints instead",
       onclick: () => { host = null; only.hidden = true; if (data) load(); } });
@@ -160,11 +169,11 @@ globalThis.Playback = (() => {
       }
       const added = timeline.slice(Math.max(next, upto - FEED_MAX), upto);
       for (const entry of added) feed.prepend(row(entry, !back));
-      while (feed.childElementCount > FEED_MAX) feed.lastElementChild.remove();
       if (!upto) feed.replaceChildren(el("p", { class: "empty-note" }, "No events yet at this point of the replay."));
       else feed.querySelector(".empty-note")?.remove();
       Dash.feedCount = Math.max(1, upto);
       Dash.applySeverity();
+      Dash.trimFeed(feed);
       const moved = upto !== next;
       next = upto;
 
@@ -200,7 +209,7 @@ globalThis.Playback = (() => {
       Live.refreshSummary().then(() => { if (current === self && !data) Dash.fillFeed(Live.summary?.recent_events); });
     }
 
-    const self = { before: [only, range, start, end], after: [replay], bar, stop, load, auto: !!host };
+    const self = { before: [only, range, start, end], after: [replay], bar, stop, load, window: period, auto: !!host };
     return self;
   }
 

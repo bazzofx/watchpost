@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import datetime, time, timedelta, timezone
 
 from . import assets as assets_mod
+from . import attack
 from . import backtest as backtest_mod
 from . import grouping
 from . import rules as rules_mod
@@ -1080,6 +1081,16 @@ def lab_strip(rows, scenarios):
     }
 
 
+def _scenario_attack(spec, mapped):
+    """The ATT&CK techniques a scenario is listed under.
+
+    An attack lists what its events show. A benign look-alike lists what the rule it imitates maps to,
+    which says what it resembles and proves nothing: coverage counts malicious scenarios only.
+    """
+    ids = spec.get("techniques") or mapped.get(spec.get("lookalike_of")) or spec.get("resembles") or []
+    return list({t["id"]: t for t in attack.techniques(*ids)}.values())
+
+
 def noise_lab(conn):
     """Each rule against the benign look-alikes, with the current params and active exceptions."""
     results = evaluate(current_params(conn, include_disabled=True), suppressions=active_suppressions(conn))
@@ -1111,8 +1122,11 @@ def noise_lab(conn):
             "other_benign_fired": other, "suppressed": r["suppressed"], "verdict": verdict, "summary": summary,
             **({"sample": sample} if family else {}),
         })
+    # Read through the catalog: an imported rule may store revoked, unknown or id-less entries.
+    mapped = {r["id"]: list(attack._stored_technique_ids(r["techniques"])) for r in load_rules(conn, enabled_only=False)}
     scenarios = [{"name": n, "malicious": s["malicious"], "description": s["description"],
-                  "lookalike_of": s.get("lookalike_of"), "expected_rules": list(s["expected"])}
+                  "lookalike_of": s.get("lookalike_of"), "expected_rules": list(s["expected"]),
+                  "attack": _scenario_attack(s, mapped)}
                  for n, s in simulate.SCENARIOS.items()]
     return {
         "seed": results["seed"],

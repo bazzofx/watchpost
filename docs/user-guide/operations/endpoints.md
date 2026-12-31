@@ -41,19 +41,23 @@ pool / exceptions.
 - **Stage bar** — **Start Learning**, **Learning**, **Mark as Completed** and
   **Ready**, with the current one marked. An admin can press the next stage to
   move there (it asks first), or **+ Learn again** after learning has ended.
-- **Suggested exceptions** (during review) — Watchpost's suggestions, each
+- **Suggested whitelist entries** (during review) — Watchpost's suggestions, each
   tagged **looks normal** or **check first**.
-- **Connection Exceptions** — two panels, stacked on a narrow screen.
+- **Connections Whitelist** — stops alerts; the connections are still logged and
+  saved. Two panels, stacked on a narrow screen.
   **Learning pool** (left) holds what would have been alerts during learning;
-  each undecided entry has **Approve** (opens the exception form), **Alert** and
-  **Remove**. **Approved exceptions** (right) are the endpoint's active tuning
-  exceptions.
-- **Process Exceptions** — **Learning Pool** (left) has three tabs:
-  **Behaviour groups**, **Discovered processes** and **Process exceptions**.
-  **Approved Commands** (right) lists the active process exceptions, with
+  each undecided entry has **Approve** (opens the whitelist form), **Alert** and
+  **Remove**. **Whitelisted connections** (right) are the endpoint's active
+  whitelist entries.
+- **Process Log Exclusion** — excluded processes are dropped from the logs and
+  not saved. **Learning Pool** (left) has three tabs:
+  **Behaviour groups**, **Discovered processes** and **Process log exclusions**.
+  **Excluded commands** (right) lists the active exclusions, with
   **+ Add command**. See below.
 - **Logs it sends** — per-source status.
-- **Audit events / Latest events** — host-telemetry and recent event lists.
+- **Audit events** — operation counts and the newest audit events.
+- **Log events** — the newest events from every log. Each list on the page shows
+  five rows; scroll it to read up to 20 events.
 
 ## Learning mode
 
@@ -113,7 +117,7 @@ It is a different thing from learning mode above:
 | | Learning mode | Process behaviour |
 | --- | --- | --- |
 | What it learns | Rule findings (would-be alerts) | Programs that run |
-| Started with | **Start learning** | **Start process learning** (Process Exceptions section) |
+| Started with | **Start learning** | **Start process learning** (Process Log Exclusion section) |
 | What an exception does | Hides the alert; the log is stored | Drops the log before storage |
 
 ### Before you start
@@ -138,7 +142,7 @@ Two lines mean it is on. Nothing else changes on the server.
 
    Programs that can run other code, such as `find`, `awk` or `env`, also ask
    you to confirm that you know what they run. **Reject** keeps storing a command and deletes it from the list; it returns if it runs while learning is still on. **Select all** and the tick boxes are there only while learning runs.
-4. **Process exceptions** lists what is approved and how many events each one
+4. **Process log exclusions** lists what is approved and how many events each one
    has dropped. **Disable** or **Remove** takes effect with the next upload.
 
 ### Keep, Review, Candidate

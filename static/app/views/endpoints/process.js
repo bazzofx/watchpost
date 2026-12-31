@@ -28,8 +28,8 @@ function manualProcessDialog(e, limits) {
     if (!anyArgs.checked) confirmBox.firstChild.checked = false;
   });
   const form = el("form", {},
-    el("h2", {}, `Add process exception: ${e.host}`),
-    el("p", { class: "muted" }, "Executions with exactly this program and these arguments are not stored. Failed ones are still kept. You are asked to confirm when the advice is to keep the command."),
+    el("h2", {}, `Add process log exclusion: ${e.host}`),
+    el("p", { class: "muted" }, "Executions with exactly this program and these arguments are dropped from the logs and not saved. Failed ones are still kept. You are asked to confirm when the advice is to keep the command."),
     el("label", {}, "Program (full path)", el("input", { name: "exe", class: "mono", required: true, placeholder: "/usr/bin/pg_isready" })),
     el("label", { class: "check-line" }, anyArgs, "Any arguments: exclude every run of this program"),
     el("label", {}, "Arguments, one per line, the program name first", argsBox),
@@ -38,7 +38,7 @@ function manualProcessDialog(e, limits) {
     el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
     expiryField(limits),
     confirmBox, error,
-    el("div", { class: "row" }, el("button", { type: "submit" }, "Add exception"),
+    el("div", { class: "row" }, el("button", { type: "submit" }, "Add exclusion"),
       el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -49,7 +49,7 @@ function manualProcessDialog(e, limits) {
     try {
       await api("/api/endpoints/process/exceptions", { method: "POST", body: { host: e.host, scope: f.get("global") ? "global" : "host",
         conditions, reason: f.get("reason"), days: Number(f.get("days") || 0), acknowledge_interpreter: confirmBox.firstChild.checked } });
-      $("#modal").close(); toast("Exception added"); guarded(() => endpointDetail(e.host));
+      $("#modal").close(); toast("Exclusion added"); guarded(() => endpointDetail(e.host));
     } catch (err) {
       error.textContent = err.message;
       if (err.status === 409 && /confirm it/.test(err.message)) confirmBox.hidden = false;
@@ -139,7 +139,7 @@ function approveProcessDialog(e, p, x) {
   const form = el("form", {},
     el("h2", {}, `Approve and stop storing: ${e.host}`),
     el("p", {}, el("code", {}, commandText(x.args))),
-    el("p", { class: "muted" }, "Matching executions are dropped before they are stored. To keep storing them, cancel and choose Reject."),
+    el("p", { class: "muted" }, "Matching executions are dropped from the logs and not saved. To keep saving them, cancel and choose Reject."),
     x.concerns.length ? el("ul", { class: "concerns" }, x.concerns.map((c) => el("li", {}, c))) : null,
     processApprovalTail(p.limits), confirmBox, error,
     el("div", { class: "row" }, el("button", { type: "submit" }, "Approve and stop storing"),
@@ -150,7 +150,7 @@ function approveProcessDialog(e, p, x) {
     try {
       const r = await api("/api/endpoints/process/approve", { method: "POST", body: { host: e.host, pattern_ids: [x.id], reason: f.get("reason"),
         days: Number(f.get("days") || 0), acknowledge_interpreter: confirmBox.firstChild.checked } });
-      $("#modal").close(); toast(`${countText(r.created.length, "exception")} active`); guarded(() => endpointDetail(e.host));
+      $("#modal").close(); toast(`${countText(r.created.length, "exclusion")} active`); guarded(() => endpointDetail(e.host));
     } catch (err) {
       error.textContent = err.message;
       if (err.status === 409 && /confirm it/.test(err.message)) confirmBox.hidden = false;
@@ -238,7 +238,7 @@ function processPatterns(e, p, listed) {
     ev.preventDefault();
     const f = new FormData(form);
     endpointAction(e.host, "/api/endpoints/process/approve", { host: e.host, pattern_ids: chosen().map((x) => x.id), reason: f.get("reason"),
-      days: Number(f.get("days") || 0), acknowledge_interpreter: confirmBox.firstChild.checked }, (r) => `${countText(r.created.length, "exception")} active`);
+      days: Number(f.get("days") || 0), acknowledge_interpreter: confirmBox.firstChild.checked }, (r) => `${countText(r.created.length, "exclusion")} active`);
   });
   return form;
 }
@@ -260,10 +260,10 @@ function processSearchResult(card, r) {
     : "No stored event matches.";
   const found = r.exceptions.length || r.patterns.length;
   return [el("p", {}, pill(r.excluded ? "excluded" : "not excluded", r.excluded ? "st-ok" : "st-pending"), " ", stored,
-    found || r.stored.events ? "" : " It is not in the learning pool or the exceptions of this endpoint."),
-  r.exceptions.length ? [el("h4", {}, `Process exceptions (${r.found.exceptions})`), el("ul", { class: "learn-items" },
+    found || r.stored.events ? "" : " It is not in the learning pool or the exclusions of this endpoint."),
+  r.exceptions.length ? [el("h4", {}, `Process log exclusions (${r.found.exceptions})`), el("ul", { class: "learn-items" },
     r.exceptions.map((x) => el("li", {}, el("div", { class: "learn-item-body process-command" },
-      el("code", {}, commandText(x.args)), el("small", { class: "muted" }, `${x.exe}. Exception #${x.id}: ${x.reason}`),
+      el("code", {}, commandText(x.args)), el("small", { class: "muted" }, `${x.exe}. Exclusion #${x.id}: ${x.reason}`),
       x.differs.length ? el("small", { class: "muted" }, `Does not cover the newest stored run: ${x.differs.join(", ")} differs.`) : null),
     pill(x.scope === "host" ? "Endpoint only" : "Every server", "tag"), pill(x.state, PROCESS_STATE[x.state]))))] : null,
   r.patterns.length ? [el("h4", {}, `Discovered processes (${r.found.patterns})`), el("ul", { class: "learn-items" },
@@ -279,7 +279,7 @@ let processQuery = { host: "", text: "" };
 
 function processSearch(e) {
   const input = el("input", { type: "search", name: "q", class: "mono", minlength: 2, maxlength: 4000, required: true,
-    placeholder: "Paste a log line, a command or a program path", "aria-label": "Search process exceptions",
+    placeholder: "Paste a log line, a command or a program path", "aria-label": "Search process log exclusions",
     value: processQuery.host === e.host ? processQuery.text : "" });
   const out = el("div", { class: "proc-found", "aria-live": "polite" });
   const form = el("form", { class: "row proc-search", role: "search" }, input, el("button", { type: "submit", class: "ghost" }, "Search"));
@@ -302,19 +302,20 @@ function processSearch(e) {
 const PROCESS_ICON = "M3 4h18v16H3zM7 9l3 3l-3 3M13 15h4";
 
 function processSectionCard(e, p) {
-  const section = (parts) => exceptionSectionCard({ id: "endpoint-processes", title: "Process Exceptions", icon: PROCESS_ICON, ...parts });
+  const section = (parts) => exceptionSectionCard({ id: "endpoint-processes", title: "Process Log Exclusion", icon: PROCESS_ICON,
+    about: "Excluded processes are dropped from the logs and not saved. They cannot be searched or recovered later.", ...parts });
   if (!p) return section({ leftPanel: el("div", { class: "exc-panel" }, el("h3", {}, "Learning Pool"),
     el("p", { class: "muted" }, "Restart Watchpost to use process learning.")) });
   const admin = can("admin");
   const about = {
-    monitoring: "Learn which processes this server runs all the time, then stop storing the ones you approve. Needs the audit log with process executions.",
+    monitoring: "Learn which processes this server runs all the time, then drop the ones you approve from the logs, so they are not saved. Needs the audit log with process executions.",
     learning: `Learning until ${fmtTime(p.learning?.end)}. Every log is still stored unless you approve its command, which you can do now.`,
-    review: "Learning has ended. Approve what is routine: from then on it is dropped before it is stored.",
+    review: "Learning has ended. Approve what is routine: from then on it is dropped from the logs and not saved.",
     ready: "Learning is complete.",
   }[p.stage];
   const stats = p.statistics;
-  const change = (x, action) => el("button", { type: "button", class: "ghost", "aria-label": `${action} exception for ${commandText(x.conditions.args)}`,
-    onclick: () => endpointAction(e.host, `/api/endpoints/process/exceptions/${x.id}/${action}`, {}, `Exception ${action}d`) },
+  const change = (x, action) => el("button", { type: "button", class: "ghost", "aria-label": `${action} exclusion for ${commandText(x.conditions.args)}`,
+    onclick: () => endpointAction(e.host, `/api/endpoints/process/exceptions/${x.id}/${action}`, {}, `Exclusion ${action}d`) },
   { disable: "Disable", enable: "Enable", revoke: "Remove" }[action]);
   const groups = processGroups(p);
   const discovered = (p.advice ? p.advice.Candidate + p.advice.Review + p.advice.Keep : p.patterns.length);
@@ -328,7 +329,7 @@ function processSectionCard(e, p) {
     pill(x.host ? "Endpoint scope" : "Every server", "tag"), pill(x.state, PROCESS_STATE[x.state]),
     el("span", { class: "row" }, admin && x.state !== "removed"
       ? [x.state === "disabled" ? change(x, "enable") : change(x, "disable"), change(x, "revoke")] : null))))
-    : el("p", { class: "muted" }, "No process exceptions.");
+    : el("p", { class: "muted" }, "No process log exclusions.");
   const sections = [
     { id: "groups", label: `Behaviour groups (${(p.groups?.total || 0).toLocaleString()})`,
       content: groups ? el("div", { class: "learn-scroll" }, groups.slice(1)) : el("p", { class: "muted" }, "No behaviour groups yet.") },
@@ -343,10 +344,10 @@ function processSectionCard(e, p) {
             onclick: () => removeFindings(e, [h.id]) }, "Remove") : null,
           can("analyst") ? el("button", { type: "button", class: "ghost", "aria-label": `Raise as alert: ${h.title}`,
             onclick: () => endpointAction(e.host, `/api/endpoints/pool/${h.id}/alert`, {}, (r) => `Alert #${r.alert_id} raised`) }, "Alert") : null)] }))))] : null] },
-    { id: "exceptions", label: `Process exceptions (${activeCount.toLocaleString()} active)`, content: exceptions },
+    { id: "exceptions", label: `Process log exclusions (${activeCount.toLocaleString()} active)`, content: exceptions },
   ];
   const approvedPanel = el("div", { class: "exc-panel", id: "approved-commands" },
-    el("div", { class: "row card-head" }, el("h3", {}, `Approved Commands (${activeCount.toLocaleString()})`),
+    el("div", { class: "row card-head" }, el("h3", {}, `Excluded commands (${activeCount.toLocaleString()})`),
       admin ? el("button", { type: "button", class: "ghost", onclick: () => manualProcessDialog(e, p.limits) }, "+ Add command") : null),
     activeCount ? el("ul", { class: "learn-items learn-scroll" }, approved.map((x) => el("li", {},
       el("div", { class: "learn-item-body" }, el("code", {}, commandText(x.conditions.args)),
@@ -354,7 +355,7 @@ function processSectionCard(e, p) {
       pill(x.host ? "Endpoint only" : "Every server", "tag"),
       admin ? change(x, "revoke") : null)))
       : el("div", { class: "learn-empty" }, lineIcon(PROCESS_ICON),
-        el("p", {}, "No approved command exceptions yet. Commands you approve in the learning pool appear here.")));
+        el("p", {}, "No excluded commands yet. Commands you approve in the learning pool appear here.")));
   const actions = admin
     ? p.stage === "learning"
       ? el("button", { type: "button", onclick: () => endpointAction(e.host, `/api/endpoints/learning/${p.learning.id}/finish`, {}, "Learning finished") }, "Finish process learning")
@@ -368,7 +369,7 @@ function processSectionCard(e, p) {
     views.querySelectorAll('[data-tab-id="groups"], [data-tab-id="discovered"]').forEach((n) => n.classList.add("is-muted"));
   }
   const poolSide = el("div", { class: "exc-panel" }, el("h3", {}, "Learning Pool"),
-    el("p", { class: "muted" }, about, ` ${countText(stats.suppressed, "event")} suppressed in total by ${countText(stats.active_exceptions, "active exception")}.`,
+    el("p", { class: "muted" }, about, ` ${countText(stats.suppressed, "event")} suppressed in total by ${countText(stats.active_exceptions, "active exclusion")}.`,
       stats.servers.length ? ` By server: ${stats.servers.map((s) => `${s.host} ${s.suppressed.toLocaleString()}`).join(", ")}.` : ""),
     processSearch(e),
     views,
