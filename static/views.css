@@ -1638,6 +1638,7 @@ body.authed .rules-head { flex-wrap: wrap; justify-content: space-between; }
 .agent-health-tile > b { font-size: 22px; }
 .agent-health-tile meter { width: 100%; height: 8px; }
 .agent-settings .agent-check { display: block; }
+.agent-power p { margin: 2px 0 10px 24px; }
 .agent-remark textarea { width: 100%; resize: vertical; }
 .agent-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; }
 
@@ -1813,9 +1814,11 @@ html body.authed .iw .iw-switch input[type="checkbox"]:focus-visible { outline: 
 /* canvas: graph, flow, timeline */
 html body.authed .iw .iw-canvas { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; background: #000; scrollbar-width: thin; scrollbar-color: #2a2a2a transparent; }
 html body.authed .iw .iw-graph-panel { position: relative; min-width: 0; border-bottom: 1px solid var(--iw-line); }
-html body.authed .iw .iw-graph-scroll { display: flex; min-height: 300px; overflow: auto; }
-html body.authed .iw svg.iw-graph { display: block; flex: none; width: 100%; min-width: 520px; max-width: 920px; height: auto; margin: auto;
-  fill: none; user-select: none; transform-origin: center; transition: transform .2s; }
+html body.authed .iw .iw-graph-scroll { display: flex; min-height: 300px; overflow: hidden; }
+html body.authed .iw svg.iw-graph { display: block; flex: none; width: 100%; min-width: 0; height: auto; fill: none;
+  overflow: hidden; outline: none; user-select: none; touch-action: none; cursor: grab; }
+html body.authed .iw svg.iw-graph:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+html body.authed .iw svg.iw-graph.iw-panning, html body.authed .iw svg.iw-graph.iw-panning * { cursor: grabbing; }
 html body.authed .iw .iw-edges line { stroke: #52525b; stroke-width: 1.5; }
 html body.authed .iw .iw-edges line.iw-dashed { stroke: #3f3f46; stroke-dasharray: 4 4; }
 html body.authed .iw .iw-graph-panel.iw-no-related .iw-related { display: none; }

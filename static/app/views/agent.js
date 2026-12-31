@@ -4,13 +4,14 @@
 // a log or a model is drawn as text.
 const agentView = { tab: "today", filter: "open", open: new Set() };
 const AGENT_STATUS = { open: "st-failing", acknowledged: "st-degraded", resolved: "st-ok", dismissed: "st-pending" };
-const AGENT_DETECTORS = {
-  service_shell: "Service account or server starting a shell",
-  suspicious_command: "Suspicious command lines",
-  rare_program: "Program never seen on the host before",
-  login_then_change: "Failed logins, then access or a change",
-  persistence_change: "Persistence and security configuration changes",
-  exec_then_egress: "New outbound destination after a tool ran",
+// The agent's powers: what it watches the logs for. The server and the agent call them detectors.
+const AGENT_POWERS = {
+  service_shell: ["Service account or server starting a shell", "A shell or network tool started by a service account such as www-data or postgres, or by a web or database server."],
+  suspicious_command: ["Suspicious command lines", "Downloads piped to a shell, reverse shells, removed logs, auditing or the firewall turned off, programs run from temporary folders."],
+  rare_program: ["Program never seen on the host before", "A new program or sudo command on a server."],
+  login_then_change: ["Failed logins, then access or a change", "Repeated failed logins followed by a success or a privilege or account change."],
+  persistence_change: ["Persistence and security configuration changes", "Changes to accounts, SSH, scheduled tasks, services, security settings, the firewall or kernel modules."],
+  exec_then_egress: ["New outbound destination after a tool ran", "A first-time destination just after a network tool or a program in /tmp ran."],
 };
 
 const AGENT_EXCEPTIONS = [
@@ -36,7 +37,8 @@ async function agentPage() {
       { id: "memory", label: "Memory", content: el("div", {}, agentRemarks(), agentMemoryList()) },
       { id: "activity", label: "Activity", content: agentActivity() });
   }
-  if (admin) items.push({ id: "settings", label: "Settings", content: agentSettingsForm(config, ruleList) },
+  if (admin) items.push({ id: "powers", label: "Powers", content: agentPowersForm(config) },
+    { id: "settings", label: "Settings", content: agentSettingsForm(config, ruleList) },
     { id: "health", label: "Health", content: agentHealthPanel() });
   const active = items.some((item) => item.id === agentView.tab) ? agentView.tab : items[0].id;
   render(
@@ -62,7 +64,7 @@ function agentBanner(data) {
       failures = 0;
       banner.set(next);
       // Bring the card and findings up to date too, unless that would discard typed settings.
-      if (next !== shown && agentView.tab !== "settings" && !document.querySelector(".agent-verdict[open]")) return guarded(agentPage);
+      if (next !== shown && !["powers", "settings"].includes(agentView.tab) && !document.querySelector(".agent-verdict[open]")) return guarded(agentPage);
       shown = next;
     } catch (e) {
       if (e.message === "Session expired") return;
@@ -130,12 +132,41 @@ function agentFindingCard(f) {
     table(["Event", "Time", "Type", "User", "Command or message"], f.evidence.map((e) => ({ cells: [
       `#${e.id}`, fmtTime(e.ts), e.operation || e.event_type, e.user || "—", el("code", { class: "agent-evidence" }, e.cmdline || e.message || "")] })),
       null, null, "No evidence was kept."),
-    el("p", { class: "muted" }, f.model ? `Analysis by ${f.model}. A model can be wrong: check the evidence.` : "Raised by the detectors alone."),
+    el("p", { class: "muted" }, f.model ? `Analysis by ${f.model}. A model can be wrong: check the evidence.` : "Raised by the agent's powers alone."),
     can("analyst") ? el("div", { class: "row" }, setStatus("acknowledged", "Acknowledge"), setStatus("resolved", "Resolve"),
       setStatus("dismissed", "Dismiss"), setStatus("open", "Reopen")) : null,
     can("analyst") ? agentVerdictForm(f, agentPage) : null);
   card.addEventListener("toggle", () => { agentView.open[card.open ? "add" : "delete"](f.id); });
   return card;
+}
+
+function agentPowersForm(config) {
+  const s = config.settings;
+  const paused = !s.enabled ? "The agent is off" : !s.telemetry_enabled ? "Scheduled log review is off" : "";
+  const form = el("form", { class: "agent-settings", "aria-label": "Agent powers" },
+    el("p", { class: "muted" }, "The agent watches the logs for what is ticked here. A change applies at its next check."),
+    paused ? el("p", { class: "error", role: "status" }, `${paused}, so no power is running. Turn it on in the Settings tab.`) : null,
+    el("fieldset", {}, el("legend", {}, "Powers"),
+      config.detector_names.map((name) => {
+        const [title, text] = AGENT_POWERS[name] || [name, ""];
+        return el("div", { class: "agent-power" },
+          el("label", { class: "agent-check" },
+            el("input", { type: "checkbox", name: "power", value: name, checked: s.detectors[name] }), ` ${title}`),
+          text ? el("p", { class: "muted" }, text) : null);
+      })),
+    el("button", { type: "submit" }, "Save powers"),
+    config.updated_by ? el("p", { class: "muted" }, `Settings last changed by ${config.updated_by} at ${fmtTime(config.updated_at)}.`) : null);
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const ticked = new FormData(form).getAll("power");
+    const detectors = Object.fromEntries(config.detector_names.map((name) => [name, ticked.includes(name)]));
+    guarded(async () => {
+      await api("/api/agent/settings", { method: "POST", body: { detectors } });
+      toast("Agent powers saved");
+      await agentPage();
+    });
+  });
+  return el("div", { class: "card" }, form);
 }
 
 function agentSettingsForm(config, ruleList) {
@@ -156,8 +187,6 @@ function agentSettingsForm(config, ruleList) {
       number("fast_poll_seconds", "Check for urgent activity every (seconds)", 10, 600),
       number("score_threshold", "Raise a finding at score", 1, 100),
       number("immediate_score", "Do not wait at score", 1, 100))),
-    el("fieldset", {}, el("legend", {}, "Detectors"),
-      config.detector_names.map((name) => check("detector", AGENT_DETECTORS[name] || name, s.detectors[name], name))),
     s.exceptions ? el("fieldset", {}, el("legend", {}, "Exceptions (all servers)"),
       el("p", { class: "muted" }, "The agent raises nothing for these; one per line, * matches any text. The events are still read and kept, and threat-listed ones are never excepted. Watchpost's own alerts are not changed. Each server's Connections Whitelist is followed too, without listing it here."),
       AGENT_EXCEPTIONS.map(([kind, text, hint]) => el("label", {}, text,
@@ -173,7 +202,7 @@ function agentSettingsForm(config, ruleList) {
       el("div", { class: "agent-rules" }, ruleList.map((r) => check("alert_rule", r.name, s.alert_rules.includes(r.id), r.id)))),
     el("fieldset", {}, el("legend", {}, "Model (Ollama)"),
       check("llm_enabled", "Ask the model for a hypothesis", s.llm_enabled),
-      check("window_review", "Also review a summary of each window, not only what detectors flag", s.window_review),
+      check("window_review", "Also review a summary of each window, not only what the powers flag", s.window_review),
       el("div", { class: "row" },
         el("label", {}, "Model", el("input", { name: "model", required: true, maxlength: 128, value: s.model })),
         number("max_model_calls_per_hour", "Most calls an hour", 0, 1000),
@@ -186,8 +215,6 @@ function agentSettingsForm(config, ruleList) {
     const body = {};
     for (const name of ["enabled", "telemetry_enabled", "alerts_enabled", "include_synthetic", "llm_enabled", "window_review"]) body[name] = f.has(name);
     for (const name of ["interval_minutes", "lookback_minutes", "fast_poll_seconds", "score_threshold", "immediate_score", "max_model_calls_per_hour", "max_tokens_per_day"]) body[name] = Number(f.get(name));
-    const ticked = f.getAll("detector");
-    body.detectors = Object.fromEntries(config.detector_names.map((name) => [name, ticked.includes(name)]));
     const lines = (name) => f.get(name).split("\n").map((line) => line.trim()).filter(Boolean);
     body.suppressions = lines("suppressions");
     if (s.exceptions) body.exceptions = Object.fromEntries(AGENT_EXCEPTIONS.map(([kind]) => [kind, lines(`exceptions_${kind}`)]));

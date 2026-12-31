@@ -196,6 +196,12 @@ class WebLogTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.parse(path, 200)["event_type"], "web_scan")
 
+    def test_modern_attack_fingerprints_are_scans(self):
+        for path in ["/api/x?filter[$ne]=x", "/q?a=__proto__[admin]=1", "/graphql?query={__schema{types}}",
+                     "/x?q=constructor%5Bprototype%5D", "/fetch?url=http://169.254.169.254/"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.parse(path, 200)["event_type"], "web_scan")
+
     def test_detect_and_reject(self):
         text = self.LINE.format(path="/.env", status=404, agent="x") + "\nnot a log line\n"
         events, rejections = parse_payload(text, "auto", "nginx", now=NOW)

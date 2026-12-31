@@ -67,6 +67,12 @@ three entities), an alert count, and tactic/technique tags.
 - **Assets involved** — inventoried systems this incident reached.
 - **MITRE ATT&CK** — the incident's techniques grouped by tactic.
 
+**Root cause graph.** The alert and incident pages draw who acted, the affected
+system, each alert and what its evidence points at. It is a free canvas: scroll
+(or pinch) to zoom toward the pointer, drag to move around, and use the **+**,
+**−** and **⟲** (reset view) buttons. With the graph focused, the arrow keys move,
+**+**/**-** zoom and **0** resets. Selecting a node still highlights its alert.
+
 ## How to Use
 
 1. Open **Incidents** and click a card (keyboard: `j`/`k`, `Enter`).

@@ -358,7 +358,7 @@ class IncidentApiTests(ServerTestCase):
         self.assertEqual(by_id["T1110.003"]["scenarios"], ["password_spray"])
         web = next(r for r in by_id["T1190"]["rules"] if r["id"] == "web_scanner")
         self.assertEqual((web["id"], web["verdict"], web["proves"]), ("web_scanner", "quiet", []))
-        self.assertEqual(by_id["T1190"]["scenarios"], ["web_app_exploit"])
+        self.assertEqual(by_id["T1190"]["scenarios"], ["web_app_exploit", "web_modern_exploits"])
         summary = coverage["summary"]
         self.assertEqual(summary["levels"], {"validated": len(by_id), "mapped": 0, "disabled": 0, "gap": 0})
         self.assertEqual(summary["covered"], summary["levels"]["validated"])

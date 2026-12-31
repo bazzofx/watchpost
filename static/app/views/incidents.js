@@ -377,18 +377,92 @@ function iwDrawer(title, subtitle, body) {
   return { drawer, backdrop, toggle };
 }
 
+// Free zoom and pan: the wheel or a pinch zooms about the pointer, dragging moves, both only change the viewBox.
+function iwPanZoom(svg) {
+  const [, , width, height] = svg.getAttribute("viewBox").split(" ").map(Number);
+  const within = (value, low, high) => Math.min(high, Math.max(low, value));
+  let x = 0, y = 0, scale = 1;
+  // The middle of the view stays on the drawing, so it cannot be lost off the edge.
+  function show(left, top, next) {
+    scale = next;
+    const w = width / scale, h = height / scale;
+    x = within(left + w / 2, 0, width) - w / 2;
+    y = within(top + h / 2, 0, height) - h / 2;
+    svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+  }
+  // A screen point in drawing units.
+  const toDrawing = (cx, cy) => new DOMPoint(cx, cy).matrixTransform(svg.getScreenCTM().inverse());
+  function zoom(factor, at = { x: x + width / scale / 2, y: y + height / scale / 2 }) {
+    const next = within(scale * factor, 0.5, 6);
+    show(at.x - (at.x - x) * scale / next, at.y - (at.y - y) * scale / next, next);
+  }
+  // By screen pixels.
+  function move(dx, dy) {
+    const unit = svg.getScreenCTM().a;
+    show(x - dx / unit, y - dy / unit, scale);
+  }
+  const reset = () => show(0, 0, 1);
+
+  const pointers = new Map();
+  let start = null, dragged = false;
+  const release = (ev) => {
+    pointers.delete(ev.pointerId);
+    if (!pointers.size) svg.classList.remove("iw-panning");
+  };
+  svg.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const speed = ev.deltaMode === 1 ? 0.05 : ev.ctrlKey ? 0.01 : 0.0015;
+    zoom(Math.exp(-ev.deltaY * speed), toDrawing(ev.clientX, ev.clientY));
+  }, { passive: false });
+  svg.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pointers.size === 1) { start = { x: ev.clientX, y: ev.clientY }; dragged = false; }
+  });
+  svg.addEventListener("pointermove", (ev) => {
+    const last = pointers.get(ev.pointerId);
+    if (!last) return;
+    if (ev.pointerType === "mouse" && !(ev.buttons & 1)) return release(ev);
+    // A few pixels of wobble is still a click on a node.
+    if (!dragged && pointers.size === 1 && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4) return;
+    dragged = true;
+    svg.classList.add("iw-panning");
+    svg.setPointerCapture(ev.pointerId);
+    const now = { x: ev.clientX, y: ev.clientY };
+    if (pointers.size === 1) move(now.x - last.x, now.y - last.y);
+    else {
+      const other = [...pointers].find(([id]) => id !== ev.pointerId)[1];
+      const gap = (p) => Math.hypot(p.x - other.x, p.y - other.y) || 1;
+      zoom(gap(now) / gap(last), toDrawing((now.x + other.x) / 2, (now.y + other.y) / 2));
+      move((now.x - last.x) / 2, (now.y - last.y) / 2);
+    }
+    pointers.set(ev.pointerId, now);
+  });
+  svg.addEventListener("pointerup", release);
+  svg.addEventListener("pointercancel", release);
+  // The click that ends a drag must not also select what is under it.
+  svg.addEventListener("click", (ev) => { if (dragged) { ev.stopPropagation(); dragged = false; } }, true);
+  svg.addEventListener("keydown", (ev) => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const act = { ArrowLeft: () => move(40, 0), ArrowRight: () => move(-40, 0), ArrowUp: () => move(0, 40), ArrowDown: () => move(0, -40),
+      "+": () => zoom(1.25), "=": () => zoom(1.25), "-": () => zoom(0.8), 0: reset }[ev.key];
+    if (act) { ev.preventDefault(); act(); }
+  });
+  svg.setAttribute("tabindex", "0");
+  return { zoomIn: () => zoom(1.25), zoomOut: () => zoom(0.8), reset };
+}
+
 // The graph with its zoom buttons.
 function iwGraphPanel(model, onSelect, omitted) {
   const graph = iwGraph(model, onSelect);
-  let zoom = 1;
-  const setZoom = (next) => { zoom = Math.min(1.8, Math.max(0.6, next)); graph.style.transform = `scale(${zoom})`; };
+  const view = iwPanZoom(graph);
   return el("div", { class: "iw-graph-panel" },
     el("div", { class: "iw-graph-scroll" }, graph),
     omitted ? el("p", { class: "muted iw-more" }, omitted) : null,
     el("div", { class: "iw-zoom", role: "group", "aria-label": "Graph zoom" },
-      el("button", { type: "button", class: "ghost", "aria-label": "Zoom in", onclick: () => setZoom(zoom + 0.15) }, "+"),
-      el("button", { type: "button", class: "ghost", "aria-label": "Zoom out", onclick: () => setZoom(zoom - 0.15) }, "−"),
-      el("button", { type: "button", class: "ghost", "aria-label": "Reset zoom", onclick: () => setZoom(1) }, "⟲")));
+      el("button", { type: "button", class: "ghost", "aria-label": "Zoom in", title: "Zoom in (+ or scroll)", onclick: view.zoomIn }, "+"),
+      el("button", { type: "button", class: "ghost", "aria-label": "Zoom out", title: "Zoom out (- or scroll)", onclick: view.zoomOut }, "−"),
+      el("button", { type: "button", class: "ghost", "aria-label": "Reset view", title: "Reset view (0)", onclick: view.reset }, "⟲")));
 }
 
 const iwPanelHead = (title, note) => el("div", { class: "iw-head" }, el("h3", {}, title), el("span", { class: "muted" }, note));

@@ -178,10 +178,10 @@ function agentActivity() {
 
 function agentScorecard(scores) {
   if (!scores?.length) return null;
-  return el("details", { class: "card agent-finding" }, el("summary", {}, el("b", {}, "Detector scorecard")),
-    el("p", { class: "muted" }, "How your verdicts came out per detector. Many false positives mean that one is noisy."),
-    table(["Detector", "Findings", "True", "False", "Benign"], scores.map((s) => ({ cells: [
-      AGENT_DETECTORS[s.detector] || s.detector, String(s.findings), String(s.true_positive), String(s.false_positive), String(s.benign)] }))));
+  return el("details", { class: "card agent-finding" }, el("summary", {}, el("b", {}, "Power scorecard")),
+    el("p", { class: "muted" }, "How your verdicts came out per power. Many false positives mean that one is noisy."),
+    table(["Power", "Findings", "True", "False", "Benign"], scores.map((s) => ({ cells: [
+      AGENT_POWERS[s.detector]?.[0] || s.detector, String(s.findings), String(s.true_positive), String(s.false_positive), String(s.benign)] }))));
 }
 
 // Under a finding: give a verdict and, unless unticked, have the agent remember it.

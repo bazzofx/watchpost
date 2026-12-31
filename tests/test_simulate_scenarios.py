@@ -19,7 +19,7 @@ ATTACKS = (
     "impossible_travel", "privilege_escalation", "cloud_new_principal", "exfiltration", "shadow_it",
     "logging_disabled", "log_source_stops", "admin_new_source", "server_egress_c2",
     "account_creation", "web_wordlist_walk", "web_request_flood", "web_id_walk", "web_exploit_probes",
-    "web_login_guessing", "ip_block_scan", "web_app_exploit",
+    "web_login_guessing", "web_modern_exploits", "ip_block_scan", "web_app_exploit",
 )
 BENIGN_FIRES = (
     "noisy_scanner", "noisy_scanner_repeat", "stale_password_device", "password_expiry_nat",
@@ -93,7 +93,7 @@ class WithdrawnScenarioTests(unittest.TestCase):
 
     def test_the_lab_recovers_every_attack_and_nine_benign_fires(self):
         self.assertEqual([name for name, spec in simulate.SCENARIOS.items() if spec["malicious"]], list(ATTACKS))
-        self.assertEqual(len(simulate.SCENARIOS), 52)
+        self.assertEqual(len(simulate.SCENARIOS), 58)
         conn = connect(":memory:")
         self.addCleanup(conn.close)
         init_schema(conn)
@@ -103,9 +103,9 @@ class WithdrawnScenarioTests(unittest.TestCase):
         scenarios = [{"name": name, "malicious": spec["malicious"], "expected_rules": list(spec["expected"])}
                      for name, spec in simulate.SCENARIOS.items()]
         strip = improve.lab_strip(lab["rules"], scenarios)
-        self.assertEqual(strip["scenarios"], 52)
-        self.assertEqual(strip["attacks"], 23)
-        self.assertEqual(strip["detected_attacks"], 23)
+        self.assertEqual(strip["scenarios"], 58)
+        self.assertEqual(strip["attacks"], 24)
+        self.assertEqual(strip["detected_attacks"], 24)
         self.assertEqual(strip["missed"], [])
         self.assertEqual(strip["false_positives"], 9)
         self.assertEqual(sorted(strip["false_positive_scenarios"]), sorted(BENIGN_FIRES))

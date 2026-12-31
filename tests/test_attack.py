@@ -183,10 +183,11 @@ class ScenarioTechniqueTests(unittest.TestCase):
         by_id = {t["id"]: t for t in result["techniques"]}
         # web_scan probes and injects but never exploits; port_sweep hits one host, not IP blocks.
         self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, set())
-        self.assertEqual(by_id["T1190"]["scenarios"], ["web_app_exploit"])
+        self.assertEqual(by_id["T1190"]["scenarios"], ["web_app_exploit", "web_modern_exploits"])
         self.assertEqual(by_id["T1595.001"]["scenarios"], ["ip_block_scan"])
         # Without the two scenarios that prove them, both fall back to mapped and say why.
-        partial = {n: s for n, s in simulate.SCENARIOS.items() if n not in ("web_app_exploit", "ip_block_scan")}
+        partial = {n: s for n, s in simulate.SCENARIOS.items()
+                   if n not in ("web_app_exploit", "web_modern_exploits", "ip_block_scan")}
         result = attack.evidence(attack.coverage(engine.load_rules(conn, enabled_only=False), {}),
                                  improve.noise_lab(conn)["rules"], partial)
         by_id = {t["id"]: t for t in result["techniques"]}
@@ -427,7 +428,8 @@ class PersistedMappingTests(unittest.TestCase):
             self.assertNotIn("sigma_sample:" + unknown, technique["scenarios"])
 
         # Imported rules add no proof: only the built-in exploit and block-scan scenarios do.
-        self.assertEqual((by_id["T1190"]["level"], by_id["T1190"]["scenarios"]), ("validated", ["web_app_exploit"]))
+        self.assertEqual((by_id["T1190"]["level"], by_id["T1190"]["scenarios"]),
+                         ("validated", ["web_app_exploit", "web_modern_exploits"]))
         # T1048 is validated now by the server-egress scenario, not mapped-only.
         self.assertEqual((by_id["T1048"]["level"], by_id["T1048"]["scenarios"]), ("validated", ["server_egress_c2"]))
         self.assertEqual((by_id["T1595.001"]["level"], by_id["T1595.001"]["scenarios"]),

@@ -262,9 +262,14 @@ Caddy (Let's Encrypt, for a domain) or nginx (self-signed, for a bare IP) in fro
 | `web_ssrf_attempt` | a query value is a URL to an internal address, or a `file:`, `gopher:` or `dict:` URL | high |
 | `web_sensitive_path_hit` | `/.env`, `/.git`, `/backup`, `/admin`, a dump or backup file and the like answered with 2xx or 3xx | medium |
 | `web_login_bruteforce` | one IP makes ≥ 10 login attempts (POST, or 401/403/404/429) within 300 s | high |
+| `web_nosql_injection` | a query string holds a NoSQL operator (`[$ne]`, `[$regex]`, `$where`, …) or a prototype-pollution marker (`__proto__`, `constructor[prototype]`) | high |
+| `web_graphql_introspection` | a request to a GraphQL endpoint carries `__schema`, `__type` or `introspectionQuery` | medium |
+| `web_metadata_ssrf` | a query value is a URL to a cloud-metadata address (`169.254.169.254`, `metadata.google.internal`, …) or a loopback/private host — the high-value subset of `web_ssrf_attempt` | high |
+| `web_open_redirect` | a redirect parameter (`next`, `redirect`, `url`, …) points at an external host or a `javascript:`/`data:` location | medium |
+| `web_upload_webshell` | a POST/PUT files a server script (`.php`, `.jsp`, `.phtml`, …) into an upload folder | high |
 | `log_source_silent` | a source and host with a learned cadence goes quiet by arrival gap: > 6× its median gap, > 1 h, and > twice its longest recent gap. That is not a fixed event count and not proof of tampering ([Log source health](#log-source-health)) | medium |
 
-The `web_` rules above read access logs only: request bodies are not in them. Their thresholds are starting values that need tuning against your own traffic. Their lists (`patterns`, `sensitive_paths`, `login_paths`, `shell_*`, `internal_hosts`, `url_schemes`, `ignore_params`) are rule parameters, changed on the Rules page like any other. New rules of your own can be added without code by importing a Sigma rule or promoting a saved search.
+The `web_` rules above read access logs only: request bodies are not in them. Their thresholds are starting values that need tuning against your own traffic. Their lists (`patterns`, `sensitive_paths`, `login_paths`, `shell_*`, `internal_hosts`, `url_schemes`, `nosql_patterns`, `graphql_endpoints`, `graphql_markers`, `metadata_hosts`, `redirect_params`, `trusted_hosts`, `upload_paths`, `upload_shell_extensions`, `ignore_params`) are rule parameters, changed on the Rules page like any other. New rules of your own can be added without code by importing a Sigma rule or promoting a saved search.
 
 ## Behaviour aggregation
 

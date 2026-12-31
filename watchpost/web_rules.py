@@ -182,6 +182,100 @@ def _login(web, params):
     return next((p for p in (p.lower().rstrip("/") for p in params["login_paths"]) if base.endswith(p)), None)
 
 
+def _nosql(web, params):
+    """NoSQL operator markers, or prototype pollution, in a decoded query (OWASP A03)."""
+    if "?" not in web["path"]:
+        return None
+    if "query" not in web:
+        web["query"] = split(web["path"])[1]
+    query = web["query"]
+    return next((p for p in (p.lower() for p in params["nosql_patterns"]) if _has_pattern(query, p)), None)
+
+
+def _graphql_introspection(web, params):
+    """A request to a GraphQL endpoint that carries an introspection marker."""
+    base = _base(web)
+    if "query" not in web:
+        web["query"] = split(web["path"])[1]
+    endpoints = {e.lower() for e in params["graphql_endpoints"]}
+    if not any(base.endswith(e) for e in endpoints):
+        return None
+    return next((m for m in (m.lower() for m in params["graphql_markers"])
+                 if _has_pattern(web["query"], m) or _has_pattern(base, m)), None)
+
+
+def _metadata_host(value, names):
+    if value in names:
+        return True
+    try:
+        address = ipaddress.ip_address(int(value) if value.isdigit() else value)
+    except ValueError:
+        return False
+    # Link-local 169.254.0.0/16 and the AWS/GCP/Azure metadata specific ranges and addresses.
+    return (address.is_link_local or address.is_loopback or address.is_private or address.is_unspecified
+            or int(address) in _METADATA_LITERALS)
+
+
+# Recognition-defeating metadata addresses that some classifiers fall back to "internal" for anyway.
+_METADATA_LITERALS = frozenset(ipaddress.ip_address(h) for h in (
+    "169.254.169.254", "169.254.170.2", "169.254.170.23", "169.254.169.253",
+    "100.100.100.200", "100.100.100.204", "fd00:ec2::254", "fd00:ec2::253"))
+
+
+def _metadata_ssrf(web, params):
+    """A query value asking the server to fetch a cloud-metadata or loopback/private address."""
+    names = {h.lower() for h in params["metadata_hosts"]}
+    for key, value in _pairs(web):
+        if not value.startswith(("http://", "https://", "//")):
+            continue
+        try:
+            host = urlsplit(value).hostname
+        except ValueError:
+            continue
+        if host and _metadata_host(host, names):
+            return f"{key}={value[:80]}"
+    return None
+
+
+_ABSOLUTE = ("http://", "https://", "//")
+
+
+def _redirect(web, params):
+    """A redirect parameter whose value goes to an external host or a scripted location."""
+    wanted = {p.lower() for p in params["redirect_params"]}
+    trusted = {h.lower() for h in params["trusted_hosts"]}
+    for key, value in _pairs(web):
+        if key not in wanted or not value:
+            continue
+        lowered = value.lower()
+        if "javascript:" in lowered or "data:text/html" in lowered:
+            return f"{key}={value[:80]}"
+        if not lowered.startswith(_ABSOLUTE):
+            continue
+        try:
+            host = urlsplit(value).hostname
+        except ValueError:
+            continue
+        if host and not _internal_host(host, trusted):
+            return f"{key}={value[:80]}"
+    return None
+
+
+def _upload_webshell(web, params):
+    """A POST/PUT that uploads a server-script filename into an upload folder."""
+    if web["method"] not in ("POST", "PUT"):
+        return None
+    base = _base(web)
+    uploads = {p.lower() for p in params["upload_paths"]}
+    if not any(p in base for p in uploads):
+        return None
+    name = posixpath.basename(base)
+    ext = posixpath.splitext(name)[1]
+    if ext not in {e.lower() for e in params["upload_shell_extensions"]}:
+        return None
+    return f"{ext} under an upload folder"
+
+
 # rule_id -> what in one request the rule matches, or None.
 MATCHERS = {
     "web_command_injection": _command_injection,
@@ -189,9 +283,16 @@ MATCHERS = {
     "web_ssrf_attempt": _ssrf,
     "web_sensitive_path_hit": _sensitive_path,
     "web_login_bruteforce": _login,
+    "web_nosql_injection": _nosql,
+    "web_graphql_introspection": _graphql_introspection,
+    "web_metadata_ssrf": _metadata_ssrf,
+    "web_open_redirect": _redirect,
+    "web_upload_webshell": _upload_webshell,
 }
 # The rules whose single matching request must be stored even in a burst.
-SINGLE_REQUEST = ("web_command_injection", "web_shell_access", "web_ssrf_attempt", "web_sensitive_path_hit")
+SINGLE_REQUEST = ("web_command_injection", "web_shell_access", "web_ssrf_attempt", "web_sensitive_path_hit",
+                  "web_nosql_injection", "web_graphql_introspection", "web_metadata_ssrf",
+                  "web_open_redirect", "web_upload_webshell")
 
 # List parameters where removing an entry hides activity; `ignore_params` hides it by adding one.
 LIST_PARAMS = {
@@ -200,6 +301,11 @@ LIST_PARAMS = {
     "internal_hosts": "web_ssrf_attempt", "url_schemes": "web_ssrf_attempt",
     "sensitive_paths": "web_sensitive_path_hit",
     "login_paths": "web_login_bruteforce",
+    "nosql_patterns": "web_nosql_injection",
+    "graphql_endpoints": "web_graphql_introspection", "graphql_markers": "web_graphql_introspection",
+    "metadata_hosts": "web_metadata_ssrf",
+    "redirect_params": "web_open_redirect", "trusted_hosts": "web_open_redirect",
+    "upload_paths": "web_upload_webshell", "upload_shell_extensions": "web_upload_webshell",
 }
 
 
@@ -422,6 +528,36 @@ def web_sensitive_path_hit(events, params):
                      "The server answered {count} request(s) from {ip} for a sensitive path without refusing.")
 
 
+def web_nosql_injection(events, params):
+    return _matching("web_nosql_injection", events, params, 1, "NoSQL / prototype pollution attempt from {ip}",
+                     "{ip} sent {count} request(s) whose query holds a NoSQL operator or a prototype-pollution "
+                     "marker. Secrets and JSON bodies are not in an access log, so only the visible query is read.")
+
+
+def web_graphql_introspection(events, params):
+    return _matching("web_graphql_introspection", events, params, 1, "GraphQL introspection from {ip}",
+                     "{ip} sent {count} request(s) to a GraphQL endpoint carrying an introspection query "
+                     "(`__schema`, `__type`, introspectionQuery), which dumps the whole API schema.")
+
+
+def web_metadata_ssrf(events, params):
+    return _matching("web_metadata_ssrf", events, params, 1, "Metadata / internal fetch attempt from {ip}",
+                     "{ip} asked the server {count} time(s) to fetch a cloud-metadata or loopback/private "
+                     "address. Fetching the metadata service can leak the server's IAM credentials.")
+
+
+def web_open_redirect(events, params):
+    return _matching("web_open_redirect", events, params, 1, "Open redirect from {ip}",
+                     "{ip} sent {count} request(s) whose redirect parameter points at an external or "
+                     "scripted location. Open redirects are a phishing and credential-capture vector.")
+
+
+def web_upload_webshell(events, params):
+    return _matching("web_upload_webshell", events, params, 1, "Web shell filed into an upload folder",
+                     "{ip} POST/PUT a server-script file into an upload folder. "
+                     "The file may have been written; the landing side is not in an access log.")
+
+
 def web_login_bruteforce(events, params):
     return _matching("web_login_bruteforce", events, params, params["threshold"],
                      "Web login guessing from {ip}: {count} attempts",
@@ -431,7 +567,9 @@ def web_login_bruteforce(events, params):
 
 FUNCTIONS = {f.__name__: f for f in (
     web_enumeration, web_enumeration_hit, web_id_enumeration, web_flood, web_command_injection,
-    web_shell_access, web_ssrf_attempt, web_sensitive_path_hit, web_login_bruteforce)}
+    web_shell_access, web_ssrf_attempt, web_sensitive_path_hit, web_login_bruteforce,
+    web_nosql_injection, web_graphql_introspection, web_metadata_ssrf, web_open_redirect,
+    web_upload_webshell)}
 
 
 def _rule(rule_id, name, description, technique_ids, severity, params):
@@ -501,6 +639,52 @@ RULES = [
           ("T1110.001",), "high",
           {"threshold": 10, "window_seconds": 300,
            "login_paths": ["/login", "/signin", "/sign-in", "/auth", "/wp-login.php", "/api/login", "/session"]}),
+    _rule("web_nosql_injection", "NoSQL / prototype pollution attempt",
+          "Fires when a request's query string holds one of `nosql_patterns` (OWASP A03): NoSQL operators "
+          "such as `[$ne]`, `[$gt]`, `[$regex]`, `$where`, or prototype-pollution markers such as `__proto__` "
+          "and `constructor[prototype]`. Request bodies are not in access logs, so JSON NoSQL injection in a "
+          "body is not seen here.",
+          ("T1190", "T1059.004"), "high",
+          {"nosql_patterns": ["[$ne]", "[$gt]", "[$lt]", "[$gte]", "[$lte]", "[$nin]", "[$in]", "[$exists]",
+                              "[$regex]", "[$elemMatch]", "[$where]", "$where", "__proto__",
+                              "constructor[prototype]", "constructor.prototype",
+                              "constructor[prototype][__proto__]"],
+           "window_seconds": 300}),
+    _rule("web_graphql_introspection", "GraphQL introspection",
+          "Fires when a request to a path ending in one of `graphql_endpoints` carries an introspection marker "
+          "from `graphql_markers` (`__schema`, `introspectionQuery`, `__type`). Introspection lists the whole "
+          "API schema and is the usual first step against a GraphQL endpoint.",
+          ("T1595.003", "T1190"), "medium",
+          {"graphql_endpoints": ["/graphql", "/graphiql", "/playground", "/v1/graphql", "/api/graphql", "/gql"],
+           "graphql_markers": ["__schema", "introspectionquery", "__type", "{__schema"],
+           "window_seconds": 300}),
+    _rule("web_metadata_ssrf", "Cloud metadata / internal fetch request",
+          "Fires when a query value is a URL to the cloud-metadata address space (AWS `169.254.169.254`, "
+          "GCP `metadata.google.internal`, Tencent `100.100.100.200`, IPv6 link-local) or any loopback/private "
+          "address in `metadata_hosts`. A successful fetch can hand over the server's IAM credentials "
+          "(T1552.005). This is the high-value subset of `web_ssrf_attempt`, raised to high.",
+          ("T1190", "T1552.005"), "high",
+          {"metadata_hosts": ["localhost", "169.254.169.254", "metadata.google.internal", "metadata",
+                              "instance-data"], "window_seconds": 300}),
+    _rule("web_open_redirect", "Open redirect in a request",
+          "Fires when an authentication-oriented redirect parameter in `redirect_params` (`next`, `redirect`, "
+          "`return`, `callback`, ...) points at an external host (not in `trusted_hosts`), or at a `javascript:` / "
+          "`data:` location. Generic link parameters such as `url` are left out deliberately: following a link is "
+          "not a redirect. Open redirects are a phishing and credential-capture vector.",
+          ("T1190",), "medium",
+          {"redirect_params": ["next", "redirect", "redirect_url", "redirect_uri", "return", "returnurl",
+                               "return_to", "callback", "continue", "goto", "target", "login_redirect"],
+           "trusted_hosts": ["localhost", "127.0.0.1"], "window_seconds": 300}),
+    _rule("web_upload_webshell", "Web shell filed into an upload folder",
+          "Fires when a POST or PUT request to a path containing one of `upload_paths` targets a "
+          "server-script filename ending in one of `upload_shell_extensions`. A web shell is usually *written* "
+          "by upload and then *served*; the served half is `web_shell_access`. Writing an executable code file "
+          "under a web root is the delivery of a webshell (T1505.003).",
+          ("T1505.003",), "high",
+          {"upload_paths": ["/upload", "/uploads", "/avatar", "/media", "/files", "/images/upload", "/import"],
+           "upload_shell_extensions": [".php", ".phtml", ".php5", ".php7", ".jsp", ".jspx", ".aspx", ".asp",
+                                       ".cgi", ".pl", ".rb", ".py", ".sh"],
+           "window_seconds": 300}),
 ]
 
 PARAM_SCHEMA = {
@@ -517,4 +701,12 @@ PARAM_SCHEMA = {
     "url_schemes": ("list", 0, 500),
     "sensitive_paths": ("list", 1, 500),
     "login_paths": ("list", 1, 500),
+    "nosql_patterns": ("list", 1, 500),
+    "graphql_endpoints": ("list", 1, 500),
+    "graphql_markers": ("list", 1, 500),
+    "metadata_hosts": ("list", 0, 500),
+    "redirect_params": ("list", 1, 500),
+    "trusted_hosts": ("list", 0, 500),
+    "upload_paths": ("list", 1, 500),
+    "upload_shell_extensions": ("list", 1, 500),
 }

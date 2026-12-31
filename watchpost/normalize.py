@@ -778,7 +778,10 @@ SCAN_PATHS = ("/.env", "/.git", "/.svn", "/.aws", "/.ds_store", "/.htaccess", "/
               "/xmlrpc.php", "/phpmyadmin", "/pma/", "/server-status", "/cgi-bin/", "/actuator",
               "/vendor/phpunit", "/boot.ini", "/etc/passwd", "/config.php", "/admin.php", "/manager/html",
               "/wp-config.php", "/.ssh/", "/id_rsa", "/hnap1", "/boaform/", "/jmx-console",
-              "/invoker/jmxinvokerservlet", "/solr/admin", "/manager/text")
+              "/invoker/jmxinvokerservlet", "/solr/admin", "/manager/text",
+              # Added follow-on framework/management surfaces seen in recent spray and exploit write-ups.
+              "/h2-console", "/actuator/", "/trace", "/api-docs", "/swagger", "/console", "/phpinfo",
+              "/struts", "/druid/", "/nacos", "/weblogic", "/axis2", "/jenkins", "/config.default.js")
 _SCAN_PATTERN = re.compile(
     r"union\s+(?:all\s+)?select|'\s*or\s+'?\d|\bor\s+1\s*=\s*1|sleep\(\s*\d|benchmark\(|information_schema"
     r"|\.\./|<script|\$\{jndi:"

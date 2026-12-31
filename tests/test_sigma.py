@@ -607,6 +607,7 @@ class ImportWorkflowTests(ServerTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         del simulate.SCENARIOS["web_app_exploit"]
+        del simulate.SCENARIOS["web_modern_exploits"]
         analyst, admin = self.client("analyst"), self.client("admin")
         self.approve(admin, self.import_rule(analyst)[1])
         status, data, _ = analyst.post(f"/api/rules/{WEB_ID}/proposals", {"enabled": True, "reason": "turn it on"})

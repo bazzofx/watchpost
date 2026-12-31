@@ -59,8 +59,9 @@ host has 24 hours of history.
 - **Today** tab (analyst): what needs a person, worst first. See below.
 - **Findings** tab: filter by **Open**, **Acknowledged**, **Resolved**, **Dismissed** or **All**. Each finding
   shows the summary, hypothesis, confidence, why it was picked up, other explanations, suggested checks, any
-  linked alerts and the evidence events. Text marked *not analysed* comes from the detectors alone.
+  linked alerts and the evidence events. Text marked *not analysed* comes from the powers alone.
 - **Notes**, **Memory** and **Activity** tabs (analyst). See below.
+- **[Powers](agent/powers.md)** tab (admin): what the agent watches the logs for.
 - **Settings** tab (admin).
 
 ### Working a finding (analyst)
@@ -81,14 +82,16 @@ Each has its own page ([index](agent/README.md)):
 
 - [No duplicate alerts](agent/no-duplicate-alerts.md)
 - [Verdicts](agent/verdicts.md), [agent memory](agent/memory.md) and [smarter analysis](agent/smarter-analysis.md)
-- [Activity timeline](agent/activity-timeline.md) and [detector scorecard](agent/detector-scorecard.md)
+- [Activity timeline](agent/activity-timeline.md) and [power scorecard](agent/detector-scorecard.md)
 - **Today** tab: [health briefing](agent/health-briefing.md) and [you may have missed](agent/missed-items.md),
   [ask why, and dismiss](agent/ask-and-dismiss.md)
 - [Oddities notebook](agent/oddities-notebook.md)
 
 ## What it looks for
 
-| Detector | Looks for | Score |
+Each of these is a power, ticked or unticked in the [Powers](agent/powers.md) tab.
+
+| Power | Looks for | Score |
 | --- | --- | --- |
 | Service account or server starting a shell | A shell or network tool started by `www-data`, `mysql`, `postgres` and similar, or by a web or database server | 80, or 90 for a network tool |
 | Suspicious command lines | Download piped to a shell, reverse shells, logs removed, auditing or the firewall turned off, reading `/etc/shadow`, set-user-ID bits, programs run from temporary folders | 65 to 90 |
@@ -98,10 +101,10 @@ Each has its own page ([index](agent/README.md)):
 | New outbound destination after a tool ran | A first-time destination within 2 minutes of a network tool or a program in `/tmp` | 55 |
 
 Leads that share events, or the same session or process group within the lookback, become one finding. Its
-score is the highest detector score plus 10 for each additional detector, up to 100. From the score: 90 and
+score is the highest power score plus 10 for each additional power, up to 100. From the score: 90 and
 above is critical, 75 high, 50 medium, below that low. The model can raise that severity but never lower it.
 
-Every 30 seconds the agent pulls new events and runs the detectors. A full cycle, every 5 minutes, handles
+Every 30 seconds the agent pulls new events and runs the ticked powers. A full cycle, every 5 minutes, handles
 every candidate at or above the finding score (50). In between, only those at or above the urgent score (80)
 are handled. The model is asked again only when a finding gains a new kind of evidence, not for repeats.
 
@@ -112,18 +115,17 @@ The agent reads these at its next check; no restart is needed. Changes are audit
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Agent on | on | |
-| Review the logs on a schedule | on | Runs the detectors |
+| Review the logs on a schedule | on | Runs the powers |
 | Investigate Watchpost alerts | **off** | While off, findings linked to an alert are hidden from the page (not deleted); the alert is on the Alerts page |
 | Include demo (synthetic) data | off | |
 | Run every / Look back over | 5 / 30 minutes | |
 | Check for urgent activity every | 30 seconds | |
 | Raise a finding at score / Do not wait at score | 50 / 80 | |
-| Detectors | all on | |
 | Exceptions (all servers) | empty | See below |
 | Ignore known activity | empty | Text in a command or message; start with `host=name` to limit it to one server |
 | Watchpost alerts to investigate | high and above, every rule | Used only while alert investigation is on |
-| Ask the model for a hypothesis | on | Off: findings come from the detectors alone |
-| Also review a summary of each window | off | The model also reads notable events no detector flagged |
+| Ask the model for a hypothesis | on | Off: findings come from the powers alone |
+| Also review a summary of each window | off | The model also reads notable events no power flagged |
 | Model | `qwen3.5:latest` | Any installed Ollama model |
 | Most calls an hour / Most tokens a day | 12 / 200,000 | |
 
@@ -136,7 +138,7 @@ One entry per line. `*` matches any text.
 - **Programs:** a file name or full path (`uname`, `/usr/lib/postgresql/*/bin/pg_isready`).
 - **Commands:** the whole command line (`apt-get update*`).
 
-A detector lead is dropped when all its addresses are listed, or the program or command it is about is. An
+A lead from a power is dropped when all its addresses are listed, or the program or command it is about is. An
 alert is skipped only when every event of its evidence is listed. Threat-listed events are never excepted,
 and findings already on the page stay.
 

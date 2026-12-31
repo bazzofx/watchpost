@@ -79,6 +79,12 @@ entity links. A **listed** pill marks a source IP on a threat-intel feed.
 
 **Activity** — the event history for the alert (status changes, notes, etc.).
 
+**Root cause graph.** The alert and incident pages draw who acted, the affected
+system, each alert and what its evidence points at. It is a free canvas: scroll
+(or pinch) to zoom toward the pointer, drag to move around, and use the **+**,
+**−** and **⟲** (reset view) buttons. With the graph focused, the arrow keys move,
+**+**/**-** zoom and **0** resets. Selecting a node still highlights its alert.
+
 ## How to Use — work an alert
 
 1. Open **Alerts**, optionally filter the queue, and click an alert row

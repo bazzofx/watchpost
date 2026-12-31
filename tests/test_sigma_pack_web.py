@@ -287,8 +287,8 @@ class WebSigmaPackTests(unittest.TestCase):
         result = attack.evidence(
             attack.coverage(engine.load_rules(conn, enabled_only=False), {}),
             improve.noise_lab(conn)["rules"],
-            # Without web_app_exploit, the one scenario where an exploit succeeds.
-            {n: s for n, s in simulate.SCENARIOS.items() if n != "web_app_exploit"},
+            # Without the two scenarios where an exploit succeeds, T1190 falls back to mapped.
+            {n: s for n, s in simulate.SCENARIOS.items() if n not in ("web_app_exploit", "web_modern_exploits")},
         )
         tech = next(item for item in result["techniques"] if item["id"] == "T1190")
         self.assertEqual(tech["level"], "mapped")

@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from watchpost import rules
+from watchpost import rules, web_rules
 from watchpost.db import connect, init_schema, iso
 from watchpost.engine import RULE_EVENT_FIELDS, seed_rules
 from watchpost.improve import ChangeError, evaluate, propose_change
@@ -308,6 +308,65 @@ class WebAndFirewallRuleTests(unittest.TestCase):
         self.assertEqual(rules.firewall_port_sweep(make(allowed), p), [])
         no_port = [ev(i, "fw_deny") for i in range(30)]
         self.assertEqual(rules.firewall_port_sweep(make(no_port), p), [])
+
+
+class WebAttackRuleTests(unittest.TestCase):
+    """The newer web-rules module: NoSQL/GraphQL/metadata, redirect and upload rules."""
+
+    def _web(self, sec, method, path, status=200, ip="203.0.113.1"):
+        return ev(sec, "web_request", ip=ip, message=f"{method} {path} -> {status}")
+
+    def test_nosql_injection_fires_and_ordinary_queries_do_not(self):
+        p = params("web_nosql_injection")
+        found = web_rules.web_nosql_injection(make([self._web(0, "GET", "/api/x?filter[$ne]=x")]), p)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["group_key"], "203.0.113.1")
+        self.assertIn("[$ne]", found[0]["explanation"])
+        # A vulnerable prototype-pollution marker, and a benign free-text query, both checked.
+        self.assertTrue(web_rules.web_nosql_injection(make([self._web(0, "GET", "/api/x?__proto__[admin]=1")]), p))
+        self.assertEqual(web_rules.web_nosql_injection(
+            make([self._web(0, "GET", "/api/search?q=cats&genre=rock")]), p), [])
+        self.assertEqual(web_rules.web_nosql_injection(make([self._web(0, "GET", "/api/users")]), p), [])
+
+    def test_graphql_introspection_needs_endpoint_and_marker(self):
+        p = rules.validate_params("web_graphql_introspection", {})
+        hit = make([self._web(0, "GET", "/graphql?query={__schema{types{name}}}")])
+        self.assertEqual(len(web_rules.web_graphql_introspection(hit, p)), 1)
+        # A normal query to the endpoint, or introspection on a non-GraphQL path, stays quiet.
+        self.assertEqual(web_rules.web_graphql_introspection(
+            make([self._web(0, "GET", "/graphql?query=%7Bme%7D")]), p), [])
+        self.assertEqual(web_rules.web_graphql_introspection(
+            make([self._web(0, "GET", "/docs/__schema.html")]), p), [])
+
+    def test_metadata_ssrf_fires_on_cloud_metadata_and_private_only(self):
+        p = rules.validate_params("web_metadata_ssrf", {})
+        hit = make([self._web(0, "GET", "/fetch?url=http://169.254.169.254/latest/meta-data/iam/")])
+        self.assertEqual(len(web_rules.web_metadata_ssrf(hit, p)), 1)
+        # A public URL is not metadata SSRF.
+        self.assertEqual(web_rules.web_metadata_ssrf(
+            make([self._web(0, "GET", "/fetch?url=https://example.org/docs")]), p), [])
+
+    def test_open_redirect_fires_on_external_and_scripted_values_only(self):
+        p = rules.validate_params("web_open_redirect", {})
+        self.assertTrue(web_rules.web_open_redirect(
+            make([self._web(0, "GET", "/login?next=https://evil.example.com/phish")]), p))
+        self.assertTrue(web_rules.web_open_redirect(
+            make([self._web(0, "GET", "/login?next=javascript:alert(1)")]), p))
+        # A relative, same-site value is not an open redirect.
+        self.assertEqual(web_rules.web_open_redirect(
+            make([self._web(0, "GET", "/login?next=/home")]), p), [])
+
+    def test_upload_webshell_needs_a_scripted_file_under_an_upload_path(self):
+        p = rules.validate_params("web_upload_webshell", {})
+        self.assertEqual(len(web_rules.web_upload_webshell(
+            make([self._web(0, "POST", "/upload/avatar.php")]), p)), 1)
+        # A GET, or a safe file, or a script outside an upload folder, stays quiet.
+        self.assertEqual(web_rules.web_upload_webshell(
+            make([self._web(0, "GET", "/upload/avatar.php")]), p), [])
+        self.assertEqual(web_rules.web_upload_webshell(
+            make([self._web(0, "POST", "/upload/avatar.png")]), p), [])
+        self.assertEqual(web_rules.web_upload_webshell(
+            make([self._web(0, "POST", "/contact.php")]), p), [])
 
 
 class GeoLoginRuleTests(unittest.TestCase):

@@ -2,6 +2,10 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: zoom and pan the root cause graph
+
+- On the alert and incident pages the graph can be zoomed with the wheel or a pinch and dragged to move around; **⟲** resets the view. A browser refresh is enough.
+
 ## Unreleased: no second alert for the same thing
 
 - While an alert is unresolved, an identical detection no longer creates another one. The alert counts it (**Times triggered**, **Last triggered** on the alert page). Anything different still raises a new alert. Restart needed; existing duplicates are not merged.
@@ -34,6 +38,11 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 
 - Threat intelligence moved to its own **Threat Intel** tab on the Admin page, which also shows each feed's last
   sync, where the feeds are saved and the space they take. The other tab is now **Assets**. Restart needed.
+
+## Unreleased: agent Powers tab
+
+- The agent's detectors are now called **Powers** and have their own tab on the **Agent** page, with a short
+  description of each. They are no longer under **Settings**. Saved choices are kept; a browser refresh is enough.
 
 ## Unreleased: the agent learns from verdicts
 

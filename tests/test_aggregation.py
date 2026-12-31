@@ -91,6 +91,18 @@ class StorageTests(AggregationCase):
         self.ingest([line("/", 200) for _ in range(500)] + [line(path) for path in attacks])
         self.assertLessEqual({"web_command_injection", "web_shell_access", "web_ssrf_attempt"}, self.alerted())
 
+    def test_newer_single_request_attacks_survive_a_flood(self):
+        attacks = [
+            line("/api/search?filter[$ne]=x", 200),
+            line("/upload/avatar.php", 200, method="POST"),
+            line("/graphql?query=%7B__schema%7Btypes%7Bname%7D%7D%7D", 200),
+            line("/fetch?url=http://169.254.169.254/latest/meta-data/", 200),
+            line("/login?next=https://evil.example.com/phish", 302),
+        ]
+        self.ingest([line("/", 200) for _ in range(500)] + attacks)
+        self.assertLessEqual({"web_nosql_injection", "web_upload_webshell", "web_graphql_introspection",
+                              "web_metadata_ssrf", "web_open_redirect"}, self.alerted())
+
     def test_repeating_one_attack_cannot_fill_the_database(self):
         self.ingest([line("/shell.php?cmd=id") for _ in range(2000)])
         self.assertLessEqual(self.count(), 40)

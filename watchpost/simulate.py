@@ -747,6 +747,50 @@ def web_single_logins(day, rng):
     return _web(day, 12, 30, "web_single_logins", "10.0.1.36", requests, per_second=1)
 
 
+def web_modern_exploits(day, rng):
+    """In a minute, one IP probes NoSQL injection, dumps the GraphQL schema, asks for
+    the cloud-metadata endpoint, opens a redirect to an external host, and files a PHP
+    webshell into an upload folder."""
+    return _web(day, 10, 40, "web_modern_exploits", "203.0.113.87", [
+        ("GET", "/api/search?filter[$ne]=x", 200),
+        ("GET", "/graphql?query={__schema{types{name}}}", 200),
+        ("GET", "/fetch?url=http://169.254.169.254/latest/meta-data/", 200),
+        ("GET", "/login?next=https://evil.example.com/phish", 302),
+        ("POST", "/upload/avatar.php", 200),
+    ])
+
+
+def web_nosql_safe_query(day, rng):
+    """An API query with a `$`-free free-text filter (no operator markers, no prototype keys)."""
+    return _web(day, 12, 40, "web_nosql_safe_query", "10.0.1.37", [
+        ("GET", "/api/search?q=cats&genre=rock", 200), ("GET", "/api/search?q=pepper&sort=-price", 200)])
+
+
+def web_graphql_normal_query(day, rng):
+    """A normal, non-introspection GraphQL query."""
+    return _web(day, 12, 50, "web_graphql_normal_query", "10.0.1.38", [
+        ("GET", "/graphql?query=%7Bme%7D", 200), ("GET", "/api/graphql?variables=eyJpZCI6NDJ9", 200)])
+
+
+def web_public_link_fetch(day, rng):
+    """A link-checker fetches a public URL, not a metadata or internal address."""
+    return _web(day, 13, 10, "web_public_link_fetch", "10.0.1.39", [
+        ("GET", "/out?url=https://example.org/docs", 302), ("GET", "/share?u=https://cdn.example.org/a", 200)])
+
+
+def web_same_site_redirect(day, rng):
+    """A redirect parameter that points back to the same site or a local path."""
+    return _web(day, 13, 20, "web_same_site_redirect", "10.0.1.40", [
+        ("GET", "/login?next=/home", 302), ("GET", "/after?returnUrl=/dashboard", 200)])
+
+
+def web_safe_file_upload(day, rng):
+    """Ordinary files, never a server script, filed into an upload folder."""
+    return _web(day, 13, 30, "web_safe_file_upload", "10.0.1.41", [
+        ("POST", "/upload/avatar.png", 200), ("POST", "/upload/2026-12-report.pdf", 200),
+        ("POST", "/import/sales.csv", 302)])
+
+
 _WEB_ATTACKS = (
     (web_wordlist_walk, ["web_enumeration", "web_enumeration_hit"], "203.0.113.81", ["T1595.003"],
      "One IP walks 200 guessed paths and finds two."),
@@ -758,6 +802,10 @@ _WEB_ATTACKS = (
      "Command injection, a web shell, an internal fetch and a served database dump."),
     (web_login_guessing, ["web_login_bruteforce"], "203.0.113.84", ["T1110.001"],
      "25 refused web logins in 25 seconds."),
+    (web_modern_exploits, ["web_nosql_injection", "web_graphql_introspection", "web_metadata_ssrf",
+                           "web_open_redirect", "web_upload_webshell"], "203.0.113.87",
+     ["T1190", "T1552.005", "T1505.003"],
+     "NoSQL injection, a GraphQL schema dump, a metadata fetch, an open redirect and a filed web shell."),
 )
 _WEB_LOOKALIKES = (
     (web_broken_links, "web_enumeration"), (web_link_checker, "web_enumeration_hit"),
@@ -765,6 +813,9 @@ _WEB_LOOKALIKES = (
     (web_search_punctuation, "web_command_injection"), (web_php_pages, "web_shell_access"),
     (web_link_parameters, "web_ssrf_attempt"), (web_public_files, "web_sensitive_path_hit"),
     (web_single_logins, "web_login_bruteforce"),
+    (web_nosql_safe_query, "web_nosql_injection"), (web_graphql_normal_query, "web_graphql_introspection"),
+    (web_public_link_fetch, "web_metadata_ssrf"), (web_same_site_redirect, "web_open_redirect"),
+    (web_safe_file_upload, "web_upload_webshell"),
 )
 for _build, _rules, _ip, _techniques, _text in _WEB_ATTACKS:
     SCENARIOS[_build.__name__] = {"build": _build, "malicious": True, "expected": {r: _ip for r in _rules},
