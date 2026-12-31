@@ -42,6 +42,10 @@ The hosted demo opens directly on the read-only dashboard. Allow time for the se
 
 The [example walkthroughs](examples/README.md) pair each result with the source records and a follow-up question. To keep the commands on your PATH, use `pipx install .` from the clone. Run `watchpost-demo windows` or `watchpost-serve`. The packaged console defaults to `~/.local/share/watchpost/data/`. Set `SIEM_DB` to choose the database path.
 
+## Agentic SOC
+
+The optional `watchpost-agent` program reads events through the API, checks them with its own detectors and a local Ollama model, and raises findings on the **Agent** page. It is advisory and takes no action on any host. See the [Agentic SOC guide](docs/user-guide/operations/agent.md).
+
 ## Scope and limits
 
 Watchpost normalizes logs, runs explainable rules, and correlates related alerts into incidents. The Python runtime uses the standard library. The console runs in one process and stores its data in SQLite. It is designed for a local lab. Production monitoring at enterprise scale is outside its tested scope.

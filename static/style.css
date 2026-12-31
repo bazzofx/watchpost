@@ -176,6 +176,7 @@ body:not(.authed) #view:empty { display: none; }
 
 .banner { padding: 8px 20px; background: rgb(var(--high-rgb) / .08); color: var(--warn); border-bottom: 1px solid rgb(var(--high-rgb) / .22); font-size: 12.5px; }
 .banner.bad { background: rgb(var(--crit-rgb) / .08); color: var(--bad); border-color: rgb(var(--crit-rgb) / .3); }
+.threat-banner { margin-bottom: 14px; border: 1px solid rgb(var(--crit-rgb) / .3); border-radius: 8px; overflow-wrap: anywhere; }
 
 label { display: flex; flex-direction: column; gap: 4px; font-size: var(--type-label); color: var(--ink-2); margin-bottom: 10px; }
 input, select, textarea { font: inherit; color: var(--ink); background: var(--bg-2); border: 1px solid var(--line-2);
@@ -197,6 +198,7 @@ a.button:hover { background: rgb(255 255 255 / .05); border-color: var(--line-3)
 a.hunt-example { display: inline-flex; align-items: center; }
 a.hunt-example.active { border-color: var(--accent); }
 #view .table-wrap.saved-searches { max-height: 240px; overflow: auto; }
+#view .table-wrap.intel-list { max-height: 320px; overflow: auto; }
 button.danger { background: #38383c; border-color: var(--line); color: #fff; }
 button.mini { padding: 1px 8px; font-size: 11px; letter-spacing: .06em; }
 button:disabled { color: var(--muted); background: var(--panel-2); border-color: var(--line); cursor: default; }

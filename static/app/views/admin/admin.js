@@ -117,9 +117,8 @@ async function admin() {
               : el("button", { class: "danger", onclick: () => confirm(`Revoke token "${t.name}"?`) && guarded(async () => { await api(`/api/tokens/${t.id}/revoke`, { method: "POST" }); admin(); }) }, "Revoke")] })))),
       ] },
       ...(agents ? [{ id: "installers", label: "Agent installers", content: [agentsCard(agents)] }] : []),
-      { id: "assets", label: "Assets & threat intel", content: [
-        inventoryCard,
-        threatCard(intel)] },
+      { id: "assets", label: "Assets", content: [inventoryCard] },
+      { id: "intel", label: "Threat Intel", content: threatCards(intel) },
       { id: "access", label: "Access & audit", content: [
         usersCard(users, admin),
         el("div", { class: "card" }, el("h2", {}, "Sign-in sessions"),

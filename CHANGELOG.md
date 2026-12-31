@@ -2,12 +2,21 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: Threat Intel tab
+
+- Threat intelligence moved to its own **Threat Intel** tab on the Admin page, which also shows each feed's last
+  sync, where the feeds are saved and the space they take. The other tab is now **Assets**. Restart needed.
+
 ## Unreleased: agentic SOC
 
 - An **Agent** page with findings and settings for the separate `watchpost-agent` program, the `/api/agent/*`
   routes (docs/API.md) and an `agent` token capability. Read-only: no existing rule, alert or parser changes.
 - An animated pixel-art banner at the top of the **Agent** page shows whether the agent is analyzing, paused,
   stopped or in error (Ollama, log processing, other). New route `GET /api/agent/status`.
+- **Exceptions** in the agent's settings (addresses, programs, commands), and the agent follows each server's
+  Connections Whitelist. Restart Watchpost and the agent.
+- Alert investigation is off by default, and findings linked to an alert are then hidden from the Agent page.
+- A user guide page for the Agentic SOC: docs/user-guide/operations/agent.md.
 - The same status shows in the top bar on every page and links to the **Agent** page (a dot on a phone).
   Restart needed.
 

@@ -144,6 +144,14 @@ class TaggingTests(unittest.TestCase):
                                        ("10.0.1.5", C2, "demo: botnet C2"), ("198.51.100.200", "10.0.1.5", "demo: SBL123"),
                                        (BAD, C2, "demo: brute force")])              # the source is named first
 
+    def test_matches_name_the_listed_side_of_tagged_events_only(self):
+        threat_intel.replace_feed(self.conn, "list", f"{BAD} # c2", actor="t")
+        rows = [{"src_ip": "10.0.0.5", "dest_ip": BAD, "threat": "list: c2"},
+                {"src_ip": BAD, "dest_ip": None, "threat": "list: c2"},
+                {"src_ip": BAD, "dest_ip": None, "threat": None}]
+        self.assertEqual(threat_intel.matches(self.conn, rows),
+                         [{"address": BAD, "label": "list: c2", "events": 2}])
+
     def test_a_changed_feed_tags_what_is_already_stored(self):
         self.ingest([{"ts": self.now(), "type": "fw_allow", "src_ip": "10.0.1.5", "dest_ip": C2},
                      {"ts": self.now(), "type": "login", "src_ip": BAD}])

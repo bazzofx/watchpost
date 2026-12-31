@@ -64,6 +64,7 @@ change is recorded in an audit log. It learns nothing on its own.
 | Importing Sigma rules and promoting saved searches | [Detection: Importing detections](detection/importing-detections.md) |
 | Ingest (upload, replay, batches) | [Operations: Ingest](operations/ingest.md) |
 | Endpoints and learning mode | [Operations: Endpoints](operations/endpoints.md) |
+| Agentic SOC: the companion agent and its findings | [Operations: Agentic SOC](operations/agent.md) |
 | System health and log source health | [Operations: Health](operations/health.md) |
 | Attack storyline demo | [Operations: Attack storyline](operations/attack-storyline.md) |
 | Your account: two-factor, sessions | [Administration: Account security](administration/account-security.md) |
@@ -121,6 +122,7 @@ The recommended learning path for a new user is:
 - [Operations](operations/README.md)
   - [Ingest](operations/ingest.md)
   - [Endpoints](operations/endpoints.md)
+  - [Agentic SOC](operations/agent.md)
   - [Health](operations/health.md)
   - [Attack storyline](operations/attack-storyline.md)
 - [Administration](administration/README.md)

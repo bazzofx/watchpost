@@ -1,8 +1,9 @@
 # watchpost-agent
 
 A separate program that reads Watchpost's events, looks for signs of malicious activity, asks a local model
-for a hypothesis, and raises findings on Watchpost's **Agent** page. It also investigates Watchpost alerts.
+for a hypothesis, and raises findings on Watchpost's **Agent** page. It can also investigate Watchpost alerts (off by default).
 It is advisory: it reads events and writes findings, and does nothing on any host.
+Full guide: [docs/user-guide/operations/agent.md](../docs/user-guide/operations/agent.md).
 
 Python standard library only. Needs Watchpost with the `/api/agent/*` routes, and [Ollama](https://ollama.com).
 
@@ -80,4 +81,4 @@ connections in the agent's own checks. Entries for other rules only affect that 
 
 ## Tests
 
-    python -X utf8 -m unittest tests.test_agent
+    python -X utf8 -m unittest tests.test_agent tests.test_exceptions

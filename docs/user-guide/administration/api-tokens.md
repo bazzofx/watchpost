@@ -31,6 +31,7 @@ they do not appear on the Account view.
    | `read` | GET requests (a viewer token is exactly `read`). |
    | `ingest` | `POST /api/ingest` and `POST /api/ingest/upload`. |
    | `triage` | Alert notes/status/assign and incident status. |
+   | `agent` | Lets [`watchpost-agent`](../operations/agent.md) write its findings and run reports. |
 
    (`ingest` is checked by default; choosing **Viewer** locks the token to
    read-only.)

@@ -243,3 +243,15 @@ flowchart TD
 ```
 
 Auth sits on every `/api/` route except the public login, MFA, and summary health routes. The static console calls the same API with the session cookie.
+
+## Agentic SOC
+
+```mermaid
+flowchart LR
+  W[Watchpost server] -- events, alerts, settings --> A[watchpost-agent]
+  A -- findings, run reports --> W
+  A <-- bundle / JSON answer --> M[Ollama]
+  A --- D[(agent.db)]
+```
+
+The agent is a second process with its own state. It keeps a cursor over event ids, detects over its own cache, and posts findings back through `/api/agent/*` (`watchpost/agent_api.py`). Detection rules, correlation and incidents do not read findings. Details: [user guide](user-guide/operations/agent.md).

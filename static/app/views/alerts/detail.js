@@ -32,6 +32,7 @@ async function alertDetail(id) {
 
   render(
     el("p", {}, backLink("#alerts", "← All alerts")),
+    threatBanner(a),
     el("div", { class: "split" },
       el("div", {},
         el("div", { class: "card" },

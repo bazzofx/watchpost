@@ -203,7 +203,7 @@ Caddy (Let's Encrypt, for a domain) or nginx (self-signed, for a bare IP) in fro
 | `watchpost/queries.py` | Event search (parameterized SQL), alert detail with evidence and a related-events timeline, notes, status changes, and SOC metrics. |
 | `watchpost/hunt.py` | Hunt query parser and compiler (whitelisted fields, bound values), the `\|` stats/top/timechart stage, and saved searches. |
 | `watchpost/search_rules.py` | Saved searches promoted to threshold detection rules (`search_<slug>`): the hunt filter matched in Python over the engine's event dicts, the sliding-window count, and their labeled samples. See [Saved searches as detections](#saved-searches-as-detections). |
-| `watchpost/auth.py` | PBKDF2-SHA256 password hashing, lockout, and server-side sessions (only token hashes are stored). Also hashed API tokens with viewer/analyst roles, explicit read/ingest/triage capabilities, optional expiry, and revocation. Viewer users and tokens are read-only. |
+| `watchpost/auth.py` | PBKDF2-SHA256 password hashing, lockout, and server-side sessions (only token hashes are stored). Also hashed API tokens with viewer/analyst roles, explicit read/ingest/triage/agent capabilities, optional expiry, and revocation. Viewer users and tokens are read-only. |
 | `watchpost/masking.py` | Viewer data masking: keyed pseudonyms for usernames and internal IPs in viewer responses when `viewer_masking` is on. See [Viewer data masking](#viewer-data-masking). |
 | `watchpost/totp.py` | RFC 6238 TOTP (HMAC-SHA1, 6 digits, 30 s, ±1 step), stdlib only. See [Two-factor sign-in and sessions](#two-factor-sign-in-and-sessions). |
 | `watchpost/ratelimit.py` | In-memory per-IP token buckets. `server.py` answers 429 with `Retry-After` when a bucket is empty. |
@@ -338,7 +338,7 @@ A threat intelligence feed is a named list of IP addresses and networks someone 
 
 **Where a feed comes from**
 
-- **Imported by an admin:** paste a list under **Admin > Threat intelligence**, or post it to `POST /api/threat-intel/feeds/{name}`. One address or network per line; a note may follow `#`, `;` or a comma.
+- **Imported by an admin:** paste a list under **Admin > Threat Intel**, or post it to `POST /api/threat-intel/feeds/{name}`. One address or network per line; a note may follow `#`, `;` or a comma.
 - **A preset:** a well-known open feed, turned on by name. `SIEM_THREAT_FEEDS=spamhaus_drop,et_compromised,ipsum` fetches those three.
 - **Any other URL:** `SIEM_THREAT_FEEDS=mylist=https://intel.example.internal/bad.txt`.
 
@@ -611,6 +611,10 @@ A confirmed exception is marked as an override. It still compares program, argum
 - The dashboard and endpoint counts include stored events only. A server whose audit log holds nothing but suppressed executions would stop showing new events.
 - At most 2,000 patterns are kept per server.
 - `docker exec`, and so every container health check, runs `runc` with a new temporary file name each time. Excluding it (a confirmed normalised exception) hides **every** `docker exec` of that form into any container: the command that was run is in the temporary file, which the audit log does not hold. The programs it starts are still recorded unless excluded too.
+
+### Agentic SOC
+
+A separate program, `watchpost-agent/`, reads events through the API, runs its own detectors, asks a local Ollama model for a hypothesis, and raises findings on the **Agent** page. It is advisory: findings are not alerts, take no part in incidents, and nothing is done on any host. Watchpost's side is `watchpost/agent_api.py` (tables `agent_settings`, `agent_findings`, `agent_runs`). Watchpost works the same with the agent stopped. See the [user guide](user-guide/operations/agent.md) and the [API](API.md#agentic-soc).
 
 ### Continuous improvement (what it actually does)
 
@@ -1042,6 +1046,7 @@ time window; changing an alert grouping key does not change that incident logic.
 labs/siem/
 ├── main.py, start.sh, run_tests.sh, .replit
 ├── watchpost/          application package
+├── watchpost-agent/    the Agentic SOC: a separate program with its own tests
 ├── static/             UI: SOC dashboard (dashboard.js, charts.js, map.js) and views (app/, served as /app.js); images/; no inline scripts
 ├── samples/            synthetic log files for upload
 ├── scripts/smoke.py    end-to-end smoke check against a real server process

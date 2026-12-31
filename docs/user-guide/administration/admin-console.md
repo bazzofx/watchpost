@@ -89,6 +89,10 @@ See [`../../LIVE_INGEST.md`](../../LIVE_INGEST.md).
 
 ## Threat intelligence
 
+Open the **Threat Intel** tab. It shows where the feeds are saved (database,
+tables, size; the full path to admins only), the last sync, and a scrolling list
+of the feeds being consumed with entries, size and status.
+
 Threat-intel feeds are named lists of hostile addresses and networks. Events
 whose source or destination address is listed get a **threat** tag (shown
 wherever events appear and searched with hunt `threat:*`), and an alert whose
@@ -130,7 +134,8 @@ The audit log is on the Admin page with a **Chain verified** badge. See
 - **Load demo data** and **Start storyline** are the two ways to populate a
   fresh instance for exploration, and are the actions the
   [First steps](../getting-started/first-steps.md) walkthrough uses.
-- The **Asset inventory**, **Threat intelligence** and **Retention** cards are
+- The **Asset inventory** (**Assets** tab), **Threat Intel** tab and **Retention**
+  card are
   read-heavy and also have their own technical documentation.
 
 ## Related Features

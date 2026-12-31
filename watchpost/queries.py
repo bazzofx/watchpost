@@ -471,6 +471,8 @@ def get_alert(conn, alert_id):
         " JOIN alert_events ae ON ae.event_id = e.id WHERE ae.alert_id = ?",
         (alert_id,)).fetchone()["n"]
     alert["evidence_omitted"] = total - len(alert["evidence"])
+    from . import threat_intel
+    alert["threat_matches"] = threat_intel.matches(conn, alert["evidence"])
     # Newest by id, then id order in the response. A later created_at on a lower id is still the older row.
     alert["notes"], alert["notes_omitted"] = _newest_by_id(conn, "alert_notes", alert_id, NOTE_LIMIT)
     alert["activity"], alert["activity_omitted"] = _newest_by_id(

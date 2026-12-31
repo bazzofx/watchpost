@@ -30,6 +30,7 @@ a listed address is a reason to look, not a verdict.
 import ipaddress
 import json
 import logging
+import os
 import re
 import ssl
 import threading
@@ -183,6 +184,19 @@ def tag(conn, events):
                 break
 
 
+def matches(conn, events):
+    """The listed addresses among tagged events: [{"address", "label", "events"}], most events first."""
+    matcher, found = load(conn), {}
+    for event in events:
+        if not event.get("threat"):
+            continue
+        for address in {event.get("src_ip"), event.get("dest_ip")}:
+            label = matcher.label(address) if matcher else None
+            if label:
+                found.setdefault(address, {"address": address, "label": label, "events": 0})["events"] += 1
+    return sorted(found.values(), key=lambda m: (-m["events"], m["address"]))
+
+
 def retag(conn):
     """Tag the stored events again after the feeds changed. Returns how many events are tagged now, or None
     when there are too many distinct addresses to go through (new events are still tagged as they arrive)."""
@@ -274,6 +288,20 @@ def overview(conn, configured=()):
             "presets": [{"name": name, "about": preset["about"], "use": preset["use"], "terms": preset["terms"],
                          "enabled": name in configured}
                         for name, preset in PRESETS.items()]}
+
+
+def storage(conn):
+    """Where the feeds are kept and how much room they take.
+
+    `data_bytes` is the text of the entries themselves: SQLite's pages and indexes take more.
+    """
+    path = conn.execute("PRAGMA database_list").fetchone()[2]
+    per_feed = {r[0]: r[1] for r in conn.execute(
+        "SELECT feed, SUM(LENGTH(CAST(feed AS BLOB)) + LENGTH(CAST(value AS BLOB))"
+        " + COALESCE(LENGTH(CAST(note AS BLOB)), 0)) FROM threat_indicators GROUP BY feed")}
+    size = sum(os.path.getsize(name) for name in (path, path + "-wal") if path and os.path.exists(name))
+    return {"database": os.path.basename(path) or "in memory", "path": path or None, "database_bytes": size,
+            "tables": ["threat_feeds", "threat_indicators"], "data_bytes": sum(per_feed.values()), "feeds": per_feed}
 
 
 def lookup(conn, address):

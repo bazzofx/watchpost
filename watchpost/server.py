@@ -960,6 +960,12 @@ def agent_run_now(req):
 def threat_overview(req):
     """The feeds and what they tagged. With ?ip=, also what lists that one address."""
     overview = threat_intel.overview(req.conn, req.app.threat_feeds)
+    config = req.app.config
+    overview["settings"] = {"interval_minutes": config.threat_feed_minutes, "otx_days": config.otx_days,
+                            "otx_key_set": bool(config.otx_api_key)}   # whether, never the key
+    overview["storage"] = threat_intel.storage(req.conn)
+    if req.user["role"] != "admin":
+        overview["storage"]["path"] = None   # where files are on the server is the operator's business
     if req.query.get("ip"):
         overview["lookup"] = threat_intel.lookup(req.conn, req.query["ip"])
     return overview
