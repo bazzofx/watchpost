@@ -472,9 +472,18 @@ capability allows the three POSTs marked below and nothing else; findings are no
 | --- | --- | --- |
 | `GET /api/agent/events?after_id=&limit=&synthetic=` | viewer | Events with `id` above `after_id`, oldest stored first, with the host telemetry and web columns. `limit` 1-2000 (default 500). Returns `{events, more, latest_id}`. Synthetic events only with `synthetic=1` |
 | `GET /api/agent/config` | analyst | `{settings, run_now_at, updated_at, updated_by}`. `settings.whitelist` holds the Connections Whitelist entries in force, as `{host, rule_id, conditions}` |
-| `POST /api/agent/alerted` | token with `agent` | `{event_ids}` (at most 2000) → `{event_ids, alert_ids}`: which of them an alert already holds, whatever its status. Writes nothing. The bundled agent does not call it yet |
+| `POST /api/agent/alerted` | token with `agent` | `{event_ids}` (at most 2000) → `{event_ids, alert_ids}`: which of them an alert already holds, whatever its status. Writes nothing |
 | `POST /api/agent/findings` | token with `agent` | Creates a finding, or updates the one with the same `fingerprint`. A resolved finding reopens when it gains event ids; a dismissed one stays dismissed. 201 or 200 |
-| `POST /api/agent/runs` | token with `agent` | One cycle's status and counters; the newest 500 are kept |
+| `POST /api/agent/runs` | token with `agent` | One cycle's status and counters; the newest 500 are kept. Optional `activity` (`[{ts, action, detail}]`, newest 2000 kept) and `memory_hits` (`{memory id: count}`) |
+| `POST /api/agent/observations` | token with `agent` | `{observations}` (at most 50): notebook entries, one per `fingerprint` |
+| `GET /api/agent/observations?status=` | analyst | `{observations, open}` |
+| `POST /api/agent/observations/{id}` | analyst, signed in | `{action: worry, normal or ignore, reason?}` |
+| `POST /api/agent/findings/{id}/verdict` | analyst, signed in | `{verdict: true_positive, false_positive or benign, reason, remember?, host, program, command, address, suppress?, expires_days?}` |
+| `GET /api/agent/memories` | analyst | `{memories}` |
+| `POST /api/agent/memories/{id}` | analyst, signed in | `{revoke: true}`, or changes to `reason`, `host`, `program`, `command`, `address`, `suppress`, `expires_days` |
+| `GET /api/agent/activity` | analyst | `{activity}`, newest 200 |
+| `GET /api/agent/briefing` | analyst | `{checked_at, items}`: what needs a person today |
+| `GET /api/agent/health` | admin | `{machine, ollama, agent}`: CPU, RAM and NVIDIA GPU of the machine Watchpost runs on, Ollama (`OLLAMA_URL`, default `http://127.0.0.1:11434`) with its loaded models and processes, and the agent's model calls and tokens. A figure that cannot be read is null; takes about half a second |
 | `GET /api/agent/status` | viewer | `{enabled, interval_minutes, last_run}` for the Agent page banner; `last_run` is `{status, error, finished_at, age_seconds}` or null |
 | `GET /api/agent/findings?status=` | viewer | `{findings, omitted, counts, runs, usage_24h, status}` (viewer masking applies) |
 | `POST /api/agent/findings/{id}/status` | analyst | `{status: open, acknowledged, dismissed or resolved}` |

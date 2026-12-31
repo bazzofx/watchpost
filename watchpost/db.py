@@ -590,6 +590,49 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     error TEXT NOT NULL
 );
 
+-- What analysts told the agent (watchpost/agent_memory.py), what it did, and its notebook (agent_notes.py).
+CREATE TABLE IF NOT EXISTS agent_memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    verdict TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    detectors TEXT NOT NULL,
+    host TEXT NOT NULL,
+    program TEXT NOT NULL,
+    command TEXT NOT NULL,
+    address TEXT NOT NULL,
+    suppress INTEGER NOT NULL DEFAULT 0,
+    title TEXT NOT NULL,
+    finding_id INTEGER,
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    expires_at TEXT,
+    revoked_at TEXT,
+    revoked_by TEXT,
+    hits INTEGER NOT NULL DEFAULT 0,
+    last_hit_at TEXT
+);
+CREATE TABLE IF NOT EXISTS agent_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    action TEXT NOT NULL,
+    detail TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agent_observations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT NOT NULL UNIQUE,
+    host TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    subjects TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'open',
+    status_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS endpoint_learning (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     host TEXT NOT NULL,
@@ -741,6 +784,11 @@ CREATE TABLE IF NOT EXISTS suppression_stats (
 
 # Columns added after 1.0. Existing databases gain them in place on startup.
 ADDED_COLUMNS = [
+    ("agent_findings", "disposition", "TEXT"),
+    ("agent_findings", "disposition_reason", "TEXT"),
+    ("agent_findings", "disposition_at", "TEXT"),
+    ("agent_findings", "subjects", "TEXT"),
+    ("agent_findings", "memory", "TEXT"),
     ("rules", "techniques", "TEXT"),
     ("events", "dest_port", "INTEGER"),
     ("events", "bytes", "INTEGER"),

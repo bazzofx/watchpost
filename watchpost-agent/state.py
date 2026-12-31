@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS candidates (
 CREATE TABLE IF NOT EXISTS alerts (alert_id INTEGER PRIMARY KEY, event_count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS usage (ts TEXT NOT NULL, calls INTEGER NOT NULL, tokens INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (ts TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+-- What has been logged, counted or noted already, so a lead seen every cycle is told once.
+CREATE TABLE IF NOT EXISTS noted (key TEXT PRIMARY KEY, ts TEXT NOT NULL);
 """
 
 
@@ -156,6 +158,7 @@ class State:
             self.conn.execute("DELETE FROM events WHERE ingested_at < ?", (cut,))
             self.conn.execute("DELETE FROM candidates WHERE updated < ? AND needs_post = 0", (cut,))
             self.conn.execute("DELETE FROM usage WHERE ts < ?", (cut,))
+            self.conn.execute("DELETE FROM noted WHERE ts < ?", (iso(now() - timedelta(days=90)),))
             self.conn.execute("DELETE FROM audit WHERE ts < ?", (iso(now() - timedelta(days=90)),))
 
     # Candidates ----------------------------------------------------------------------------
@@ -206,6 +209,21 @@ class State:
         row = self.conn.execute("SELECT COALESCE(SUM(calls), 0), COALESCE(SUM(tokens), 0) FROM usage WHERE ts >= ?",
                                 (iso(now() - timedelta(hours=hours)),)).fetchone()
         return row[0], row[1]
+
+    def noted(self, key):
+        return self.conn.execute("SELECT 1 FROM noted WHERE key = ?", (key,)).fetchone() is not None
+
+    def once(self, key):
+        """True the first time it is asked about a key."""
+        return self.conn.execute("INSERT OR IGNORE INTO noted(key, ts) VALUES (?, ?)",
+                                 (key, iso(now()))).rowcount == 1
+
+    def unsent(self, limit=200):
+        """(audit lines Watchpost has not had, the marker to store once it has them)."""
+        rows = self.conn.execute("SELECT rowid, ts, action, detail FROM audit WHERE rowid > ? ORDER BY rowid LIMIT ?",
+                                 (int(self.get("activity_sent", 0)), limit)).fetchall()
+        lines = [{"ts": r["ts"], "action": r["action"], "detail": r["detail"]} for r in rows]
+        return lines, rows[-1]["rowid"] if rows else None
 
     def log(self, action, detail=""):
         self.conn.execute("INSERT INTO audit(ts, action, detail) VALUES (?,?,?)",

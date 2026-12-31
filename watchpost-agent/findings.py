@@ -55,6 +55,10 @@ def add(candidate, hit_or_alert, threshold):
         candidate["reasons"] = (candidate["reasons"] + [lead["reason"]])[-20:]
         candidate["status"], candidate["attempts"], candidate["next_attempt"] = "queued", 0, ""
     crossed = before < threshold <= candidate["score"]
+    if lead.get("about") and lead["about"] not in candidate.setdefault("subjects", []):
+        candidate["subjects"] = (candidate["subjects"] + [lead["about"]])[-10:]
+    if lead.get("memory"):
+        candidate["memory"] = sorted(set(candidate.get("memory", [])) | set(lead["memory"]))
     if candidate["score"] >= threshold and (new_ids or new_signature or crossed):
         candidate["needs_post"] = True
 
@@ -128,7 +132,7 @@ def evidence_events(state, candidate):
     return sorted(events, key=lambda e: (e["ts"], e["id"]))
 
 
-def bundle(state, candidate):
+def bundle(state, candidate, history=()):
     events = evidence_events(state, candidate)
     context = skills.gather(state, candidate, events)
     out = {
@@ -140,6 +144,8 @@ def bundle(state, candidate):
                       "What should be checked next?"],
         "events": [{**compact(e, state), "flagged": True} for e in events[-30:]],
     }
+    if history:
+        out["analyst_history"] = list(history)
     size = len(json.dumps(out))
     for event in context:
         item = compact(event)
@@ -174,6 +180,7 @@ def finding(state, candidate, model):
         "detectors": candidate["detectors"][:20], "reasons": candidate["reasons"],
         "alternatives": analysis["alternatives"] if analysis else [],
         "next_steps": analysis["next_steps"] if analysis else [],
+        "subjects": candidate.get("subjects", []), "memory": candidate.get("memory", [])[-20:],
         "evidence": candidate["evidence"], "event_ids": candidate["event_ids"], "alert_ids": candidate["alert_ids"],
         "model": model if analysis else "",
         "prompt_tokens": analysis["prompt_tokens"] if analysis else 0,

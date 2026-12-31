@@ -54,6 +54,12 @@ class Watchpost:
     def alert(self, alert_id):
         return self._request(f"/api/alerts/{int(alert_id)}")
 
+    def alerted(self, event_ids):
+        return self._request("/api/agent/alerted", {"event_ids": event_ids})
+
+    def post_observations(self, notes):
+        return self._request("/api/agent/observations", {"observations": notes})
+
     def post_finding(self, finding):
         return self._request("/api/agent/findings", finding)
 

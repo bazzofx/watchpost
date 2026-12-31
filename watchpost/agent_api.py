@@ -8,7 +8,7 @@ deleted (retention, endpoint removal). They are not alerts and take no part in c
 import json
 import re
 
-from . import endpoints
+from . import agent_memory, endpoints
 from .db import audit, now_iso, transaction
 from .diagnostics import redact_cut
 from .queries import EVENT_FIELDS, TELEMETRY_COLUMNS
@@ -46,7 +46,8 @@ _WILDCARD_IP = re.compile(r"\d{1,3}(\.(\d{1,3}|\*)){0,3}\Z")
 _MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
 _FINGERPRINT_RE = re.compile(r"[a-z0-9_:-]{8,80}\Z")
 _EVENT_COLUMNS = tuple(c.strip() for c in EVENT_FIELDS.split(",")) + TELEMETRY_COLUMNS
-_JSON_FIELDS = ("detectors", "reasons", "evidence", "event_ids", "alert_ids", "alternatives", "next_steps")
+_JSON_FIELDS = ("detectors", "reasons", "evidence", "event_ids", "alert_ids", "alternatives", "next_steps",
+                "subjects", "memory")
 
 
 class AgentApiError(ValueError):
@@ -119,6 +120,8 @@ def agent_config(conn):
         {"host": r["host"], "rule_id": r["rule_id"], "conditions": json.loads(r["conditions"])}
         for r in conn.execute("SELECT host, rule_id, conditions FROM endpoint_exceptions WHERE revoked_at IS NULL"
                               " AND (expires_at IS NULL OR expires_at > ?) ORDER BY id", (now_iso(),))]
+    config["settings"]["memories"] = agent_memory.active(conn)
+    config["settings"]["alert_verdicts"] = agent_memory.alert_verdicts(conn)
     return config
 
 
@@ -261,6 +264,8 @@ def _finding_values(data):
         "evidence": _evidence(data.get("evidence") or []),
         "event_ids": _ids(data.get("event_ids") or [], "event_ids"),
         "alert_ids": _ids(data.get("alert_ids") or [], "alert_ids"),
+        "subjects": agent_memory.subjects(data.get("subjects")),
+        "memory": _ids(data.get("memory") or [], "memory"),
         "model": _text(data.get("model"), "model", 128),
         "prompt_tokens": _int(data.get("prompt_tokens", 0), "prompt_tokens", 0, 10**9),
         "output_tokens": _int(data.get("output_tokens", 0), "output_tokens", 0, 10**9),
@@ -277,6 +282,8 @@ def save_finding(conn, data):
     A dismissed one stays dismissed.
     """
     values = _finding_values(data)
+    if not values["subjects"]:
+        values["subjects"] = agent_memory.subjects_from_evidence(values["detectors"], values["evidence"])
     stored = {k: json.dumps(v) if k in _JSON_FIELDS else v for k, v in values.items()}
     now = now_iso()
     with transaction(conn):
@@ -293,6 +300,10 @@ def save_finding(conn, data):
         stored["alert_ids"] = json.dumps(sorted(set(values["alert_ids"]) | set(json.loads(old["alert_ids"]))))
         conn.execute(f"UPDATE agent_findings SET {', '.join(f'{k} = ?' for k in stored)}, status = ?, updated_at = ?"
                      " WHERE id = ?", [*stored.values(), status, now, old["id"]])
+        if status == "open" and old["status"] == "resolved":
+            # It came back: the old verdict does not cover the new events. What was learned stays.
+            conn.execute("UPDATE agent_findings SET disposition = NULL, disposition_reason = NULL,"
+                         " disposition_at = NULL WHERE id = ?", (old["id"],))
     return {"id": old["id"], "created": False, "status": status}
 
 
@@ -304,6 +315,8 @@ def set_status(conn, finding_id, status, actor):
                                (status, actor, now_iso(), finding_id)).rowcount
         if not changed:
             raise AgentApiError("finding not found", 404)
+        if status == "open":
+            agent_memory.reopened(conn, finding_id, actor)
         audit(conn, actor, "agent_finding_status", str(finding_id), {"status": status})
     return {"id": finding_id, "status": status}
 
@@ -331,7 +344,12 @@ def list_findings(conn, status=None):
                             [*args, LIST_LIMIT]):
         item = dict(row)
         for key in _JSON_FIELDS:
-            item[key] = json.loads(item[key])
+            item[key] = json.loads(item[key] or "[]")
+        if item["memory"]:
+            marks = ",".join("?" for _ in item["memory"])
+            item["memory"] = [dict(r) for r in conn.execute(
+                f"SELECT id, verdict, reason, created_by, created_at FROM agent_memories WHERE id IN ({marks})",
+                item["memory"])]
         findings.append(item)
     counts = dict(conn.execute(f"SELECT status, COUNT(*) FROM agent_findings WHERE {shown} GROUP BY status").fetchall())
     runs = [dict(r) for r in conn.execute("SELECT * FROM agent_runs ORDER BY id DESC LIMIT 10")]
@@ -339,7 +357,8 @@ def list_findings(conn, status=None):
                        " FROM agent_runs WHERE finished_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')"
                        ).fetchone()
     return {"findings": findings, "omitted": total - len(findings), "counts": counts, "runs": runs,
-            "usage_24h": dict(day), "status": status_of(conn)}
+            "usage_24h": dict(day), "status": status_of(conn),
+            "scorecard": agent_memory.scorecard(conn)}
 
 
 # Runs ------------------------------------------------------------------------------------------
@@ -355,5 +374,7 @@ def save_run(conn, data):
             " findings, cursor, lag_seconds, error) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (_text(data.get("started_at"), "started_at", 40, required=True), now_iso(), data["status"], *numbers,
              _text(data.get("error"), "error", 1000)))
+        agent_memory.save_activity(conn, data.get("activity"))
+        agent_memory.count_hits(conn, data.get("memory_hits"))
         conn.execute("DELETE FROM agent_runs WHERE id <= (SELECT MAX(id) FROM agent_runs) - ?", (RUNS_KEPT,))
     return {"saved": True}

@@ -108,6 +108,17 @@ class AgentApiTests(ServerTestCase):
         self.assertEqual([last["status"], last["error"]], ["partial", "Ollama is not running"])
         self.assertLess(abs(last["age_seconds"]), 60)
 
+    def test_health_is_for_admins_and_adds_up_the_runs(self):
+        agent, bot, admin = self.token("soc", ["read", "agent"]), self.client(), self.client("admin")
+        run = {"started_at": "2026-01-01T00:00:00Z", "status": "ok", "model_calls": 2, "tokens": 900}
+        self.assertEqual(bot.post("/api/agent/runs", run, headers=agent)[0], 201)
+        self.assertEqual(self.client("analyst").get("/api/agent/health")[0], 403)
+        status, data = admin.get("/api/agent/health")[:2]
+        self.assertEqual(status, 200)
+        self.assertEqual(data["agent"]["day"], {"calls": 2, "tokens": 900})
+        self.assertGreater(data["machine"]["ram_total"], 0)
+        self.assertIn("running", data["ollama"])
+
     def test_bad_findings_are_refused(self):
         agent, bot = self.token("soc", ["read", "agent"]), self.client()
         for changes in ({"fingerprint": "x"}, {"severity": "urgent"}, {"confidence": 2}, {"kind": "other"},

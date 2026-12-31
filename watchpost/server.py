@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, agent_api, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
+from . import (__version__, agent_api, agent_memory, agent_notes, briefing, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
                live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -930,6 +930,11 @@ def agent_status(req):
     return agent_api.status_of(req.conn)
 
 
+@route("GET", "/api/agent/health", role="admin")
+def agent_health(req):
+    return host_health.report(req.conn)
+
+
 @route("GET", "/api/agent/findings")
 def agent_findings(req):
     return agent_api.list_findings(req.conn, req.query.get("status"))
@@ -953,6 +958,65 @@ def agent_settings_save(req):
 @route("POST", "/api/agent/run-now", role="analyst")
 def agent_run_now(req):
     return agent_api.request_run(req.conn, req.user["username"])
+
+
+def _person_only(req):
+    """What teaches the agent comes from signed-in users, never from a token."""
+    if req.user.get("via") == "token":
+        raise ApiError(403, "sign in to do this")
+
+
+def _agent_memory_call(call, *args):
+    try:
+        return call(*args)
+    except agent_memory.MemoryError_ as exc:
+        raise ApiError(exc.status, str(exc))
+
+
+@route("POST", r"/api/agent/findings/(\d+)/verdict", role="analyst")
+def agent_finding_verdict(req, finding_id):
+    _person_only(req)
+    return _agent_memory_call(agent_memory.set_verdict, req.conn, int(finding_id), body_json(req),
+                              req.user["username"])
+
+
+@route("GET", "/api/agent/memories", role="analyst")
+def agent_memories(req):
+    return agent_memory.list_memories(req.conn)
+
+
+@route("POST", r"/api/agent/memories/(\d+)", role="analyst")
+def agent_memory_change(req, memory_id):
+    _person_only(req)
+    return _agent_memory_call(agent_memory.change_memory, req.conn, int(memory_id), body_json(req),
+                              req.user["username"])
+
+
+@route("GET", "/api/agent/activity", role="analyst")
+def agent_activity(req):
+    return agent_memory.activity(req.conn)
+
+
+@route("POST", "/api/agent/observations", role="analyst")
+def agent_observations_save(req):
+    _agent_only(req)
+    return agent_notes.save(req.conn, body_json(req))
+
+
+@route("GET", "/api/agent/observations", role="analyst")
+def agent_observations(req):
+    return agent_notes.listing(req.conn, req.query.get("status", "open"))
+
+
+@route("POST", r"/api/agent/observations/(\d+)", role="analyst")
+def agent_observation_act(req, note_id):
+    _person_only(req)
+    return _agent_memory_call(agent_notes.act, req.conn, int(note_id), body_json(req), req.user["username"])
+
+
+@route("GET", "/api/agent/briefing", role="analyst")
+def agent_briefing(req):
+    return briefing.build(req.conn, run_health_checks(req.app.conn, req.app.config.db_path))
 
 
 # Threat intelligence ----------------------------------------------------------------------
@@ -2084,7 +2148,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ingest_json": "ingest", "ingest_upload": "ingest",
                 "alert_note": "triage", "alert_status": "triage", "alert_assign": "triage",
                 "incident_status": "triage",
-                "agent_finding": "agent", "agent_run": "agent", "agent_alerted": "agent",
+                "agent_finding": "agent", "agent_run": "agent", "agent_alerted": "agent", "agent_observations_save": "agent",
             }
             capability = "read" if self.command == "GET" else mutation_capabilities.get(fn.__name__ if fn else "")
             if capability is None or capability not in self.user["capabilities"]:

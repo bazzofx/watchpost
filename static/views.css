@@ -1625,7 +1625,18 @@ body.authed .rules-head { flex-wrap: wrap; justify-content: space-between; }
 .agent-facts { display: flex; flex-wrap: wrap; gap: 24px; }
 .agent-finding summary { cursor: pointer; }
 .agent-finding h3 { margin-top: 12px; }
+.agent-recall { border-left: 3px solid #ffc247; padding-left: 10px; }
+.agent-verdict summary { cursor: pointer; margin-top: 10px; }
+.agent-finding .agent-check { display: flex; align-items: center; gap: 8px; }
+.agent-finding .agent-check[hidden] { display: none; }
+.agent-finding .agent-check input { width: auto; margin: 0; }
 .agent-evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-health-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.agent-health-tile { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.agent-health-head { display: flex; align-items: center; gap: 8px; }
+.agent-health-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.agent-health-tile > b { font-size: 22px; }
+.agent-health-tile meter { width: 100%; height: 8px; }
 .agent-settings .agent-check { display: block; }
 .agent-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; }
 

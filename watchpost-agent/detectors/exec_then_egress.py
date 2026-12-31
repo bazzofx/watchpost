@@ -32,5 +32,5 @@ def detect(ctx):
                 hits.append(hit("exec_then_egress", tool, 55,
                                 f"{command(tool)} ran, then the first connection from this host to "
                                 f"{event.get('dest_ip')}:{event.get('dest_port')} (linked by time only)",
-                                [event], signature=f"{program(tool)}|{event.get('dest_ip')}"))
+                                [event], signature=f"{program(tool)}|{event.get('dest_ip')}", subject=event))
     return hits

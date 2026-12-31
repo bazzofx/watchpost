@@ -2,10 +2,21 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: agent Health tab
+
+- A **Health** tab (admin only) on the **Agent** page: CPU, RAM and NVIDIA GPU of the machine Watchpost runs on,
+  Ollama and its loaded model, and the agent's model calls and tokens (`GET /api/agent/health`). Restart needed.
+
 ## Unreleased: Threat Intel tab
 
 - Threat intelligence moved to its own **Threat Intel** tab on the Admin page, which also shows each feed's last
   sync, where the feeds are saved and the space they take. The other tab is now **Assets**. Restart needed.
+
+## Unreleased: the agent learns from verdicts
+
+- True positive, false positive or benign on agent findings, with a reason the agent remembers. New **Today**,
+  **Notes**, **Memory** and **Activity** tabs and a detector scorecard on the **Agent** page.
+- The agent again skips what already has an alert. Restart Watchpost and the agent.
 
 ## Unreleased: agentic SOC
 

@@ -56,9 +56,11 @@ host has 24 hours of history.
 
 - **Run facts:** last run and result, the age of the newest event the agent has, and model calls in the last
   24 hours. **Analyse now** (analyst) asks for a full run at the next check.
+- **Today** tab (analyst): what needs a person, worst first. See below.
 - **Findings** tab: filter by **Open**, **Acknowledged**, **Resolved**, **Dismissed** or **All**. Each finding
   shows the summary, hypothesis, confidence, why it was picked up, other explanations, suggested checks, any
   linked alerts and the evidence events. Text marked *not analysed* comes from the detectors alone.
+- **Notes**, **Memory** and **Activity** tabs (analyst). See below.
 - **Settings** tab (admin).
 
 ### Working a finding (analyst)
@@ -72,6 +74,33 @@ host has 24 hours of history.
 
 A finding is not an alert: it takes no part in correlation or incidents. It keeps its own copy of up to 60
 evidence events, so it stays readable after retention or endpoint removal deletes the originals.
+
+### Teaching the agent (verdicts and memory)
+
+**Give a verdict** under a finding: **True positive** (resolves it), **False positive** or **Benign** (dismisses
+it), with the reason. With **Remember for similar activity** ticked, a memory is kept for the detector, the
+server and the program, command or address shown; edit them before saving. `*` matches any text.
+
+- A later match is labelled with your verdict and reason, and the model is told them.
+- It is still raised unless you tick **Don't raise this again** (30 days by default). Threat-listed events are
+  raised anyway.
+- **Reopen** removes the memory made from that finding. The **Memory** tab edits, expires or forgets any of
+  them and shows how often each matched.
+- Only signed-in users write memory; the agent's token only reads it, so log text cannot teach it.
+- The model is also told how recent alerts of the same rule on that server were closed.
+
+The **Detector scorecard** on the Findings tab counts your verdicts per detector.
+
+### Today, Notes and Activity
+
+- **Today** is built from what Watchpost holds, without a model: failing health checks, silent or late log
+  sources, failed detection runs, errors, the agent not reporting, alerts nobody picked up, findings without a
+  verdict, new hosts, accounts and outbound destinations, threat-list matches, exceptions expiring within
+  7 days and excluded logs. Demo data is left out.
+- **Notes** holds what is too weak to be a finding: leads under the score, minor model remarks (window review
+  only) and new kinds of unclassified log line. **Worry** makes a finding, **Normal** remembers it and stops it
+  for 30 days (a log line has no program or address, so it is only closed), **Ignore** hides it.
+- **Activity** lists what the agent raised and what it chose not to raise, and why.
 
 ## What it looks for
 

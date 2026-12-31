@@ -2,18 +2,21 @@
 
 import hashlib
 import logging
+import re
 from datetime import timedelta
 
 import detectors
 import findings
 from client import WatchpostError
 from detectors.common import is_exec, sudo_command
-from exceptions import Exceptions
+from exceptions import DETECTOR_RULES, Exceptions
 from llm import SEVERITIES, ModelError, ModelUnavailable
+from memory import Memories, about
 from state import iso, now, parse
 
 log = logging.getLogger("agent")
 PAGE, MAX_PAGES = 2000, 50
+MAX_SHAPES = 10
 MAX_ATTEMPTS = 3
 
 
@@ -22,6 +25,7 @@ class Agent:
 
     def __init__(self, state, watchpost, model):
         self.state, self.watchpost, self.model = state, watchpost, model
+        self.memory_hits, self.notes = {}, []
 
     def pull(self, synthetic):
         pulled = 0
@@ -35,6 +39,101 @@ class Agent:
             if not page["more"]:
                 break
         return pulled
+
+    def history(self, candidate, settings):
+        """Past verdicts to tell the model: matching memories, then this server's alerts of the same rule."""
+        memories = Memories(settings.get("memories"))
+        out = [{"verdict": m.verdict, "reason": m.reason}
+               for m in (memories.by_id.get(i) for i in candidate.get("memory", [])) if m][:3]
+        rules = {d[6:] for d in candidate["detectors"] if d.startswith("alert:")}
+        rules |= {DETECTOR_RULES[d] for d in candidate["detectors"] if d in DETECTOR_RULES}
+        host = candidate["host"].lower()
+        out += [{"verdict": a["disposition"], "reason": f"an analyst closed the alert: {a['title']}"[:200]}
+                for a in settings.get("alert_verdicts") or ()
+                if a["rule_id"] in rules and (a.get("host") or "").lower() == host][:3]
+        return out
+
+    def recall(self, hits, events, settings):
+        """Attach what is remembered to each lead, and drop the ones set to not be raised again."""
+        memories, by_id = Memories(settings.get("memories")), {e["id"]: e for e in events}
+        kept = []
+        for lead in hits:
+            matched = memories.match(lead, by_id)
+            for memory in matched:
+                if self.state.once(f"hit:{memory.id}:{lead['alert_subject']}"):
+                    self.memory_hits[memory.id] = self.memory_hits.get(memory.id, 0) + 1
+            quiet = next((m for m in matched if m.suppress), None)
+            if quiet and not any(by_id[i].get("threat") for i in lead["event_ids"] if i in by_id):
+                if self.state.once(f"remembered:{lead['detector']}:{lead['alert_subject']}"):
+                    self.state.log("remembered", f"not raised on {lead['host']} ({quiet.verdict}: {quiet.reason}):"
+                                                 f" {lead['reason']}")
+                continue
+            lead["about"], lead["memory"] = about(lead, by_id), [m.id for m in matched]
+            kept.append(lead)
+        return kept
+
+    def new_log_shapes(self, window):
+        """Lines Watchpost could not classify, in a shape this server has not sent before."""
+        found = 0
+        for event in window:
+            if event.get("event_type") != "other" or event.get("exe") or event.get("operation") \
+                    or event.get("file_path") or not event.get("message"):
+                continue
+            shape = re.sub(r"0x[0-9a-fA-F]+|\d+", "#", event["message"])[:200]
+            key = "shape:" + hashlib.sha1(f"{event['host']}|{shape}".encode()).hexdigest()[:24]
+            if self.state.noted(key) or any(key == k for k, _ in self.notes):
+                continue
+            # While the host is still being learned, or past the cap, a shape is only remembered.
+            if not self.state.baseline_ready(event["host"]) or found >= MAX_SHAPES:
+                self.state.once(key)
+                continue
+            found += 1
+            self.notes.append((key, {
+                "fingerprint": key.replace("shape:", "log:"), "kind": "new_log", "host": event["host"],
+                "title": f"New kind of log line on {event['host']}", "detail": event["message"][:500],
+                "evidence": [event]}))
+
+    def weak_leads(self, settings):
+        """Leads too weak to be findings. They are told once, and again when they gain a new kind of evidence."""
+        for candidate in self.state.pending():
+            if candidate["kind"] != "telemetry" or candidate["score"] >= settings["score_threshold"]:
+                continue
+            key = f"weak:{candidate['fingerprint']}:{len(candidate['signatures'])}"
+            if self.state.noted(key):
+                continue
+            detector = max(candidate["scores"], key=candidate["scores"].get)
+            self.notes.append((key, {
+                "fingerprint": candidate["fingerprint"], "kind": "weak_lead", "host": candidate["host"],
+                "title": f"{findings.LABELS.get(detector, detector)} on {candidate['host'] or 'an unnamed host'}",
+                "detail": candidate["reasons"][-1], "subjects": candidate.get("subjects", []),
+                "evidence": findings.evidence_events(self.state, candidate)[-10:]}))
+
+    def post_notes(self, run):
+        notes, self.notes = self.notes, []
+        try:
+            for start in range(0, len(notes), 50):
+                part = notes[start:start + 50]
+                self.watchpost.post_observations([note for _, note in part])
+                for key, _ in part:
+                    self.state.once(key)
+        except WatchpostError as exc:
+            # Unsent ones are not marked, so they are offered again.
+            if exc.status != 404:
+                run["errors"].append(str(exc))
+
+    def alerted(self, event_ids):
+        """Which of these events Watchpost has already raised an alert for."""
+        ids, found = sorted(set(event_ids)), set()
+        for start in range(0, len(ids), PAGE):
+            try:
+                found.update(self.watchpost.alerted(ids[start:start + PAGE])["event_ids"])
+            except WatchpostError as exc:
+                if exc.status != 404:
+                    raise
+                # A Watchpost that was not restarted since it gained this check: a repeat beats silence.
+                self.state.log("alert_check_unavailable", exc)
+                return set()
+        return found
 
     def take_alerts(self, settings):
         minimum = SEVERITIES.index(settings["alert_min_severity"])
@@ -73,7 +172,8 @@ class Agent:
         candidate["status"] = "investigating"
         self.state.save_candidate(candidate)
         try:
-            answer, usage = self.model.analyse(settings["model"], findings.bundle(self.state, candidate))
+            answer, usage = self.model.analyse(settings["model"], findings.bundle(
+                self.state, candidate, self.history(candidate, settings)))
         except ModelUnavailable as exc:
             # Not an attempt: nothing was asked, so it waits however long that takes and costs no budget.
             candidate["status"], candidate["next_attempt"] = "retry_pending", findings.backoff(0)
@@ -91,7 +191,8 @@ class Agent:
         self._count(run, usage)
         candidate["analysis"] = {**answer, **usage, "signatures": len(candidate["signatures"])}
         candidate["status"], candidate["needs_post"] = "completed", True
-        self.state.log("analysed", f"{candidate['fingerprint']} {answer['severity']} {answer['confidence']}")
+        self.state.log("analysed", f"{candidate['host']}: rated {answer['severity']}, confidence"
+                                   f" {answer['confidence']:.0%}. {answer['summary'][:200]}")
         return True
 
     def _count(self, run, usage):
@@ -105,6 +206,11 @@ class Agent:
         for candidate in self.state.pending():
             if candidate["score"] < minimum:
                 continue
+            if candidate["kind"] == "alert" and not settings["alerts_enabled"]:
+                # Queued while alert investigation was on: the alert itself already says it.
+                candidate["status"], candidate["needs_post"] = "completed", False
+                self.state.save_candidate(candidate)
+                continue
             wants = candidate["status"] in ("queued", "retry_pending") and candidate["next_attempt"] <= iso(now())
             if wants and not settings["llm_enabled"]:
                 candidate["status"] = "completed"
@@ -112,10 +218,11 @@ class Agent:
                 model_down = not self._analyse(candidate, settings, run)
             if candidate["needs_post"]:
                 try:
-                    self.watchpost.post_finding(findings.finding(self.state, candidate, settings["model"]))
+                    sent = findings.finding(self.state, candidate, settings["model"])
+                    self.watchpost.post_finding(sent)
                     candidate["needs_post"] = False
                     run["findings"] += 1
-                    self.state.log("posted", candidate["fingerprint"])
+                    self.state.log("posted", f"{sent['severity']}: {sent['title']}")
                 except WatchpostError as exc:
                     run["errors"].append(str(exc))
                     if exc.status != 400:
@@ -128,12 +235,16 @@ class Agent:
     def review_window(self, settings, run, window):
         """Ask the model about each host's notable events, for things no detector looks for."""
         allowed = Exceptions(settings.get("exceptions"), settings.get("whitelist"))
-        window = [e for e in window if not allowed.event(e)]
+        memories = Memories(settings.get("memories"))
+        window = [e for e in window if not allowed.event(e) and not memories.quiet_event(e)]
         for host in sorted({e["host"] for e in window}):
             events = [e for e in window if e["host"] == host and (
                 (is_exec(e) and self.state.first_seen(host, "exe", e["exe"]) == e["id"])
                 or sudo_command(e) or e.get("operation") == "Outbound Connection"
                 or str(e.get("event_type", "")).startswith("auth_") or e.get("file_path"))][-60:]
+            # What has an alert is already raised; the review is for the rest.
+            known = self.alerted([e["id"] for e in events])
+            events = [e for e in events if e["id"] not in known]
             if not events or not self._budget_left(settings):
                 continue
             digest = hashlib.sha1(",".join(str(e["id"]) for e in events).encode()).hexdigest()
@@ -151,6 +262,14 @@ class Agent:
             self._count(run, usage)
             self.state.put(f"review:{host}", digest)
             if SEVERITIES.index(answer["severity"]) < 2 or answer["confidence"] < 0.5:
+                if SEVERITIES.index(answer["severity"]) >= 1:
+                    cited = [e for e in events if e["id"] in answer["supporting_event_ids"]]
+                    self.notes.append((f"review:{host}:{digest}", {
+                        "fingerprint": f"rev:{digest[:24]}", "kind": "review", "host": host,
+                        "title": f"Model review: something minor on {host}", "detail": answer["summary"][:500],
+                        "subjects": [s for s in (about({"detector": "window_review", "event_ids": [e["id"]],
+                                                        "subject_id": e["id"]}, {e["id"]: e}) for e in cited[:3]) if s],
+                        "evidence": cited[-10:]}))
                 continue
             cited = [e for e in events if e["id"] in answer["supporting_event_ids"]]
             findings.merge(self.state, [{
@@ -172,9 +291,24 @@ class Agent:
         since = iso(now() - timedelta(minutes=settings["lookback_minutes"]))
         window = self.state.window(since)
         if settings["telemetry_enabled"] and window:
-            hits = detectors.run(window, self.state, settings["detectors"], settings["suppressions"],
-                                 Exceptions(settings.get("exceptions"), settings.get("whitelist")))
+            hits = detectors.run(window, self.state, settings["detectors"], settings["suppressions"])
+            allowed = Exceptions(settings.get("exceptions"), settings.get("whitelist"))
+            by_id = {e["id"]: e for e in window}
+            excepted = [h for h in hits if allowed and allowed.hit(h, by_id)]
+            for lead in excepted:
+                if self.state.once(f"excepted:{lead['detector']}:{lead['alert_subject']}"):
+                    self.state.log("excepted", f"{lead['host']}: {lead['reason']}")
+            hits = [h for h in hits if h not in excepted]
+            # A lead about an event that already has an alert would be a second alert for the same thing.
+            known = self.alerted([h["alert_subject"] for h in hits])
+            for lead in hits:
+                if lead["alert_subject"] in known and self.state.once(
+                        f"alerted:{lead['detector']}:{lead['alert_subject']}"):
+                    self.state.log("has_alert", f"{lead['host']}: {lead['reason']}")
+            hits = self.recall([h for h in hits if h["alert_subject"] not in known], window, settings)
             findings.merge(self.state, hits, settings)
+        if settings["telemetry_enabled"]:
+            self.new_log_shapes(window)
         if settings["alerts_enabled"]:
             self.take_alerts(settings)
         if full and settings["window_review"] and settings["llm_enabled"] and settings["telemetry_enabled"]:
@@ -183,12 +317,23 @@ class Agent:
         # A quick pass takes what cannot wait: high scores, which include high and critical alerts.
         minimum = settings["score_threshold"] if full else settings["immediate_score"]
         self.investigate(settings, run, minimum)
+        if full and settings["telemetry_enabled"]:
+            self.weak_leads(settings)
+        self.post_notes(run)
         return run
 
     def report(self, run, status=None):
         newest = self.state.conn.execute("SELECT MAX(ingested_at) FROM events").fetchone()[0]
         lag = max(0, int((now() - parse(newest)).total_seconds())) if newest else 0
         errors = run.pop("errors")
+        if "events_pulled" in run and (run["events_pulled"] or run.get("findings")):
+            self.state.log("cycle", f"read {run['events_pulled']} events, {run['candidates']} open leads,"
+                                    f" {run['model_calls']} model calls, {run['findings']} findings posted")
+        activity, marker = self.state.unsent()
         self.watchpost.post_run({**run, "cursor": self.state.cursor, "lag_seconds": lag,
                                  "status": status or ("partial" if errors else "ok"),
-                                 "error": "; ".join(dict.fromkeys(errors))[:900]})
+                                 "error": "; ".join(dict.fromkeys(errors))[:900],
+                                 "activity": activity, "memory_hits": self.memory_hits})
+        self.memory_hits = {}
+        if marker:
+            self.state.put("activity_sent", marker)

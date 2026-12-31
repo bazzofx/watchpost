@@ -2,7 +2,7 @@
 // ---------- agentic SOC ----------
 // Findings and settings of the separate watchpost-agent program (watchpost/agent_api.py). Every value from
 // a log or a model is drawn as text.
-const agentView = { tab: "findings", filter: "open", open: new Set() };
+const agentView = { tab: "today", filter: "open", open: new Set() };
 const AGENT_STATUS = { open: "st-failing", acknowledged: "st-degraded", resolved: "st-ok", dismissed: "st-pending" };
 const AGENT_DETECTORS = {
   service_shell: "Service account or server starting a shell",
@@ -20,6 +20,8 @@ const AGENT_EXCEPTIONS = [
 ];
 
 async function agentPage() {
+  // A link such as #agent/notes opens that tab once; later redraws keep the tab chosen since.
+  if (state.viewId) { agentView.tab = state.viewId; state.viewId = undefined; }
   const admin = can("admin");
   const [data, config, ruleList] = await Promise.all([
     api(`/api/agent/findings${agentView.filter ? `?status=${agentView.filter}` : ""}`),
@@ -27,12 +29,21 @@ async function agentPage() {
     admin ? api("/api/rules") : null]);
   if (state.view !== "agent") return;
   const items = [{ id: "findings", label: `Findings (${data.counts.open || 0} open)`, content: agentFindings(data) }];
-  if (admin) items.push({ id: "settings", label: "Settings", content: agentSettingsForm(config, ruleList) });
+  // What the agent learned and noted can hold names a viewer's masked view would not.
+  if (can("analyst")) {
+    items.unshift({ id: "today", label: "Today", content: agentToday() });
+    items.push({ id: "notes", label: "Notes", content: agentNotes() },
+      { id: "memory", label: "Memory", content: agentMemoryList() },
+      { id: "activity", label: "Activity", content: agentActivity() });
+  }
+  if (admin) items.push({ id: "settings", label: "Settings", content: agentSettingsForm(config, ruleList) },
+    { id: "health", label: "Health", content: agentHealthPanel() });
+  const active = items.some((item) => item.id === agentView.tab) ? agentView.tab : items[0].id;
   render(
     el("h1", {}, "Agent"),
     agentBanner(data),
     agentStatusCard(data),
-    tabs(items, { active: admin ? agentView.tab : "findings", base: "agent", label: "Agent sections",
+    tabs(items, { active, base: "agent", label: "Agent sections",
       onSelect: (id) => { agentView.tab = id; } }));
 }
 
@@ -51,7 +62,7 @@ function agentBanner(data) {
       failures = 0;
       banner.set(next);
       // Bring the card and findings up to date too, unless that would discard typed settings.
-      if (next !== shown && agentView.tab !== "settings") return guarded(agentPage);
+      if (next !== shown && agentView.tab !== "settings" && !document.querySelector(".agent-verdict[open]")) return guarded(agentPage);
       shown = next;
     } catch (e) {
       if (e.message === "Session expired") return;
@@ -90,6 +101,7 @@ function agentFindings(data) {
   return [
     el("div", { class: "row" }, el("label", {}, "Show", filter)),
     data.omitted ? el("p", { class: "muted" }, `${data.omitted} older findings are not listed.`) : null,
+    agentScorecard(data.scorecard),
     ...(data.findings.length ? data.findings.map(agentFindingCard) : [el("p", { class: "table-empty muted" }, "No findings to show.")]),
   ];
 }
@@ -103,8 +115,12 @@ function agentFindingCard(f) {
     }) }, text));
   const card = el("details", { class: "card agent-finding", open: agentView.open.has(f.id) },
     el("summary", {}, sev(f.severity), " ", pill(f.status, AGENT_STATUS[f.status]), " ", el("b", {}, f.title),
+      f.disposition ? [" ", pill(AGENT_VERDICT_TEXT[f.disposition], f.disposition === "true_positive" ? "st-failing" : "st-ok")] : null,
       el("span", { class: "muted" }, ` · ${fmtTime(f.last_seen)}${f.analysed ? ` · confidence ${pct(f.confidence)}` : " · not analysed"}`)),
     el("p", {}, f.summary),
+    f.disposition ? el("p", { class: "muted" }, `${AGENT_VERDICT_TEXT[f.disposition]}: ${f.disposition_reason}`) : null,
+    (f.memory || []).map((m) => el("p", { class: "agent-recall" },
+      `You closed something similar as ${AGENT_VERDICT_TEXT[m.verdict].toLowerCase()}: ${m.reason} (${m.created_by}, ${fmtTime(m.created_at)})`)),
     f.hypothesis ? [el("h3", {}, "Hypothesis"), el("p", {}, f.hypothesis)] : null,
     list("Why it was picked up", f.reasons),
     list("Other explanations", f.alternatives),
@@ -116,7 +132,8 @@ function agentFindingCard(f) {
       null, null, "No evidence was kept."),
     el("p", { class: "muted" }, f.model ? `Analysis by ${f.model}. A model can be wrong: check the evidence.` : "Raised by the detectors alone."),
     can("analyst") ? el("div", { class: "row" }, setStatus("acknowledged", "Acknowledge"), setStatus("resolved", "Resolve"),
-      setStatus("dismissed", "Dismiss"), setStatus("open", "Reopen")) : null);
+      setStatus("dismissed", "Dismiss"), setStatus("open", "Reopen")) : null,
+    can("analyst") ? agentVerdictForm(f, agentPage) : null);
   card.addEventListener("toggle", () => { agentView.open[card.open ? "add" : "delete"](f.id); });
   return card;
 }
