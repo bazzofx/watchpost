@@ -160,8 +160,8 @@ const iwRows = (count, height, gap) => Array.from({ length: count }, (_, n) => h
 function iwPick(ids, onSelect, label) {
   if (!ids.length) return {};
   return { "data-alerts": ids.join(" "), tabindex: "0", role: "button", "aria-label": label,
-    onclick: () => onSelect(ids[0]),
-    onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onSelect(ids[0]); } } };
+    onclick: () => onSelect(ids[0], ids),
+    onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onSelect(ids[0], ids); } } };
 }
 
 function iwGlyph(kind) {
@@ -177,13 +177,19 @@ function iwGlyph(kind) {
 }
 
 function iwGraph(model, onSelect) {
-  const height = Math.max(300, Math.max(model.steps.length, model.actors.length) * 108);
-  const stepY = iwRows(model.steps.length, height, 108);
+  // Extras are things seen nearby that no alert points at. Half go above the steps and half below.
+  const extras = model.extras || [];
+  const above = Math.floor(extras.length / 2);
+  const slots = model.steps.length + extras.length;
+  const height = Math.max(300, Math.max(slots, model.actors.length) * 108);
+  const slotY = iwRows(slots, height, 108);
+  const stepY = slotY.slice(above, above + model.steps.length);
+  const extraY = [...slotY.slice(0, above), ...slotY.slice(above + model.steps.length)];
   const actorY = iwRows(model.actors.length, height, 90);
   const mid = height / 2;
   const centerX = model.actors.length ? 350 : 200;
   const edges = [], related = [], nodes = [];
-  const all = model.steps.map((s) => s.id);
+  const all = model.steps.flatMap((s) => s.ids || [s.id]);
   const node = (x, y, r, kind, label, sub, ids, hint, extra) => iwSvg("g", { class: `iw-node ${extra || ""}`,
     transform: `translate(${x}, ${y})`, ...iwPick(ids, onSelect, `Highlight ${label}`) },
   iwSvg("title", {}, hint || label),
@@ -198,12 +204,17 @@ function iwGraph(model, onSelect) {
   nodes.push(node(centerX, mid, 30, model.center.kind, `★ ${model.center.label}`, null, [], model.center.label, "iw-center"));
   model.steps.forEach((s, n) => {
     edges.push(iwSvg("line", { x1: centerX, y1: mid, x2: 585, y2: stepY[n] }));
-    nodes.push(node(585, stepY[n], 24, "log", s.label, `(${s.time})`, [s.id], s.title));
+    const ids = s.ids || [s.id];
+    nodes.push(node(585, stepY[n], 24, "log", s.label, `(${s.time})`, ids, s.title));
     if (!s.indicator) return;
     related.push(iwSvg("line", { x1: 585, y1: stepY[n], x2: 780, y2: stepY[n] }),
       iwSvg("line", { x1: centerX, y1: mid, x2: 780, y2: stepY[n], class: "iw-dashed" }));
-    nodes.push(node(780, stepY[n], 22, s.indicator.kind, s.indicator.label, null, [s.id],
-      `From this alert's evidence: ${s.indicator.label}`, "iw-related"));
+    nodes.push(node(780, stepY[n], 22, s.indicator.kind, s.indicator.label, s.indicator.threat ? "threat listed" : null, ids,
+      `From this alert's evidence: ${s.indicator.label}`, `iw-related ${s.indicator.threat ? "iw-listed" : ""}`));
+  });
+  extras.forEach((x, n) => {
+    related.push(iwSvg("line", { x1: centerX, y1: mid, x2: 780, y2: extraY[n], class: "iw-dashed" }));
+    nodes.push(node(780, extraY[n], 20, x.kind, x.label, null, x.ids, `Seen nearby, not evidence: ${x.label}`, "iw-related iw-extra"));
   });
   const drawing = iwSvg("svg", { viewBox: `0 0 920 ${height + 20}`, class: "iw-graph", role: "group",
     "aria-label": "Root cause graph: actors, the affected system, each alert and what its evidence points at." },
@@ -232,16 +243,18 @@ function iwFlow(model, incident, onSelect) {
     links.push(iwSvg("path", { class: "iw-link", "marker-end": "url(#iw-arrow)",
       d: `M${a.out[0]} ${a.out[1]}C${a.out[0] + half} ${a.out[1]} ${b.in[0] - half} ${b.in[1]} ${b.in[0] - 6} ${b.in[1]}` }));
   };
-  const all = model.steps.map((s) => s.id);
+  const all = model.steps.flatMap((s) => s.ids || [s.id]);
   const actor = model.actors[0];
   const start = actor ? box(8, mid, 190, `${actor.label}${model.actors.length > 1 ? ` +${model.actors.length - 1}` : ""}`, "iw-host", all) : null;
   const center = box(248, mid, 190, model.center.label, "iw-host", all);
   if (start) link(start, center);
   const ends = model.steps.map((s, n) => {
-    const step = box(488, ys[n], 250, `${s.label} · ${s.time}`, "iw-ev", [s.id]);
+    const ids = s.ids || [s.id];
+    const step = box(488, ys[n], 250, `${s.label} · ${s.time}`, "iw-ev", ids);
     link(center, step);
     if (!s.indicator) return step;
-    const reached = box(788, ys[n], 220, `${s.indicator.type || "event"} · ${s.indicator.label}`, "iw-ev", [s.id]);
+    const reached = box(788, ys[n], 220, `${s.indicator.type || "event"} · ${s.indicator.label}`,
+      s.indicator.threat ? "iw-ev iw-listed" : "iw-ev", ids);
     link(step, reached);
     return reached;
   });
@@ -306,11 +319,11 @@ function iwToolButton(label, icon, attrs = {}, ...extra) {
   return el("button", { type: "button", class: "iw-tool", "data-tip": label, "aria-label": label, ...attrs }, iwIcon(icon), ...extra);
 }
 
-// The report and case downloads every role had, drawn as icons.
-function iwDownloads(id) {
-  const links = [...reportLinks("incidents", id).children,
+// The report downloads every role had, drawn as icons; an incident adds its case timeline.
+function iwDownloads(kind, id) {
+  const links = [...reportLinks(kind, id).children, ...(kind === "incidents" ? [
     el("a", { href: `/api/incidents/${id}/case.json`, download: "" }, "Case timeline (JSON)"),
-    el("a", { href: `/api/incidents/${id}/case.md`, download: "" }, "Case timeline (Markdown)")];
+    el("a", { href: `/api/incidents/${id}/case.md`, download: "" }, "Case timeline (Markdown)")] : [])];
   const icons = ["pdf", "md", "json", "sheet"];
   links.forEach((a, n) => {
     a.className = "iw-tool";
@@ -319,6 +332,157 @@ function iwDownloads(id) {
     a.replaceChildren(iwIcon(icons[n]));
   });
   return el("span", { class: "iw-group incident-downloads" }, links);
+}
+
+// Highlighting: every element tagged with a selected key lights up. A second pick clears it.
+function iwSelection(scope) {
+  let chosen = [];
+  const clear = el("button", { type: "button", class: "iw-link-btn iw-clear", hidden: true, onclick: () => select(null) }, "Clear highlight");
+  function select(keys) {
+    const next = keys === null || keys === undefined ? [] : [keys].flat().map(String);
+    chosen = next.join(" ") === chosen.join(" ") ? [] : next;
+    for (const node of scope().querySelectorAll("[data-alerts]")) {
+      node.classList.toggle("iw-on", node.dataset.alerts.split(" ").some((key) => chosen.includes(key)));
+    }
+    clear.hidden = !chosen.length;
+  }
+  return { clear, select, chosen: () => chosen };
+}
+
+// The notes popover: a button with a count, and a panel holding the list and whatever adds to it.
+function iwPopover(label, heading, list, ...foot) {
+  const badge = el("span", { class: "iw-badge" }, "…");
+  const button = iwToolButton("Notes", "note", { "aria-expanded": "false", onclick: () => toggle() }, badge);
+  button.classList.add("iw-notes-btn");
+  const popover = el("section", { class: "iw-popover", "aria-label": label, hidden: true },
+    el("div", { class: "iw-panel-head" }, heading, iwToolButton("Close notes", "close", { onclick: () => toggle(false) })),
+    list,
+    el("div", { class: "iw-panel-foot" }, foot));
+  function toggle(on = popover.hidden) {
+    popover.hidden = !on;
+    button.setAttribute("aria-expanded", String(on));
+  }
+  return { badge, button, popover, toggle };
+}
+
+// The playbook drawer, sliding in from the right.
+function iwDrawer(title, subtitle, body) {
+  const drawer = el("aside", { class: "iw-drawer", "aria-label": title, hidden: true },
+    el("div", { class: "iw-panel-head" },
+      el("div", {}, el("h2", {}, title), el("p", { class: "muted" }, subtitle)),
+      iwToolButton("Close playbook", "close", { onclick: () => toggle(false) })),
+    body);
+  const backdrop = el("div", { class: "iw-backdrop", hidden: true, onclick: () => toggle(false) });
+  function toggle(on) { drawer.hidden = backdrop.hidden = !on; }
+  return { drawer, backdrop, toggle };
+}
+
+// The graph with its zoom buttons.
+function iwGraphPanel(model, onSelect, omitted) {
+  const graph = iwGraph(model, onSelect);
+  let zoom = 1;
+  const setZoom = (next) => { zoom = Math.min(1.8, Math.max(0.6, next)); graph.style.transform = `scale(${zoom})`; };
+  return el("div", { class: "iw-graph-panel" },
+    el("div", { class: "iw-graph-scroll" }, graph),
+    omitted ? el("p", { class: "muted iw-more" }, omitted) : null,
+    el("div", { class: "iw-zoom", role: "group", "aria-label": "Graph zoom" },
+      el("button", { type: "button", class: "ghost", "aria-label": "Zoom in", onclick: () => setZoom(zoom + 0.15) }, "+"),
+      el("button", { type: "button", class: "ghost", "aria-label": "Zoom out", onclick: () => setZoom(zoom - 0.15) }, "−"),
+      el("button", { type: "button", class: "ghost", "aria-label": "Reset zoom", onclick: () => setZoom(1) }, "⟲")));
+}
+
+const iwPanelHead = (title, note) => el("div", { class: "iw-head" }, el("h3", {}, title), el("span", { class: "muted" }, note));
+
+// The two views above the dock: the graph and flow, or the event timeline.
+function iwViews(graphPanels, chartPanel) {
+  const views = [["graph", "Root Cause Graph"], ["timeline", "Timeline & Evidence"]];
+  const buttons = views.map(([key, label]) => el("button", { type: "button", class: "iw-tab", "aria-pressed": String(key === "graph"),
+    onclick: () => {
+      views.forEach(([name], n) => buttons[n].setAttribute("aria-pressed", String(name === key)));
+      chartPanel.hidden = key !== "timeline";
+      graphPanels.forEach((panel) => { panel.hidden = key === "timeline"; });
+    } }, label));
+  return buttons;
+}
+
+const iwTagRows = (wrap, keys) => {
+  wrap.querySelectorAll("tbody tr").forEach((tr, n) => { if (keys[n]?.length) tr.dataset.alerts = keys[n].join(" "); });
+  return wrap;
+};
+
+// Evidence as a table or as raw log lines. `menu` builds a row's right-click menu.
+function iwEvidence(events, onSelect, menu) {
+  const pick = (e) => e.alert_ids?.length && onSelect(e.alert_ids);
+  const view = iwTagRows(table(["Time", "Type", "User", "Source IP", "Host", "Message"],
+    events.map((e) => ({ menu: (at) => menu(e, at),
+      cells: [stamp(e.ts), e.event_type, entityLink("user", e.user),
+        el("span", {}, el("code", {}, entityLink("src_ip", e.src_ip)), " ", threatMark(e.threat)), entityLink("host", e.host),
+        el("button", { type: "button", class: "iw-msg", disabled: !e.alert_ids?.length, onclick: () => pick(e) }, eventMessage(e))] })),
+    null, null, "No evidence events."), events.map((e) => e.alert_ids));
+  const log = el("div", { class: "iw-log", hidden: true }, events.map((e) =>
+    el("button", { type: "button", "data-alerts": (e.alert_ids || []).join(" "), onclick: () => pick(e) },
+      el("span", { class: "muted" }, `${e.ts} `), [e.host, `[${e.event_type}]`, e.src_ip ? `src=${e.src_ip}` : null, eventMessage(e)].filter(Boolean).join(" "))));
+  const modes = [["table", "Table"], ["log", "Raw Log"]];
+  const buttons = modes.map(([key, label]) => el("button", { type: "button", class: "iw-tab", "aria-pressed": String(key === "table"),
+    onclick: () => {
+      modes.forEach(([name], n) => buttons[n].setAttribute("aria-pressed", String(name === key)));
+      view.hidden = key !== "table";
+      log.hidden = key !== "log";
+    } }, label));
+  return { content: [view, log], extra: el("div", { class: "iw-tabs", role: "group", "aria-label": "Evidence display" }, buttons) };
+}
+
+// The lower dock. `extra` controls show in the head only while their tab is open.
+function iwDock(label, sections) {
+  const panes = sections.map((s, n) => el("div", { hidden: n !== 0 }, [s.content].flat(2)));
+  sections.forEach((s, n) => { if (s.extra) s.extra.hidden = n !== 0; });
+  const buttons = sections.map((s, n) => el("button", { type: "button", class: "iw-tab", "aria-pressed": String(n === 0), onclick: () => {
+    sections.forEach((other, m) => {
+      panes[m].hidden = m !== n;
+      buttons[m].setAttribute("aria-pressed", String(m === n));
+      if (other.extra) other.extra.hidden = m !== n;
+    });
+  } }, s.label));
+  return el("section", { class: "iw-dock", "aria-label": label },
+    el("div", { class: "iw-dock-head" }, el("div", { class: "iw-tabs" }, buttons), sections.map((s) => s.extra || null)),
+    el("div", { class: "iw-scroll" }, panes));
+}
+
+// Toolbar, sidebar, canvas over dock, then the floating panels.
+function iwPage({ toolbar, sidebar, assetsTarget, clear, canvas, dock, notes, drawer }) {
+  const related = el("input", { type: "checkbox", role: "switch", "aria-label": "Show related assets", checked: true,
+    onchange: (ev) => assetsTarget.classList.toggle("iw-no-related", !ev.target.checked) });
+  const root = el("div", { class: "iw" }, toolbar,
+    el("div", { class: "iw-body" }, sidebar,
+      el("div", { class: "iw-main" },
+        el("div", { class: "iw-canvas-bar" },
+          el("label", { class: "iw-switch" }, related, el("span", {}, "Show related assets")),
+          el("span", { class: "muted" }, "Click any node or row to link it in soft yellow"), clear),
+        el("div", { class: "iw-canvas" }, canvas),
+        dock)),
+    notes.popover, drawer.backdrop, drawer.drawer);
+  // A click anywhere else on the page closes the notes, without a listener that outlives this view.
+  root.addEventListener("click", (ev) => {
+    if (!notes.popover.hidden && !notes.popover.contains(ev.target) && !notes.button.contains(ev.target)) notes.toggle(false);
+  });
+  return root;
+}
+
+// The status strip wraps to a second row on narrower screens, so the page is sized from where it starts.
+function iwShow(root) {
+  render(root);
+  const fit = new ResizeObserver(() => {
+    if (!root.isConnected) return fit.disconnect();
+    root.style.setProperty("--iw-top", `${Math.round(root.getBoundingClientRect().top + window.scrollY)}px`);
+  });
+  fit.observe($("#strip"));
+}
+
+// Esc closes what is open before it leaves the page.
+function iwEscape(drawer, notes, leave) {
+  if (!drawer.drawer.hidden) drawer.toggle(false);
+  else if (!notes.popover.hidden) notes.toggle(false);
+  else leave();
 }
 
 async function incidentDetail(id) {
@@ -333,20 +497,11 @@ async function incidentDetail(id) {
   const stillHere = () => state.view === "incidents" && Number(state.viewId) === id;
   const model = iwModel(i);
   const events = i.events || [];
-  let selected = null;
   let details = [];  // linked alerts with their notes and playbooks, read after the page is drawn
-
-  const clear = el("button", { type: "button", class: "iw-link-btn iw-clear", hidden: true, onclick: () => select(null) }, "Clear highlight");
-  function select(alertId) {
-    selected = alertId === selected ? null : alertId;
-    for (const node of root.querySelectorAll("[data-alerts]")) {
-      node.classList.toggle("iw-on", selected !== null && node.dataset.alerts.split(" ").includes(String(selected)));
-    }
-    clear.hidden = selected === null;
-  }
+  const selection = iwSelection(() => root);
+  const select = selection.select;
 
   // ---- notes popover ----
-  const badge = el("span", { class: "iw-badge" }, "…");
   const noteList = el("div", { class: "iw-scroll" }, el("p", { class: "muted" }, "Loading notes…"));
   const noteTitle = el("h2", {}, "Notes");
   const target = el("select", { name: "alert", "aria-label": "Alert to attach the note to" },
@@ -364,7 +519,8 @@ async function incidentDetail(id) {
     addNote.hidden = on;
     if (!on) return;
     // Evidence can point at an alert past the page's alert cap, which the list does not offer.
-    if ((i.alerts || []).some((a) => a.id === selected)) target.value = String(selected);
+    const picked = selection.chosen()[0];
+    if ((i.alerts || []).some((a) => String(a.id) === picked)) target.value = picked;
     noteForm.querySelector("textarea").focus();
   }
   noteForm.addEventListener("submit", (ev) => {
@@ -378,32 +534,13 @@ async function incidentDetail(id) {
       await loadDetails();
     });
   });
-  const notesButton = iwToolButton("Notes", "note", { "aria-expanded": "false", onclick: () => toggleNotes() }, badge);
-  notesButton.classList.add("iw-notes-btn");
-  const popover = el("section", { class: "iw-popover", "aria-label": "Incident notes", hidden: true },
-    el("div", { class: "iw-panel-head" }, noteTitle, iwToolButton("Close notes", "close", { onclick: () => toggleNotes(false) })),
-    noteList,
-    el("div", { class: "iw-panel-foot" },
-      el("p", { class: "muted" }, "Notes are saved on the incident's alerts and shown here together."),
-      noteForm, addNote));
-  function toggleNotes(on = popover.hidden) {
-    popover.hidden = !on;
-    notesButton.setAttribute("aria-expanded", String(on));
-  }
+  const notes = iwPopover("Incident notes", noteTitle, noteList,
+    el("p", { class: "muted" }, "Notes are saved on the incident's alerts and shown here together."), noteForm, addNote);
 
   // ---- playbook drawer ----
   const drawerBody = el("div", { class: "iw-scroll" }, el("p", { class: "muted" }, "Loading playbooks…"));
-  const drawer = el("aside", { class: "iw-drawer", "aria-label": "Incident playbook", hidden: true },
-    el("div", { class: "iw-panel-head" },
-      el("div", {}, el("h2", {}, `Response playbook: Incident #${i.id}`),
-        el("p", { class: "muted" }, [(i.stages || []).join(", "), model.center.label].filter(Boolean).join(" · "))),
-      iwToolButton("Close playbook", "close", { onclick: () => toggleDrawer(false) })),
-    drawerBody);
-  const backdrop = el("div", { class: "iw-backdrop", hidden: true, onclick: () => toggleDrawer(false) });
-  function toggleDrawer(on) {
-    drawer.hidden = backdrop.hidden = !on;
-    if (on) toggleNotes(false);
-  }
+  const drawer = iwDrawer(`Response playbook: Incident #${i.id}`,
+    [(i.stages || []).join(", "), model.center.label].filter(Boolean).join(" · "), drawerBody);
 
   let detailRead = 0;  // only the newest read draws: a slow earlier one must not undo a note or a step
   async function loadDetails() {
@@ -414,15 +551,15 @@ async function incidentDetail(id) {
     details = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
     const missed = results.length - details.length + Math.max(0, (i.alerts || []).length - wanted.length) + (i.alerts_omitted || 0);
     const rest = () => (missed ? el("p", { class: "muted" }, `${missed} more alerts are not read here. Open them from the alert timeline.`) : null);
-    const notes = details.flatMap((a) => (a.notes || []).map((n) => ({ ...n, alert: a.id })))
+    const found = details.flatMap((a) => (a.notes || []).map((n) => ({ ...n, alert: a.id })))
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    badge.textContent = String(notes.length);
-    noteTitle.textContent = `Notes (${notes.length})`;
+    notes.badge.textContent = String(found.length);
+    noteTitle.textContent = `Notes (${found.length})`;
     noteList.replaceChildren(...[
-      ...notes.map((n) => el("div", { class: "iw-note" },
+      ...found.map((n) => el("div", { class: "iw-note" },
         el("div", { class: "iw-note-head" }, el("b", {}, n.author), el("span", { class: "mono muted" }, fmtTime(n.created_at))),
         el("p", {}, n.body), el("a", { href: `#alerts/${n.alert}`, class: "muted" }, `Alert #${n.alert}`))),
-      notes.length ? null : el("p", { class: "muted" }, "No notes yet."), rest()].filter(Boolean));
+      found.length ? null : el("p", { class: "muted" }, "No notes yet."), rest()].filter(Boolean));
     const reload = () => guarded(loadDetails);
     drawerBody.replaceChildren(...[
       ...details.map((a) => el("div", { class: "iw-playbook" },
@@ -432,9 +569,7 @@ async function incidentDetail(id) {
   }
 
   // ---- toolbar ----
-  const views = [["graph", "Root Cause Graph"], ["timeline", "Timeline & Evidence"]];
-  const viewButtons = views.map(([key, label]) => el("button", { type: "button", class: "iw-tab", "aria-pressed": String(key === "graph"),
-    onclick: () => showView(key) }, label));
+  const viewButtons = el("span", { class: "iw-tabs" });
   const actions = [];
   if (can("analyst")) {
     if (i.status === "open") actions.push(["Start investigating", "check", "iw-primary", "investigating"]);
@@ -447,15 +582,15 @@ async function incidentDetail(id) {
       backLink("#incidents", "← Incidents"),
       el("h1", { title: i.title }, `Incident #${i.id}: ${i.title}`),
       el("nav", { class: "iw-tabs", "aria-label": "Workspace tabs" }, viewButtons,
-        el("button", { type: "button", class: "iw-tab", onclick: () => toggleDrawer(true) }, iwIcon("list"), "Playbook"))),
+        el("button", { type: "button", class: "iw-tab", onclick: () => { notes.toggle(false); drawer.toggle(true); } }, iwIcon("list"), "Playbook"))),
     el("div", { class: "iw-tools" },
-      iwDownloads(id),
+      iwDownloads("incidents", id),
       actions.map(([label, icon, cls, next]) => {
         const button = iwToolButton(label, icon, { onclick: () => setIncident({ status: next }) });
         if (cls) button.classList.add(cls);
         return button;
       }),
-      notesButton));
+      notes.button));
 
   // ---- left sidebar ----
   const row = (k, v) => [el("dt", {}, k), el("dd", {}, v)];
@@ -506,98 +641,36 @@ async function incidentDetail(id) {
       highlights));
 
   // ---- canvas ----
-  const graph = iwGraph(model, select);
-  let zoom = 1;
-  const setZoom = (next) => { zoom = Math.min(1.8, Math.max(0.6, next)); graph.style.transform = `scale(${zoom})`; };
-  const assetsToggle = el("input", { type: "checkbox", role: "switch", "aria-label": "Show related assets", checked: true,
-    onchange: (ev) => graphPanel.classList.toggle("iw-no-related", !ev.target.checked) });
-  const graphPanel = el("div", { class: "iw-graph-panel" },
-    el("div", { class: "iw-graph-scroll" }, graph),
-    model.more > 0 || model.moreActors > 0 ? el("p", { class: "muted iw-more" },
-      [model.more > 0 ? `${model.more} more alerts` : null, model.moreActors > 0 ? `${model.moreActors} more sources` : null]
-        .filter(Boolean).join(" and "), " are not drawn.") : null,
-    el("div", { class: "iw-zoom", role: "group", "aria-label": "Graph zoom" },
-      el("button", { type: "button", class: "ghost", "aria-label": "Zoom in", onclick: () => setZoom(zoom + 0.15) }, "+"),
-      el("button", { type: "button", class: "ghost", "aria-label": "Zoom out", onclick: () => setZoom(zoom - 0.15) }, "−"),
-      el("button", { type: "button", class: "ghost", "aria-label": "Reset zoom", onclick: () => setZoom(1) }, "⟲")));
+  const omittedDrawn = [model.more > 0 ? `${model.more} more alerts` : null, model.moreActors > 0 ? `${model.moreActors} more sources` : null]
+    .filter(Boolean).join(" and ");
+  const graphPanel = iwGraphPanel(model, select, omittedDrawn ? `${omittedDrawn} are not drawn.` : null);
   const flowPanel = el("section", { class: "iw-flow-panel" },
-    el("div", { class: "iw-head" }, el("h3", {}, "Root-Cause Flow"), el("span", { class: "muted" }, "Full-width causal chain")),
+    iwPanelHead("Root-Cause Flow", "Full-width causal chain"),
     el("div", { class: "iw-flow-scroll" }, iwFlow(model, i, select)));
   const chartPanel = el("section", { class: "iw-chart-panel", hidden: true },
-    el("div", { class: "iw-head" }, el("h3", {}, "Event Timeline"), el("span", { class: "muted" }, "Click a point to link its evidence")),
+    iwPanelHead("Event Timeline", "Click a point to link its evidence"),
     iwChart(i, select),
-    events.length > IW_DOTS ? el("p", { class: "muted iw-more" }, `Only the first ${IW_DOTS} events are plotted. The evidence table below lists the rest.`) : null);
-  function showView(key) {
-    views.forEach(([name], n) => viewButtons[n].setAttribute("aria-pressed", String(name === key)));
-    chartPanel.hidden = key !== "timeline";
-    graphPanel.hidden = flowPanel.hidden = key === "timeline";
-  }
+    events.length > IW_DOTS ? el("p", { class: "muted iw-more" }, `The first ${IW_DOTS} of ${events.length} events are plotted.`) : null);
+  viewButtons.append(...iwViews([graphPanel, flowPanel], chartPanel));
 
   // ---- lower dock ----
-  const tagRows = (wrap, ids) => {
-    wrap.querySelectorAll("tbody tr").forEach((tr, n) => { if (ids[n]?.length) tr.dataset.alerts = ids[n].join(" "); });
-    return wrap;
-  };
   const timeline = i.timeline || [];
-  const alertTable = tagRows(table(["First seen", "Severity", "Alert", "Tactics", "Techniques", "Status"],
+  const alertTable = iwTagRows(table(["First seen", "Severity", "Alert", "Tactics", "Techniques", "Status"],
     timeline.map((t) => ({ id: t.alert_id, cells: [stamp(t.ts), sev(t.severity),
       el("a", { href: `#alerts/${t.alert_id}`, onclick: (ev) => ev.stopPropagation() }, t.title),
       t.tactics.join(", "), t.techniques.join(", "), status(t.status)] })),
     (r) => select(r.id), null, "No linked alerts."), timeline.map((t) => [t.alert_id]));
-  const evidenceTable = tagRows(table(["Time", "Type", "User", "Source IP", "Host", "Message"],
-    events.map((e) => ({ menu: (at) => RadialMenus.event(e, at),
-      cells: [stamp(e.ts), e.event_type, entityLink("user", e.user), el("code", {}, entityLink("src_ip", e.src_ip)), entityLink("host", e.host),
-        el("button", { type: "button", class: "iw-msg", disabled: !e.alert_ids?.length, onclick: () => select(e.alert_ids[0]) }, eventMessage(e))] })),
-    null, null, "No evidence events."), events.map((e) => e.alert_ids));
-  const rawLog = el("div", { class: "iw-log", hidden: true }, events.map((e) =>
-    el("button", { type: "button", "data-alerts": (e.alert_ids || []).join(" "), onclick: () => e.alert_ids?.length && select(e.alert_ids[0]) },
-      el("span", { class: "muted" }, `${e.ts} `), [e.host, `[${e.event_type}]`, e.src_ip ? `src=${e.src_ip}` : null, eventMessage(e)].filter(Boolean).join(" "))));
-  const modes = [["table", "Table"], ["log", "Raw Log"]];
-  const modeButtons = modes.map(([key, label]) => el("button", { type: "button", class: "iw-tab", "aria-pressed": String(key === "table"),
-    onclick: () => {
-      modes.forEach(([name], n) => modeButtons[n].setAttribute("aria-pressed", String(name === key)));
-      evidenceTable.hidden = key !== "table";
-      rawLog.hidden = key !== "log";
-    } }, label));
-  const modeGroup = el("div", { class: "iw-tabs", role: "group", "aria-label": "Evidence display", hidden: true }, modeButtons);
+  const evidence = iwEvidence(events, (ids) => select(ids[0]), (e, at) => RadialMenus.event(e, at));
   const omitted = (n, what) => (n ? el("p", { class: "muted iw-more" }, `${n} more ${what} are not shown here. The case timeline downloads hold all of them.`) : null);
-  const panes = [el("div", {}, alertTable, omitted(i.alerts_omitted, "alerts")),
-    el("div", { hidden: true }, evidenceTable, rawLog, omitted(i.events_omitted, "events"))];
-  const dockButtons = [`Alert timeline (${(i.alerts || []).length})`, `Evidence (${events.length} events)`].map((label, n) =>
-    el("button", { type: "button", class: "iw-tab", "aria-pressed": String(n === 0), onclick: () => {
-      panes.forEach((pane, m) => { pane.hidden = m !== n; dockButtons[m].setAttribute("aria-pressed", String(m === n)); });
-      modeGroup.hidden = n !== 1;
-    } }, label));
-  const dock = el("section", { class: "iw-dock", "aria-label": "Alerts and evidence" },
-    el("div", { class: "iw-dock-head" }, el("div", { class: "iw-tabs" }, dockButtons), modeGroup),
-    el("div", { class: "iw-scroll" }, panes));
+  const dock = iwDock("Alerts and evidence", [
+    { label: `Alert timeline (${(i.alerts || []).length})`, content: [alertTable, omitted(i.alerts_omitted, "alerts")] },
+    { label: `Evidence (${events.length} events)`, content: [evidence.content, omitted(i.events_omitted, "events")], extra: evidence.extra }]);
 
-  const root = el("div", { class: "iw" }, toolbar,
-    el("div", { class: "iw-body" }, sidebar,
-      el("div", { class: "iw-main" },
-        el("div", { class: "iw-canvas-bar" },
-          el("label", { class: "iw-switch" }, assetsToggle, el("span", {}, "Show related assets")),
-          el("span", { class: "muted" }, "Click any node or row to link alerts in soft yellow"), clear),
-        el("div", { class: "iw-canvas" }, graphPanel, flowPanel, chartPanel),
-        dock)),
-    popover, backdrop, drawer);
-  // A click anywhere else on the page closes the notes, without a listener that outlives this view.
-  root.addEventListener("click", (ev) => {
-    if (!popover.hidden && !popover.contains(ev.target) && !notesButton.contains(ev.target)) toggleNotes(false);
-  });
+  const root = iwPage({ toolbar, sidebar, assetsTarget: graphPanel, clear: selection.clear,
+    canvas: [graphPanel, flowPanel, chartPanel], dock, notes, drawer });
 
-  state.keys = state.view === "incidents" ? { Escape: () => {
-    if (!drawer.hidden) toggleDrawer(false);
-    else if (!popover.hidden) toggleNotes(false);
-    else { state.restore = id; go("incidents"); }
-  } } : null;
+  state.keys = state.view === "incidents" ? { Escape: () => iwEscape(drawer, notes, () => { state.restore = id; go("incidents"); }) } : null;
   if (state.keys && can("analyst") && i.status === "open") state.keys.a = () => setIncident({ status: "investigating" });
-  render(root);
-  // The status strip wraps to a second row on narrower screens, so the page is sized from where it starts.
-  const fit = new ResizeObserver(() => {
-    if (!root.isConnected) return fit.disconnect();
-    root.style.setProperty("--iw-top", `${Math.round(root.getBoundingClientRect().top + window.scrollY)}px`);
-  });
-  fit.observe($("#strip"));
+  iwShow(root);
   guarded(loadDetails);
 }

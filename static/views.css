@@ -1653,7 +1653,7 @@ body.authed .rules-head { flex-wrap: wrap; justify-content: space-between; }
 /* ---------- incident workbench ----------
    The one-incident page (app/views/incidents.js). Everything is scoped to .iw*, or to main:has(.iw),
    so the incident board, which shares data-view="incidents", is untouched. */
-html body.authed[data-view="incidents"] main:has(.iw) { padding: 0; }
+html body.authed[data-view] main:has(.iw) { padding: 0; }
 html body.authed .iw { --iw-bar: 48px; --iw-side: #141414; --iw-panel: #181818; --iw-head: #121212; --iw-line: #2a2a2a;
   --iw-sky: #38bdf8; --iw-soft: rgb(250 204 21 / .14); --iw-strong: rgb(250 204 21 / .24);
   display: flex; flex-direction: column; min-width: 0; height: calc(100dvh - var(--iw-top, var(--strip-height)));
@@ -1998,3 +1998,25 @@ html body.authed #modal .iw-explain .row { justify-content: flex-end; margin: 16
   html body.authed .iw svg.iw-graph { height: 100%; }
   html body.authed .iw :is(.iw-flow-panel, .iw-chart-panel) { flex: none; padding-block: 12px; }
 }
+
+/* Alert workbench: the reason it fired sits above the graph, and listed destinations are red. */
+html body.authed .iw .iw-canvas > :is(.banner, .card) { flex: none; margin: 12px 16px 0; }
+html body.authed .iw .iw-summary { display: flex; flex: none; align-items: flex-start; gap: 8px; margin: 12px 16px; }
+html body.authed .iw .iw-summary-body { flex: 1; min-width: 0; }
+html body.authed .iw .iw-summary-body .banner { margin: 0 0 12px; }
+html body.authed .iw .iw-fold { flex: none; margin-left: auto; width: 28px; height: 28px; padding: 0; border: 1px solid var(--iw-line);
+  border-radius: 6px; background: var(--iw-side); color: var(--muted); font-size: 11px; line-height: 1; cursor: pointer; }
+html body.authed .iw .iw-why { margin: 0; padding: 12px 14px; border: 1px solid var(--iw-line); border-left: 3px solid #38bdf8;
+  border-radius: 6px; background: var(--iw-side); }
+html body.authed .iw .iw-why .iw-head { margin-bottom: 6px; }
+html body.authed .iw .iw-why h3 { margin: 0; }
+html body.authed .iw .iw-why p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+html body.authed .iw .iw-why .iw-rule-name { padding-top: 8px; border-top: 1px solid var(--iw-line); font-weight: 600; }
+html body.authed .iw .iw-why .iw-rule-text { margin: 0; color: var(--muted); font-size: 12px; }
+html body.authed .iw .iw-why .iw-clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html body.authed .iw .iw-graph .iw-listed .iw-circle { stroke: #ff5a6e; }
+html body.authed .iw .iw-graph .iw-listed text.iw-sub { fill: #ff8b9c; }
+html body.authed .iw .iw-flow .iw-box.iw-listed rect { fill: #2a1015; stroke: #ff5a6e; }
+html body.authed .iw .iw-graph .iw-extra { opacity: .6; }
+html body.authed .iw .iw-graph .iw-extra.iw-on { opacity: 1; }
+html body.authed .iw .iw-dock tr.iw-ev-row { background: rgba(250, 204, 21, .14); }

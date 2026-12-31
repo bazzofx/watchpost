@@ -23,4 +23,6 @@ Never give one combined failure count. Say which system each run was on and put 
 
 - Do not call a failure "Windows only" until it has passed on Linux. If Linux was not run, say the cause is unconfirmed.
 - Windows: run with `python -X utf8`. Linux: WSL, on a copy in its own file system with line endings turned to LF.
+- Known Windows-only causes (2026-12-31): `WinError 32` (a file still open when a temp folder is removed, by far the most), POSIX file modes (`438 != 384`), `\` in paths, missing symlink privilege or `os.geteuid`, shell scripts Windows cannot run, and a `scripts` package in user site-packages hiding the repo's folder.
+- The WSL here is version 1 and cannot run Node, so the Node-based UI tests fail there. Their Windows result is the one that counts.
 - Compare before and after on the same system. Ignore `line=N` in a failure's name: it moves when a file is added to the bundled script.

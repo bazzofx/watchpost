@@ -160,7 +160,100 @@ process.stdout.write(JSON.stringify({expression}));
                          [True] * len(private) + [False] * len(public))
 
 
+def raw(event_id, **extra):
+    """One event as get_alert sends it."""
+    return {"id": event_id, "ts": "2026-12-30T10:11:12.345Z", "event_type": "fw_allow", "source": "ufw",
+            "host": "web01", "user": None, "src_ip": "192.168.8.5", "dest_ip": None, "dest_port": None,
+            "message": "", "threat": None, **extra}
+
+
+class AlertModelTests(unittest.TestCase):
+    def setUp(self):
+        self.node = shutil.which("node")
+        if self.node is None:
+            self.skipTest("node is not installed")
+        self.app = app_source()
+
+    def model(self, evidence, **alert_fields):
+        parts = [const_body(self.app, name) for name in
+                 ("IW_DRAWN", "fmtTime", "iwClock", "iwPrivateIp")]
+        parts += [function_body(self.app, name) for name in ("iwModel", "iwAlertModel")]
+        script = "\n".join(parts) + """
+process.stdout.write(JSON.stringify(iwAlertModel(JSON.parse(require("fs").readFileSync(0, "utf8")))));
+"""
+        value = {"title": "New destination", "evidence": evidence, **alert_fields}
+        out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+                             capture_output=True, text=True, encoding="utf-8", check=False)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_events_are_grouped_by_log_source_and_destination(self):
+        model = self.model([raw(1, dest_ip="38.17.125.28", dest_port=80),
+                            raw(2, dest_ip="38.17.125.28", dest_port=80),
+                            raw(3, dest_ip="38.17.125.28", dest_port=443),
+                            raw(4, dest_ip="38.17.125.28", dest_port=80, source="auditd"),
+                            raw(5, source="auth", user="carol", event_type="auth_failure")])
+        self.assertEqual([(s["label"], s["indicator"]["label"], s["indicator"]["kind"], s["ids"]) for s in model["steps"]],
+                         [("ufw", "38.17.125.28:80", "net", [1, 2]), ("ufw", "38.17.125.28:443", "net", [3]),
+                          ("auditd", "38.17.125.28:80", "net", [4]), ("auth", "carol", "user", [5])])
+        self.assertEqual([s["time"] for s in model["steps"][:2]], ["10:11:12Z · 2 events", "10:11:12Z · 1 event"])
+        self.assertEqual([e["alert_ids"] for e in model["events"]], [[1], [2], [3], [4], [5]])
+
+    def test_a_destination_is_marked_only_when_it_is_the_listed_end(self):
+        evidence = [raw(1, dest_ip="38.17.125.28", dest_port=80, threat="feed: c2"),
+                    raw(2, src_ip="203.0.113.9", dest_ip="10.0.0.10", dest_port=22, threat="feed: scanner")]
+        matches = [{"address": "38.17.125.28"}, {"address": "203.0.113.9"}]
+        model = self.model(evidence, threat_matches=matches)
+        self.assertEqual([s["indicator"]["threat"] for s in model["steps"]], ["feed: c2", None])
+        # A server not restarted sends no matches, so the event's own tag stands.
+        self.assertEqual([s["indicator"]["threat"] for s in self.model(evidence)["steps"]],
+                         ["feed: c2", "feed: scanner"])
+
+    def test_nearby_destinations_leave_out_evidence_ones_and_stop_at_three(self):
+        def line(event_id, ip, src="192.168.8.5", **extra):
+            return {"id": event_id, "src_ip": src, "message": f"[UFW ALLOW] SRC={src} DST={ip} DPT=80",
+                    "is_evidence": False, **extra}
+
+        model = self.model([raw(1, dest_ip="38.17.125.28", dest_port=80)], timeline=[
+            line(1, "198.51.100.1", is_evidence=True), line(2, "38.17.125.28"),
+            line(3, "198.51.100.2"), line(4, "198.51.100.2"),
+            line(5, "192.168.8.5", src="203.0.113.9"),  # inbound: the destination is this server
+            line(6, "198.51.100.3"), line(7, "198.51.100.4"), line(8, "198.51.100.5")])
+        self.assertEqual([(x["label"], x["ids"]) for x in model["extras"]],
+                         [("198.51.100.2:80", [3, 4]), ("198.51.100.3:80", [6]), ("198.51.100.4:80", [7])])
+
+    def test_drawn_groups_are_capped_and_the_rest_counted(self):
+        model = self.model([raw(n, dest_ip=f"198.51.100.{n}") for n in range(1, 10)])
+        self.assertEqual([s["id"] for s in model["steps"]], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(model["more"], 3)
+        self.assertEqual(len(model["events"]), 9)
+
+    def test_evidence_without_a_destination_still_makes_a_step(self):
+        model = self.model([raw(1, source=None, event_type="file_access", src_ip=None)])
+        step = model["steps"][0]
+        self.assertEqual((step["label"], step["indicator"]["label"], step["indicator"]["kind"]),
+                         ("file_access", "file_access", "proc"))
+        self.assertEqual(model["extras"], [])
+
+    def test_empty_evidence_draws_only_a_center(self):
+        model = self.model([])
+        self.assertEqual(model["center"], {"label": "New destination", "kind": "host"})
+        self.assertEqual((model["actors"], model["steps"], model["extras"], model["events"], model["more"]),
+                         ([], [], [], [], 0))
+
+
 class WorkbenchSourceTests(unittest.TestCase):
+    def test_alert_writes_keep_their_role_gates(self):
+        detail = function_body(app_source(), "alertDetail")
+        self.assertIn('const noteForm = can("analyst") ?', detail)
+        self.assertIn('can("analyst") && a.status !== "resolved"', detail)
+        self.assertRegex(detail, r'if \(can\("analyst"\)\) \{\s+if \(a\.status === "open"\) actions\.push')
+        self.assertIn('const exception = can("admin") && events.some((e) => e.host)', detail)
+
+    def test_the_dock_appends_the_evidence_views_as_elements(self):
+        # el() flattens one level and the evidence pane is [[table, log], note], which printed as "[object ...]".
+        self.assertIn("[s.content].flat(2)", function_body(app_source(), "iwDock"))
+
     def test_the_drawer_redraws_itself_after_a_playbook_step(self):
         app = app_source()
         self.assertIn("function playbookCard(a, refresh = () => alertDetail(a.id))", app)
@@ -169,7 +262,7 @@ class WorkbenchSourceTests(unittest.TestCase):
         self.assertIn("playbookCard(a, reload)", function_body(app, "incidentDetail"))
 
     def test_server_data_is_never_parsed_as_markup(self):
-        for name in ("app/views/incidents.js", "app/views/playbook.js"):
+        for name in ("app/views/incidents.js", "app/views/playbook.js", "app/views/alerts/detail.js"):
             source = read(name)
             for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
                 self.assertNotIn(sink, source, name)
