@@ -77,6 +77,9 @@
   }
   .strip-home .logo { width: 26px; height: 26px; fill: none; stroke: var(--ink); stroke-width: 1.4; }
   html body.authed .strip-end { padding: 0 2px 0 4px; gap: 4px; }
+  /* On a phone the agent is a coloured dot; the words stay for screen readers. */
+  html body.authed .strip:not(.expanded) #k-agent-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html body.authed .strip:not(.expanded) .agent-state { padding-inline: 8px; }
   .status-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; order: 9;
     min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink-2); }
   .status-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }

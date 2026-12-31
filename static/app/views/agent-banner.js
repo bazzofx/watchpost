@@ -660,5 +660,34 @@ const AgentBanner = (() => {
     return { root, set };
   }
 
-  return { create, stateFor, states: Object.keys(STATES), LOOP, H, scene, draw };
+  const label = (state) => STATES[state].pill;
+
+  return { create, stateFor, label, states: Object.keys(STATES), LOOP, H, scene, draw };
+})();
+
+// ---------- agent status in the top bar ----------
+// Shown on every page while signed in; it links to the Agent page.
+const AgentStrip = (() => {
+  let timer = 0, failures = 0;
+  function show(state) {
+    const pill = document.querySelector("#k-agent");
+    const text = `Agent: ${AgentBanner.label(state)}`;
+    pill.dataset.state = state;
+    pill.title = text;
+    pill.querySelector("#k-agent-text").textContent = text;
+    pill.hidden = false;
+  }
+  async function refresh() {
+    if (!document.body.classList.contains("authed")) return;
+    try {
+      show(AgentBanner.stateFor(await api("/api/agent/status")));
+      failures = 0;
+    } catch (e) {
+      // One missed poll is not worth an alarm; an ended session is handled by api().
+      if (e.message !== "Session expired" && ++failures > 1) show("error");
+    }
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 10000);
+  }
+  return { refresh };
 })();

@@ -903,6 +903,13 @@ def _agent_only(req):
         raise ApiError(403, "only an API token with the agent capability can write findings")
 
 
+# A POST only because the ids do not fit in a URL: it changes nothing.
+@route("POST", "/api/agent/alerted", role="analyst")
+def agent_alerted(req):
+    _agent_only(req)
+    return agent_api.alerted(req.conn, body_json(req))
+
+
 @route("POST", "/api/agent/findings", role="analyst")
 def agent_finding(req):
     _agent_only(req)
@@ -2071,7 +2078,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ingest_json": "ingest", "ingest_upload": "ingest",
                 "alert_note": "triage", "alert_status": "triage", "alert_assign": "triage",
                 "incident_status": "triage",
-                "agent_finding": "agent", "agent_run": "agent",
+                "agent_finding": "agent", "agent_run": "agent", "agent_alerted": "agent",
             }
             capability = "read" if self.command == "GET" else mutation_capabilities.get(fn.__name__ if fn else "")
             if capability is None or capability not in self.user["capabilities"]:

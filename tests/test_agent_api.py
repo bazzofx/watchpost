@@ -55,6 +55,17 @@ class AgentApiTests(ServerTestCase):
             self.assertEqual(bot.post(path, {}, headers=agent)[0], 403, path)
         self.assertEqual(bot.get("/api/agent/settings", headers=agent)[0], 403)
 
+    def test_the_agent_learns_which_events_already_have_an_alert(self):
+        self.ingest(12)   # enough failed logins from one address for an alert
+        agent, bot = self.token("soc", ["read", "agent"]), self.client()
+        status, data, _ = bot.post("/api/agent/alerted", {"event_ids": [1, 2, 999]}, headers=agent)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["event_ids"], [1, 2])
+        self.assertTrue(data["alert_ids"])
+        self.assertEqual(bot.post("/api/agent/alerted", {"event_ids": ["1"]}, headers=agent)[0], 400)
+        reader = self.token("reader", ["read"])
+        self.assertEqual(bot.post("/api/agent/alerted", {"event_ids": [1]}, headers=reader)[0], 403)
+
     def test_same_fingerprint_updates_and_keeps_the_operator_status(self):
         agent, bot = self.token("soc", ["read", "agent"]), self.client()
         analyst = self.client("analyst")
@@ -62,6 +73,7 @@ class AgentApiTests(ServerTestCase):
         def send(**changes):
             return bot.post("/api/agent/findings", {**FINDING, **changes}, headers=agent)[1]
 
+        self.client("admin").post("/api/agent/settings", {"alerts_enabled": True})
         first = send()
         self.assertEqual(analyst.post(f"/api/agent/findings/{first['id']}/status", {"status": "resolved"})[0], 200)
         self.assertEqual(send()["status"], "resolved")          # nothing new
@@ -72,6 +84,18 @@ class AgentApiTests(ServerTestCase):
         self.assertEqual([len(data["findings"]), data["findings"][0]["alert_ids"]], [1, [9]])
         self.assertNotIn("password_hash", data["findings"][0]["evidence"][0])
         self.assertEqual(data["counts"], {"dismissed": 1})
+
+    def test_what_has_an_alert_is_listed_only_while_alert_investigation_is_on(self):
+        agent, bot, admin = self.token("soc", ["read", "agent"]), self.client(), self.client("admin")
+        for changes in ({"fingerprint": "alert:00000001", "kind": "alert", "alert_ids": [1]},
+                        {"fingerprint": "tel:linked000", "alert_ids": [1]}, {"fingerprint": "tel:own000000"}):
+            self.assertEqual(bot.post("/api/agent/findings", {**FINDING, **changes}, headers=agent)[0], 201)
+        data = admin.get("/api/agent/findings")[1]
+        self.assertEqual([[f["fingerprint"] for f in data["findings"]], data["counts"], data["omitted"]],
+                         [["tel:own000000"], {"open": 1}, 0])
+        self.assertEqual(len(admin.get("/api/agent/findings?status=open")[1]["findings"]), 1)
+        admin.post("/api/agent/settings", {"alerts_enabled": True})
+        self.assertEqual(len(admin.get("/api/agent/findings")[1]["findings"]), 3)
 
     def test_status_reports_the_switch_and_the_last_run(self):
         agent, bot = self.token("soc", ["read", "agent"]), self.client()

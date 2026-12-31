@@ -25,7 +25,7 @@ DETECTORS = ("service_shell", "suspicious_command", "rare_program", "login_then_
              "persistence_change", "exec_then_egress")
 
 DEFAULTS = {
-    "enabled": True, "telemetry_enabled": True, "alerts_enabled": True,
+    "enabled": True, "telemetry_enabled": True, "alerts_enabled": False,
     "interval_minutes": 5, "lookback_minutes": 30, "fast_poll_seconds": 30,
     "score_threshold": 50, "immediate_score": 80,
     "detectors": {name: True for name in DETECTORS},
@@ -85,6 +85,20 @@ def event_feed(conn, after_id, limit, synthetic):
                         (after_id, limit + 1)).fetchall()
     latest = conn.execute("SELECT MAX(id) FROM events").fetchone()[0] or 0
     return {"events": [dict(r) for r in rows[:limit]], "more": len(rows) > limit, "latest_id": latest}
+
+
+def alerted(conn, data):
+    """Which of these events an alert already holds, whatever its status, so the agent does not repeat it."""
+    ids = data.get("event_ids")
+    if not isinstance(ids, list) or len(ids) > FEED_LIMIT:
+        raise AgentApiError(f"event_ids must be a list of at most {FEED_LIMIT} ids")
+    ids = sorted({_int(v, "event_ids", 1, 2**63 - 1) for v in ids})
+    rows = []
+    for start in range(0, len(ids), 500):
+        part = ids[start:start + 500]
+        rows += conn.execute("SELECT alert_id, event_id FROM alert_events WHERE event_id IN"
+                             f" ({','.join('?' for _ in part)})", part).fetchall()
+    return {"event_ids": sorted({r["event_id"] for r in rows}), "alert_ids": sorted({r["alert_id"] for r in rows})}
 
 
 # Settings --------------------------------------------------------------------------------------
@@ -306,7 +320,11 @@ def status_of(conn):
 def list_findings(conn, status=None):
     if status and status not in STATUSES:
         raise AgentApiError(f"status must be one of {', '.join(STATUSES)}")
-    where, args = ("WHERE status = ?", [status]) if status else ("", [])
+    # Unless alert investigation is on, what has an alert is shown on the Alerts page only. Nothing is deleted.
+    shown = "1" if get_settings(conn)["settings"]["alerts_enabled"] else "kind != 'alert' AND alert_ids = '[]'"
+    where, args = f"WHERE {shown}", []
+    if status:
+        where, args = f"{where} AND status = ?", [status]
     total = conn.execute(f"SELECT COUNT(*) FROM agent_findings {where}", args).fetchone()[0]
     findings = []
     for row in conn.execute(f"SELECT * FROM agent_findings {where} ORDER BY updated_at DESC, id DESC LIMIT ?",
@@ -315,7 +333,7 @@ def list_findings(conn, status=None):
         for key in _JSON_FIELDS:
             item[key] = json.loads(item[key])
         findings.append(item)
-    counts = dict(conn.execute("SELECT status, COUNT(*) FROM agent_findings GROUP BY status").fetchall())
+    counts = dict(conn.execute(f"SELECT status, COUNT(*) FROM agent_findings WHERE {shown} GROUP BY status").fetchall())
     runs = [dict(r) for r in conn.execute("SELECT * FROM agent_runs ORDER BY id DESC LIMIT 10")]
     day = conn.execute("SELECT COALESCE(SUM(model_calls), 0) AS calls, COALESCE(SUM(tokens), 0) AS tokens"
                        " FROM agent_runs WHERE finished_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')"

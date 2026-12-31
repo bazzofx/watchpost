@@ -1628,3 +1628,13 @@ body.authed .rules-head { flex-wrap: wrap; justify-content: space-between; }
 .agent-evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-settings .agent-check { display: block; }
 .agent-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; }
+
+/* The agent's status in the top bar. */
+.live.agent-state { text-decoration: none; }
+.live.agent-state[hidden] { display: none; }
+.live.agent-state i { background: currentColor; }
+.live.agent-state[data-state="analyzing"] { color: var(--ok); }
+.live.agent-state[data-state="paused"] { color: #ffc247; }
+.live.agent-state[data-state="stopped"] { color: #a3acb6; }
+.live.agent-state[data-state="ollama"] { color: #ff8a3d; }
+.live.agent-state:is([data-state="logs"], [data-state="error"]) { color: #ff5d73; }

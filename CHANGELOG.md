@@ -8,6 +8,7 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
   routes (docs/API.md) and an `agent` token capability. Read-only: no existing rule, alert or parser changes.
 - An animated pixel-art banner at the top of the **Agent** page shows whether the agent is analyzing, paused,
   stopped or in error (Ollama, log processing, other). New route `GET /api/agent/status`.
+- The same status shows in the top bar on every page and links to the **Agent** page (a dot on a phone).
   Restart needed.
 
 ## Unreleased: every noise lab scenario is linked to MITRE ATT&CK

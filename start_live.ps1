@@ -37,6 +37,10 @@ if ($busy.Count -gt 0) {
     exit 1
 }
 
+# Threat intel
+$env:SIEM_OTX_API_KEY
+$env:SIEM_THREAT_FEEDS = 'otx'
+
 $env:SIEM_HOST = $WebBind
 $env:SIEM_PORT = "$WebPort"
 $env:SIEM_SYSLOG = '1'

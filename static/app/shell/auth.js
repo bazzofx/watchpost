@@ -77,6 +77,7 @@ function showConsole() {
   $("#rail").hidden = false; $("#strip").hidden = false; $("#who").hidden = false;
   setTabbar(true);
   refreshBanner();
+  AgentStrip.refresh();
   Live.start();
 }
 function homeLinks() {
