@@ -9,7 +9,7 @@ from watchpost.auth import AuthError, create_api_token, sha256
 from watchpost.db import connect, init_schema
 
 VIEWER_INGEST = "viewer tokens can only have the read capability"
-DUPLICATE = "capabilities must be unique and chosen from read, ingest, triage"
+DUPLICATE = "capabilities must be unique and chosen from read, ingest, triage, agent"
 EXPIRES = "expires_in_days must be an integer from 1 to 365"
 
 

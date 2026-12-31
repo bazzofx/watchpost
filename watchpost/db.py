@@ -536,6 +536,60 @@ CREATE INDEX IF NOT EXISTS idx_playbook_outbox_due ON playbook_outbox(status, ne
 -- Endpoint learning (endpoints.py). A period holds one endpoint's findings in the learning pool instead of the
 -- alert queue; it runs from started_at to finished_at, or to ends_at when nobody finishes it. ready_at is the
 -- "learned" badge. Periods stay as history: detection reads them to place evidence received while one ran.
+-- The agentic SOC (watchpost/agent_api.py): its settings, what it found, and what each cycle did.
+CREATE TABLE IF NOT EXISTS agent_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value TEXT NOT NULL,
+    run_now_at TEXT,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agent_findings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    host TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    hypothesis TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    status_by TEXT,
+    analysed INTEGER NOT NULL,
+    needs_review INTEGER NOT NULL,
+    detectors TEXT NOT NULL,
+    reasons TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    event_ids TEXT NOT NULL,
+    alert_ids TEXT NOT NULL,
+    alternatives TEXT NOT NULL,
+    next_steps TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    latency_ms INTEGER NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_findings_updated ON agent_findings(updated_at);
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    events_pulled INTEGER NOT NULL,
+    candidates INTEGER NOT NULL,
+    model_calls INTEGER NOT NULL,
+    tokens INTEGER NOT NULL,
+    findings INTEGER NOT NULL,
+    cursor INTEGER NOT NULL,
+    lag_seconds INTEGER NOT NULL,
+    error TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS endpoint_learning (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     host TEXT NOT NULL,

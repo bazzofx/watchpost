@@ -5,3 +5,4 @@ data/
 initial_credentials.txt
 __pycache__/
 *.pyc
+watchpost-agent/data/

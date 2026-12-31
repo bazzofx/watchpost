@@ -71,7 +71,7 @@ async function admin() {
     el("label", {}, "Role", el("select", { name: "role" },
       el("option", { value: "analyst" }, "Analyst"), el("option", { value: "viewer" }, "Viewer"))),
     el("fieldset", { class: "token-caps" }, el("legend", {}, "Capabilities"),
-      el("div", {}, ["read", "ingest", "triage"].map((name) => el("label", {}, el("input", { type: "checkbox", name: "capability", value: name, checked: name === "ingest" }), ` ${name}`)))),
+      el("div", {}, ["read", "ingest", "triage", "agent"].map((name) => el("label", {}, el("input", { type: "checkbox", name: "capability", value: name, checked: name === "ingest" }), ` ${name}`)))),
     el("label", {}, "Expires after (days, optional)", el("input", { name: "expires", type: "number", min: 1, max: 365 })),
     el("button", { type: "submit" }, "Create token"));
   tokenForm.elements.role.addEventListener("change", () => {

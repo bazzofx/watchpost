@@ -2,6 +2,12 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: agentic SOC
+
+- An **Agent** page with findings and settings for the separate `watchpost-agent` program, the `/api/agent/*`
+  routes (docs/API.md) and an `agent` token capability. Read-only: no existing rule, alert or parser changes.
+  Restart needed.
+
 ## Unreleased: every noise lab scenario is linked to MITRE ATT&CK
 
 - The Noise lab lists all scenarios with their ATT&CK techniques and a **Smoke test** button each.

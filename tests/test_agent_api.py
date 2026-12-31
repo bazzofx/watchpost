@@ -1,0 +1,112 @@
+import unittest
+
+from tests.helpers import ServerTestCase
+from watchpost.db import now_iso
+
+FINDING = {
+    "fingerprint": "tel:0123456789abcdef", "kind": "telemetry", "host": "web01", "title": "Web server started a shell",
+    "severity": "high", "confidence": 0.7, "analysed": True, "event_ids": [1], "alert_ids": [],
+    "detectors": ["service_shell"], "reasons": ["nginx started sh"],
+    "evidence": [{"id": 1, "cmdline": "sh -c id", "password_hash": "not a column"}],
+    "first_seen": "2026-12-31T00:00:00.000Z", "last_seen": "2026-12-31T00:01:00.000Z",
+}
+
+
+class AgentApiTests(ServerTestCase):
+    def token(self, name, capabilities, role="analyst"):
+        status, data, _ = self.client("admin").post(
+            "/api/tokens", {"name": name, "role": role, "capabilities": capabilities})
+        self.assertEqual(status, 201, data)
+        return {"Authorization": f"Bearer {data['token']}"}
+
+    def ingest(self, count, synthetic=False):
+        events = [{"ts": now_iso(), "event_type": "auth_failure", "user": "alice", "src_ip": "10.0.0.5", "host": "web01"}] * count
+        status, data, _ = self.client("admin").post("/api/ingest", {"events": events, "synthetic": synthetic})
+        self.assertLess(status, 300, data)
+
+    def test_feed_pages_oldest_first_and_leaves_synthetic_out(self):
+        self.ingest(5)
+        self.ingest(2, synthetic=True)
+        agent, bot = self.token("soc", ["read", "agent"]), self.client()
+        page = bot.get("/api/agent/events?limit=3", headers=agent)[1]
+        self.assertEqual([len(page["events"]), page["more"], page["latest_id"]], [3, True, 7])
+        ids = [e["id"] for e in page["events"]]
+        self.assertEqual(ids, sorted(ids))
+        self.assertIn("cmdline", page["events"][0])
+        self.assertNotIn("raw", page["events"][0])
+        rest = bot.get(f"/api/agent/events?after_id={ids[-1]}", headers=agent)[1]
+        self.assertEqual([len(rest["events"]), rest["more"]], [2, False])
+        self.assertEqual(len(bot.get("/api/agent/events?synthetic=1", headers=agent)[1]["events"]), 7)
+        self.assertEqual(bot.get("/api/agent/events?limit=0", headers=agent)[0], 400)
+        self.assertEqual(bot.get("/api/agent/events")[0], 401)
+
+    def test_only_an_agent_token_writes_findings_and_it_writes_nothing_else(self):
+        bot = self.client()
+        for name, capabilities in (("reader", ["read"]), ("triager", ["read", "triage"]), ("sender", ["ingest"])):
+            headers = self.token(name, capabilities)
+            self.assertEqual(bot.post("/api/agent/findings", FINDING, headers=headers)[0], 403, name)
+            self.assertEqual(bot.post("/api/agent/runs", {}, headers=headers)[0], 403, name)
+        for user in ("admin", "analyst"):
+            self.assertEqual(self.client(user).post("/api/agent/findings", FINDING)[0], 403, user)
+        agent = self.token("soc", ["read", "agent"])
+        self.assertEqual(bot.post("/api/agent/findings", FINDING, headers=agent)[0], 201)
+        for path in ("/api/ingest", "/api/alerts/1/notes", "/api/alerts/1/status", "/api/agent/settings",
+                     "/api/agent/findings/1/status", "/api/agent/run-now"):
+            self.assertEqual(bot.post(path, {}, headers=agent)[0], 403, path)
+        self.assertEqual(bot.get("/api/agent/settings", headers=agent)[0], 403)
+
+    def test_same_fingerprint_updates_and_keeps_the_operator_status(self):
+        agent, bot = self.token("soc", ["read", "agent"]), self.client()
+        analyst = self.client("analyst")
+
+        def send(**changes):
+            return bot.post("/api/agent/findings", {**FINDING, **changes}, headers=agent)[1]
+
+        first = send()
+        self.assertEqual(analyst.post(f"/api/agent/findings/{first['id']}/status", {"status": "resolved"})[0], 200)
+        self.assertEqual(send()["status"], "resolved")          # nothing new
+        self.assertEqual(send(event_ids=[1, 2])["status"], "open")
+        analyst.post(f"/api/agent/findings/{first['id']}/status", {"status": "dismissed"})
+        self.assertEqual(send(event_ids=[1, 2, 3], alert_ids=[9])["status"], "dismissed")
+        data = analyst.get("/api/agent/findings")[1]
+        self.assertEqual([len(data["findings"]), data["findings"][0]["alert_ids"]], [1, [9]])
+        self.assertNotIn("password_hash", data["findings"][0]["evidence"][0])
+        self.assertEqual(data["counts"], {"dismissed": 1})
+
+    def test_bad_findings_are_refused(self):
+        agent, bot = self.token("soc", ["read", "agent"]), self.client()
+        for changes in ({"fingerprint": "x"}, {"severity": "urgent"}, {"confidence": 2}, {"kind": "other"},
+                        {"title": ""}, {"event_ids": ["1"]}, {"evidence": [{}] * 61}):
+            status = bot.post("/api/agent/findings", {**FINDING, **changes}, headers=agent)[0]
+            self.assertEqual(status, 400, changes)
+
+    def test_settings_are_admin_only_checked_and_audited(self):
+        admin = self.client("admin")
+        self.assertEqual(self.client("analyst").get("/api/agent/settings")[0], 403)
+        self.assertEqual(admin.get("/api/agent/settings")[1]["settings"]["lookback_minutes"], 30)
+        status, data, _ = admin.post("/api/agent/settings",
+                                     {"lookback_minutes": 60, "detectors": {"rare_program": False}})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["settings"]["lookback_minutes"], 60)
+        self.assertFalse(data["settings"]["detectors"]["rare_program"])
+        self.assertTrue(data["settings"]["detectors"]["service_shell"])
+        for bad in ({"lookback_minutes": 1}, {"enabled": "yes"}, {"model": "a b"}, {"response": True}, {}):
+            self.assertEqual(admin.post("/api/agent/settings", bad)[0], 400, bad)
+        agent = self.token("soc", ["read", "agent"])
+        self.assertEqual(self.client().get("/api/agent/config", headers=agent)[1]["settings"]["lookback_minutes"], 60)
+        self.assertIn("agent_settings_changed", [r["action"] for r in admin.get("/api/audit")[1]])
+        self.assertEqual(self.client("analyst").post("/api/agent/run-now")[0], 200)
+        self.assertIsNotNone(self.client().get("/api/agent/config", headers=agent)[1]["run_now_at"])
+
+    def test_runs_are_recorded(self):
+        agent, bot = self.token("soc", ["read", "agent"]), self.client()
+        run = {"started_at": "2026-12-31T00:00:00.000Z", "status": "ok", "events_pulled": 4, "model_calls": 1,
+               "tokens": 900}
+        self.assertEqual(bot.post("/api/agent/runs", run, headers=agent)[0], 201)
+        data = self.client("viewer").get("/api/agent/findings")[1]
+        self.assertEqual(data["runs"][0]["events_pulled"], 4)
+        self.assertEqual(data["usage_24h"], {"calls": 1, "tokens": 900})
+
+
+if __name__ == "__main__":
+    unittest.main()

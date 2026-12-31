@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
-from . import (__version__, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
+from . import (__version__, agent_api, aggcache, aggregation, agent_bundle, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, hunt, improve, incidents,
                live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
@@ -880,6 +880,67 @@ def alert_status(req, alert_id):
 @route("POST", r"/api/alerts/(\d+)/assign", role="analyst")
 def alert_assign(req, alert_id):
     return queries.assign(req.conn, int(alert_id), req.user["username"], body_json(req).get("assignee"))
+
+
+# Agentic SOC (agent_api.py). The agent reads with `read` and writes with `agent`; no other write is open to it.
+
+@route("GET", "/api/agent/events")
+def agent_events(req):
+    after = _decimal_param(req.query.get("after_id", "0"), 0, 2**63 - 1, "after_id must be a whole number")
+    limit = _decimal_param(req.query.get("limit", "500"), 1, agent_api.FEED_LIMIT,
+                           f"limit must be from 1 to {agent_api.FEED_LIMIT}")
+    synthetic = _synthetic_flag(req.query["synthetic"]) if "synthetic" in req.query else False
+    return agent_api.event_feed(req.conn, after, limit, synthetic)
+
+
+@route("GET", "/api/agent/config", role="analyst")
+def agent_config(req):
+    return agent_api.get_settings(req.conn)
+
+
+def _agent_only(req):
+    if req.user.get("via") != "token":
+        raise ApiError(403, "only an API token with the agent capability can write findings")
+
+
+@route("POST", "/api/agent/findings", role="analyst")
+def agent_finding(req):
+    _agent_only(req)
+    result = agent_api.save_finding(req.conn, body_json(req))
+    req.status = 201 if result["created"] else 200
+    return result
+
+
+@route("POST", "/api/agent/runs", role="analyst")
+def agent_run(req):
+    _agent_only(req)
+    req.status = 201
+    return agent_api.save_run(req.conn, body_json(req))
+
+
+@route("GET", "/api/agent/findings")
+def agent_findings(req):
+    return agent_api.list_findings(req.conn, req.query.get("status"))
+
+
+@route("POST", r"/api/agent/findings/(\d+)/status", role="analyst")
+def agent_finding_status(req, finding_id):
+    return agent_api.set_status(req.conn, int(finding_id), body_json(req).get("status"), req.user["username"])
+
+
+@route("GET", "/api/agent/settings", role="admin")
+def agent_settings(req):
+    return {**agent_api.get_settings(req.conn), "detector_names": agent_api.DETECTORS}
+
+
+@route("POST", "/api/agent/settings", role="admin")
+def agent_settings_save(req):
+    return agent_api.update_settings(req.conn, body_json(req), req.user["username"])
+
+
+@route("POST", "/api/agent/run-now", role="analyst")
+def agent_run_now(req):
+    return agent_api.request_run(req.conn, req.user["username"])
 
 
 # Threat intelligence ----------------------------------------------------------------------
@@ -1954,7 +2015,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_error(exc.status, str(exc))
         except (auth.AuthError, queries.QueryError, improve.ChangeError, assets.AssetError,
                 sources.WindowError, masking.Unavailable, agent_bundle.AgentError,
-                live_feed.LiveFeedError, endpoints.EndpointError) as exc:
+                live_feed.LiveFeedError, endpoints.EndpointError, agent_api.AgentApiError) as exc:
             self._send_error(getattr(exc, "status", 400), str(exc))
         except OverflowError:
             # A path id or JSON integer past SQLite's signed 64-bit range. Not a Health incident.
@@ -2005,6 +2066,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ingest_json": "ingest", "ingest_upload": "ingest",
                 "alert_note": "triage", "alert_status": "triage", "alert_assign": "triage",
                 "incident_status": "triage",
+                "agent_finding": "agent", "agent_run": "agent",
             }
             capability = "read" if self.command == "GET" else mutation_capabilities.get(fn.__name__ if fn else "")
             if capability is None or capability not in self.user["capabilities"]:

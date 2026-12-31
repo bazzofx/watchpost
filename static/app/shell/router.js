@@ -6,7 +6,7 @@ const phone = matchMedia("(max-width: 760px)");
 const CORE_VIEWS = ["dashboard", "graph", "incidents", "alerts"];
 // Menu labels are short; the page titles they open are longer. Hovering or a screen reader gets the full title.
 const PAGE_TITLES = { graph: "Investigation graph", overview: "Metrics overview",
-  matrix: "Coverage and rules", behaviours: "Traffic summaries", endpoints: "Endpoints and learning", health: "System health", account: "Account security", admin: "Administration" };
+  matrix: "Coverage and rules", behaviours: "Traffic summaries", endpoints: "Endpoints and learning", agent: "Agentic SOC findings", health: "System health", account: "Account security", admin: "Administration" };
 let moreLabel = "More";
 // The More tab takes the open tool's name; a few are too long for a fifth of a phone.
 const TAB_SHORT = { noise: "Noise", matrix: "Cov+rules" };
@@ -148,7 +148,7 @@ function route() {
   render(loading);
   const views = { dashboard: socDashboard, graph: () => id === "incident" ? openGraph(null, Number(rest[0])) : openGraph(id), incidents: () => id ? incidentDetail(Number(id)) : incidentList(),
     alerts: () => (id ? alertDetail(Number(id)) : alerts()), events, overview, ingest,
-    noise: noiseLab, behaviours: behaviourList, matrix: () => rules(id), health,
+    noise: noiseLab, behaviours: behaviourList, agent: agentPage, matrix: () => rules(id), health,
     endpoints: () => (id ? endpointDetail(decodeURIComponent([id, ...rest].join("/"))) : endpointList()), admin, account, hunt: () => huntView(huntQueryFromHash([id, ...rest].join("/"))),
     entity: () => entityDetail(id, decodeURIComponent(rest.join("/"))) };
   const load = views[view] || socDashboard;

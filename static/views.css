@@ -1603,3 +1603,11 @@ body.authed .rules-head { flex-wrap: wrap; justify-content: space-between; }
 .cov-level-count b { font: 600 14px var(--mono); }
 .cov-level p { margin: 6px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.4; }
 @media (max-width: 760px) { .cov-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Agent page (static/app/views/agent.js). */
+.agent-facts { display: flex; flex-wrap: wrap; gap: 24px; }
+.agent-finding summary { cursor: pointer; }
+.agent-finding h3 { margin-top: 12px; }
+.agent-evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-settings .agent-check { display: block; }
+.agent-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; }

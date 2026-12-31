@@ -15,7 +15,7 @@ from . import totp
 from .db import audit, iso, now_iso, parse_iso, row_to_dict, transaction, utcnow
 
 ROLES = {"viewer": 1, "analyst": 2, "admin": 3}
-TOKEN_CAPABILITIES = {"read", "ingest", "triage"}
+TOKEN_CAPABILITIES = {"read", "ingest", "triage", "agent"}
 PBKDF2_ITERATIONS = int(os.environ.get("SIEM_PBKDF2_ITERATIONS", "600000"))
 _DUMMY_HASH = None
 MFA_TOKEN_TTL_SECONDS = 300
@@ -781,7 +781,7 @@ def create_api_token(conn, name, actor, role="analyst", capabilities=None, expir
             not isinstance(item, str) for item in capabilities):
         raise AuthError("capabilities must be a non-empty list", 400)
     if len(set(capabilities)) != len(capabilities) or not set(capabilities) <= TOKEN_CAPABILITIES:
-        raise AuthError("capabilities must be unique and chosen from read, ingest, triage", 400)
+        raise AuthError("capabilities must be unique and chosen from read, ingest, triage, agent", 400)
     if role == "viewer" and capabilities != ["read"]:
         raise AuthError("viewer tokens can only have the read capability", 400)
     if expires_in_days is not None and (isinstance(expires_in_days, bool)

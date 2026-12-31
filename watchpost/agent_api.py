@@ -1,0 +1,279 @@
+"""The Watchpost side of the agentic SOC, a separate program (watchpost-agent).
+
+The agent reads events with an API token and writes only here: its findings and the status of its runs.
+It has no other way to change anything. Findings keep a copy of their evidence, because events can be
+deleted (retention, endpoint removal). They are not alerts and take no part in correlation or incidents.
+"""
+
+import json
+import re
+
+from .db import audit, now_iso, transaction
+from .diagnostics import redact_cut
+from .queries import EVENT_FIELDS, TELEMETRY_COLUMNS
+from .normalize import SEVERITIES
+
+FEED_LIMIT = 2000
+LIST_LIMIT = 200
+RUNS_KEPT = 500
+EVIDENCE_LIMIT = 60
+TEXT_LIMIT = 4000
+STATUSES = ("open", "acknowledged", "dismissed", "resolved")
+KINDS = ("telemetry", "alert")
+DETECTORS = ("service_shell", "suspicious_command", "rare_program", "login_then_change",
+             "persistence_change", "exec_then_egress")
+
+DEFAULTS = {
+    "enabled": True, "telemetry_enabled": True, "alerts_enabled": True,
+    "interval_minutes": 5, "lookback_minutes": 30, "fast_poll_seconds": 30,
+    "score_threshold": 50, "immediate_score": 80,
+    "detectors": {name: True for name in DETECTORS},
+    "suppressions": [],
+    "alert_rules": [], "alert_min_severity": "high",
+    "llm_enabled": True, "model": "qwen3.5:latest",
+    "max_model_calls_per_hour": 12, "max_tokens_per_day": 200000,
+    "window_review": False, "include_synthetic": False,
+}
+_RANGES = {"interval_minutes": (1, 1440), "lookback_minutes": (5, 1440), "fast_poll_seconds": (10, 600),
+           "score_threshold": (1, 100), "immediate_score": (1, 100),
+           "max_model_calls_per_hour": (0, 1000), "max_tokens_per_day": (0, 100_000_000)}
+_MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
+_FINGERPRINT_RE = re.compile(r"[a-z0-9_:-]{8,80}\Z")
+_EVENT_COLUMNS = tuple(c.strip() for c in EVENT_FIELDS.split(",")) + TELEMETRY_COLUMNS
+_JSON_FIELDS = ("detectors", "reasons", "evidence", "event_ids", "alert_ids", "alternatives", "next_steps")
+
+
+class AgentApiError(ValueError):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def _int(value, name, low, high):
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise AgentApiError(f"{name} must be an integer from {low} to {high}")
+    return value
+
+
+def _strings(value, name, count, length):
+    if not isinstance(value, list) or len(value) > count or any(
+            not isinstance(v, str) or len(v) > length for v in value):
+        raise AgentApiError(f"{name} must be a list of at most {count} texts of at most {length} characters")
+    return value
+
+
+def _text(value, name, limit=TEXT_LIMIT, required=False):
+    if value is None and not required:
+        return ""
+    if not isinstance(value, str) or (required and not value.strip()):
+        raise AgentApiError(f"{name} must be text")
+    return redact_cut(value, limit)
+
+
+# Events ----------------------------------------------------------------------------------------
+
+def event_feed(conn, after_id, limit, synthetic):
+    """Events stored after `after_id`, oldest stored first. `latest_id` lets the agent notice a new database."""
+    where = "id > ?" if synthetic else "id > ? AND synthetic = 0"
+    rows = conn.execute(f"SELECT {', '.join(_EVENT_COLUMNS)} FROM events WHERE {where} ORDER BY id LIMIT ?",
+                        (after_id, limit + 1)).fetchall()
+    latest = conn.execute("SELECT MAX(id) FROM events").fetchone()[0] or 0
+    return {"events": [dict(r) for r in rows[:limit]], "more": len(rows) > limit, "latest_id": latest}
+
+
+# Settings --------------------------------------------------------------------------------------
+
+def get_settings(conn):
+    row = conn.execute("SELECT value, run_now_at, updated_at, updated_by FROM agent_settings WHERE id = 1").fetchone()
+    stored = json.loads(row["value"]) if row else {}
+    settings = {**DEFAULTS, **{k: v for k, v in stored.items() if k in DEFAULTS}}
+    settings["detectors"] = {name: settings["detectors"].get(name, True) for name in DETECTORS}
+    return {"settings": settings, "run_now_at": row["run_now_at"] if row else None,
+            "updated_at": row["updated_at"] if row else None, "updated_by": row["updated_by"] if row else None}
+
+
+def _check_setting(key, value):
+    if key not in DEFAULTS:
+        raise AgentApiError(f"unknown setting: {str(key)[:64]}")
+    if key in _RANGES:
+        return _int(value, key, *_RANGES[key])
+    if key == "detectors":
+        if not isinstance(value, dict) or any(k not in DETECTORS or not isinstance(v, bool) for k, v in value.items()):
+            raise AgentApiError(f"detectors must map {', '.join(DETECTORS)} to true or false")
+    elif key == "suppressions":
+        return [s.strip() for s in _strings(value, key, 100, 200) if s.strip()]
+    elif key == "alert_rules":
+        return _strings(value, key, 200, 100)
+    elif key == "alert_min_severity":
+        if value not in SEVERITIES:
+            raise AgentApiError(f"alert_min_severity must be one of {', '.join(SEVERITIES)}")
+    elif key == "model":
+        if not isinstance(value, str) or not _MODEL_RE.match(value):
+            raise AgentApiError("model must be an Ollama model name")
+    elif not isinstance(value, bool):
+        raise AgentApiError(f"{key} must be true or false")
+    return value
+
+
+def update_settings(conn, changes, actor):
+    if not changes:
+        raise AgentApiError("no settings to change")
+    checked = {key: _check_setting(key, value) for key, value in changes.items()}
+    with transaction(conn):
+        current = get_settings(conn)["settings"]
+        if "detectors" in checked:
+            checked["detectors"] = {**current["detectors"], **checked["detectors"]}
+        current.update(checked)
+        conn.execute(
+            "INSERT INTO agent_settings(id, value, updated_at, updated_by) VALUES (1, ?, ?, ?)"
+            " ON CONFLICT(id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at,"
+            " updated_by = excluded.updated_by", (json.dumps(current), now_iso(), actor))
+        audit(conn, actor, "agent_settings_changed", "agent", checked)
+    return get_settings(conn)
+
+
+def request_run(conn, actor):
+    now = now_iso()
+    with transaction(conn):
+        conn.execute(
+            "INSERT INTO agent_settings(id, value, run_now_at, updated_at, updated_by) VALUES (1, '{}', ?, ?, ?)"
+            " ON CONFLICT(id) DO UPDATE SET run_now_at = excluded.run_now_at", (now, now, actor))
+        audit(conn, actor, "agent_run_requested", "agent")
+    return {"run_now_at": now}
+
+
+# Findings --------------------------------------------------------------------------------------
+
+def _evidence(value):
+    if not isinstance(value, list) or len(value) > EVIDENCE_LIMIT or any(not isinstance(e, dict) for e in value):
+        raise AgentApiError(f"evidence must be a list of at most {EVIDENCE_LIMIT} events")
+    kept = []
+    for event in value:
+        row = {}
+        for key in _EVENT_COLUMNS:
+            item = event.get(key)
+            if isinstance(item, str):
+                row[key] = redact_cut(item, 2000)
+            elif isinstance(item, (int, float)) and not isinstance(item, bool):
+                row[key] = item
+        kept.append(row)
+    return kept
+
+
+def _ids(value, name):
+    if not isinstance(value, list) or len(value) > 500:
+        raise AgentApiError(f"{name} must be a list of at most 500 ids")
+    return sorted({_int(v, name, 1, 2**63 - 1) for v in value})
+
+
+def _finding_values(data):
+    fingerprint = data.get("fingerprint")
+    if not isinstance(fingerprint, str) or not _FINGERPRINT_RE.match(fingerprint):
+        raise AgentApiError("fingerprint must be 8-80 characters: a-z 0-9 _ : -")
+    if data.get("kind") not in KINDS:
+        raise AgentApiError("kind must be telemetry or alert")
+    if data.get("severity") not in SEVERITIES:
+        raise AgentApiError(f"severity must be one of {', '.join(SEVERITIES)}")
+    confidence = data.get("confidence", 0)
+    if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+        raise AgentApiError("confidence must be a number from 0 to 1")
+    detectors = data.get("detectors") or []
+    return {
+        "fingerprint": fingerprint, "kind": data["kind"], "severity": data["severity"],
+        "confidence": float(confidence),
+        "host": _text(data.get("host"), "host", 255),
+        "title": _text(data.get("title"), "title", 200, required=True),
+        "summary": _text(data.get("summary"), "summary"),
+        "hypothesis": _text(data.get("hypothesis"), "hypothesis"),
+        "analysed": int(data.get("analysed") is True),
+        "needs_review": int(data.get("needs_review") is not False),
+        "detectors": _strings(detectors, "detectors", 20, 64),
+        "reasons": [redact_cut(s, 500) for s in _strings(data.get("reasons") or [], "reasons", 40, 2000)],
+        "alternatives": [redact_cut(s, 800) for s in _strings(data.get("alternatives") or [], "alternatives", 10, 2000)],
+        "next_steps": [redact_cut(s, 800) for s in _strings(data.get("next_steps") or [], "next_steps", 10, 2000)],
+        "evidence": _evidence(data.get("evidence") or []),
+        "event_ids": _ids(data.get("event_ids") or [], "event_ids"),
+        "alert_ids": _ids(data.get("alert_ids") or [], "alert_ids"),
+        "model": _text(data.get("model"), "model", 128),
+        "prompt_tokens": _int(data.get("prompt_tokens", 0), "prompt_tokens", 0, 10**9),
+        "output_tokens": _int(data.get("output_tokens", 0), "output_tokens", 0, 10**9),
+        "latency_ms": _int(data.get("latency_ms", 0), "latency_ms", 0, 10**9),
+        "first_seen": _text(data.get("first_seen"), "first_seen", 40, required=True),
+        "last_seen": _text(data.get("last_seen"), "last_seen", 40, required=True),
+    }
+
+
+def save_finding(conn, data):
+    """Create the finding, or update the one with the same fingerprint.
+
+    The operator's status is kept, except that a resolved finding opens again when it gains events.
+    A dismissed one stays dismissed.
+    """
+    values = _finding_values(data)
+    stored = {k: json.dumps(v) if k in _JSON_FIELDS else v for k, v in values.items()}
+    now = now_iso()
+    with transaction(conn):
+        old = conn.execute("SELECT id, status, event_ids, alert_ids FROM agent_findings WHERE fingerprint = ?",
+                           (values["fingerprint"],)).fetchone()
+        if old is None:
+            columns = [*stored, "created_at", "updated_at"]
+            cursor = conn.execute(
+                f"INSERT INTO agent_findings({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+                [*stored.values(), now, now])
+            return {"id": cursor.lastrowid, "created": True, "status": "open"}
+        new_events = set(values["event_ids"]) - set(json.loads(old["event_ids"]))
+        status = "open" if old["status"] == "resolved" and new_events else old["status"]
+        stored["alert_ids"] = json.dumps(sorted(set(values["alert_ids"]) | set(json.loads(old["alert_ids"]))))
+        conn.execute(f"UPDATE agent_findings SET {', '.join(f'{k} = ?' for k in stored)}, status = ?, updated_at = ?"
+                     " WHERE id = ?", [*stored.values(), status, now, old["id"]])
+    return {"id": old["id"], "created": False, "status": status}
+
+
+def set_status(conn, finding_id, status, actor):
+    if status not in STATUSES:
+        raise AgentApiError(f"status must be one of {', '.join(STATUSES)}")
+    with transaction(conn):
+        changed = conn.execute("UPDATE agent_findings SET status = ?, status_by = ?, updated_at = ? WHERE id = ?",
+                               (status, actor, now_iso(), finding_id)).rowcount
+        if not changed:
+            raise AgentApiError("finding not found", 404)
+        audit(conn, actor, "agent_finding_status", str(finding_id), {"status": status})
+    return {"id": finding_id, "status": status}
+
+
+def list_findings(conn, status=None):
+    if status and status not in STATUSES:
+        raise AgentApiError(f"status must be one of {', '.join(STATUSES)}")
+    where, args = ("WHERE status = ?", [status]) if status else ("", [])
+    total = conn.execute(f"SELECT COUNT(*) FROM agent_findings {where}", args).fetchone()[0]
+    findings = []
+    for row in conn.execute(f"SELECT * FROM agent_findings {where} ORDER BY updated_at DESC, id DESC LIMIT ?",
+                            [*args, LIST_LIMIT]):
+        item = dict(row)
+        for key in _JSON_FIELDS:
+            item[key] = json.loads(item[key])
+        findings.append(item)
+    counts = dict(conn.execute("SELECT status, COUNT(*) FROM agent_findings GROUP BY status").fetchall())
+    runs = [dict(r) for r in conn.execute("SELECT * FROM agent_runs ORDER BY id DESC LIMIT 10")]
+    day = conn.execute("SELECT COALESCE(SUM(model_calls), 0) AS calls, COALESCE(SUM(tokens), 0) AS tokens"
+                       " FROM agent_runs WHERE finished_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')"
+                       ).fetchone()
+    return {"findings": findings, "omitted": total - len(findings), "counts": counts, "runs": runs,
+            "usage_24h": dict(day)}
+
+
+# Runs ------------------------------------------------------------------------------------------
+
+def save_run(conn, data):
+    if data.get("status") not in ("ok", "error", "partial"):
+        raise AgentApiError("status must be ok, partial or error")
+    numbers = [_int(data.get(k, 0), k, 0, 2**63 - 1) for k in
+               ("events_pulled", "candidates", "model_calls", "tokens", "findings", "cursor", "lag_seconds")]
+    with transaction(conn):
+        conn.execute(
+            "INSERT INTO agent_runs(started_at, finished_at, status, events_pulled, candidates, model_calls, tokens,"
+            " findings, cursor, lag_seconds, error) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (_text(data.get("started_at"), "started_at", 40, required=True), now_iso(), data["status"], *numbers,
+             _text(data.get("error"), "error", 1000)))
+        conn.execute("DELETE FROM agent_runs WHERE id <= (SELECT MAX(id) FROM agent_runs) - ?", (RUNS_KEPT,))
+    return {"saved": True}

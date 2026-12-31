@@ -6,7 +6,7 @@ back as a new one, with no learning, exceptions or history.
 
 Deleted: its events (also those of sources without a host that belong to it), alerts whose evidence is only its
 events, with their notes and playbooks, incidents left without an alert, its learning periods, pool entries,
-exceptions, process patterns and suppression counters, and ingest batches left empty. Alerts that also hold another machine's events stay, with less
+exceptions, process patterns and suppression counters, the agent's findings about it, and ingest batches left empty. Alerts that also hold another machine's events stay, with less
 evidence. Kept: the audit log, retention archive files, rules, assets, maintenance windows and API tokens.
 """
 
@@ -120,6 +120,7 @@ def remove_endpoint(conn, host, actor):
         counts["incidents"] = _refresh_incidents(conn, now)
         _remove_learning(conn, host)
         _remove_behaviours(conn, host)
+        conn.execute("DELETE FROM agent_findings WHERE host = ? COLLATE NOCASE", (host,))
         conn.execute(f"DELETE FROM events WHERE id IN ({_GONE_EVENTS})")
         conn.execute("DELETE FROM ingest_batches WHERE id IN (SELECT batch_id FROM temp.gone_events)"
                      " AND NOT EXISTS (SELECT 1 FROM events e WHERE e.batch_id = ingest_batches.id)")
