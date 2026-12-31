@@ -196,6 +196,7 @@ a.button:hover { background: rgb(255 255 255 / .05); border-color: var(--line-3)
 #hunt-examples > p { margin: 0 0 4px; }
 a.hunt-example { display: inline-flex; align-items: center; }
 a.hunt-example.active { border-color: var(--accent); }
+#view .table-wrap.saved-searches { max-height: 240px; overflow: auto; }
 button.danger { background: #38383c; border-color: var(--line); color: #fff; }
 button.mini { padding: 1px 8px; font-size: 11px; letter-spacing: .06em; }
 button:disabled { color: var(--muted); background: var(--panel-2); border-color: var(--line); cursor: default; }

@@ -98,8 +98,7 @@ function learningHeader(e) {
 const EXCEPTION_NOTE = "Hides matching findings of this rule for this endpoint only. Addresses on a threat list still alert.";
 const exceptionTail = (e) => [
   el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
-  el("label", {}, `Expires after (days, 1–${e.limits.exception_days})`,
-    el("input", { name: "days", type: "number", min: 1, max: e.limits.exception_days, value: e.limits.exception_days, required: true }))];
+  expiryField(e.limits)];
 const confirmTruePositive = () => el("label", { class: "check-line", hidden: true },
   el("input", { type: "checkbox", name: "acknowledge" }), "This hides activity I closed as a true positive. I am sure it is normal.");
 
@@ -243,7 +242,7 @@ function endpointExceptionsPanel(e) {
       el("div", { class: "learn-item-body" },
         el("code", {}, conditionText(x.conditions)),
         el("small", {}, x.rule_name || x.rule_id),
-        el("small", { class: "muted" }, `${x.reason}. Added by ${x.created_by}${x.origin === "suggested" ? " (suggested)" : ""}, expires ${fmtTime(x.expires_at).slice(0, 10)}`)),
+        el("small", { class: "muted" }, `${x.reason}. Added by ${x.created_by}${x.origin === "suggested" ? " (suggested)" : ""}, ${x.expires_at ? `expires ${fmtTime(x.expires_at).slice(0, 10)}` : "never expires"}`)),
       pill("Endpoint only", "tag"),
       can("admin") ? el("button", { type: "button", class: "ghost", "aria-label": `Remove exception ${conditionText(x.conditions)}`,
         onclick: () => endpointAction(e.host, `/api/endpoints/exceptions/${x.id}/revoke`, {}, "Exception removed") }, "Remove") : null)))

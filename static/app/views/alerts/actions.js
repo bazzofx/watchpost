@@ -133,7 +133,6 @@ function bulkExceptionDialog(selected, pool = null) {
   const error = el("p", { class: "error", role: "alert" });
   const confirmBox = confirmTruePositive();
   const submit = el("button", { type: "submit", disabled: true }, "Add exceptions");
-  const days = el("input", { name: "days", type: "number", min: 1, max: 90, value: 90, required: true });
   const form = el("form", {},
     el("h2", {}, pool ? `Approve ${countText(ids.length, "finding")}` : `Add exceptions for ${countText(ids.length, "alert")}`),
     el("p", { class: "muted" }, pool ? EXCEPTION_NOTE
@@ -142,7 +141,7 @@ function bulkExceptionDialog(selected, pool = null) {
       BULK_FIELDS.map(([, label], i) => el("label", { class: "check-line" }, boxes[i], label))),
     preview,
     el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
-    el("label", {}, "Expires after (days, 1–90)", days),
+    expiryField({ exception_days: 90 }),
     confirmBox, error,
     el("div", { class: "row" }, submit,
       el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Cancel")));

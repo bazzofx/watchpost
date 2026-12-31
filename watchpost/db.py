@@ -589,7 +589,8 @@ CREATE TABLE IF NOT EXISTS endpoint_exceptions (
     origin TEXT NOT NULL,
     created_at TEXT NOT NULL,
     created_by TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
+    -- NULL means the exception never expires (no/0 expiry days).
+    expires_at TEXT,
     revoked_at TEXT,
     revoked_by TEXT
 );
@@ -997,7 +998,6 @@ def transaction(conn):
 def _fill_web_fields(conn):
     """Once: read the request fields of web events stored before the columns existed out of their raw line."""
     from .normalize import WEB_FIELDS, web_fields_from_raw
-    from .syslog_listener import parse_frame
 
     if conn.execute("SELECT 1 FROM meta WHERE key = 'web_fields_filled'").fetchone():
         return
@@ -1014,6 +1014,8 @@ def _fill_web_fields(conn):
             last = row["id"]
             fields = web_fields_from_raw(row["raw"])
             if fields is None and row["raw"].startswith("<"):  # received over syslog: the line is the message
+                # Imported only for such a row: loading the listener is not needed to start.
+                from .syslog_listener import parse_frame
                 try:
                     fields = web_fields_from_raw(parse_frame(row["raw"])["msg"])
                 except ValueError:
@@ -1041,10 +1043,11 @@ def init_schema(conn):
     conn.execute("DROP INDEX IF EXISTS idx_events_batch_nocase")
     for table, column, kind in ADDED_COLUMNS:
         _ensure_column(conn, table, column, kind)
-    # A process exception approved with no/0 expiry days never expires: its expires_at is NULL.
+    # A process or endpoint exception approved with no/0 expiry days never expires: its expires_at is NULL.
     # Older databases created expires_at NOT NULL; SQLite cannot drop the constraint in place, so rebuild
     # the table once. Any NOT NULL value is a dated expiry, so NULL only becomes possible for new approvals.
     _droppable_not_null(conn, "process_exceptions", "expires_at")
+    _droppable_not_null(conn, "endpoint_exceptions", "expires_at")
     # revoked_at is added above (it is not in the 1.0 CREATE TABLE), so this partial index cannot live in SCHEMA.
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_suppressions_active ON suppressions(expires_at) WHERE revoked_at IS NULL"

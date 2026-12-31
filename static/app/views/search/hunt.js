@@ -78,9 +78,9 @@ async function huntView(query = "", offset = 0) {
       el("code", {}, s.query), `${s.owner} · ${fmtTime(s.created_at)}`,
       el("span", { class: "row" },
         can("analyst") ? el("button", { class: "ghost", onclick: () => promoteDialog(s) }, "Promote to detection…") : null,
-        mayDelete(s) ? el("button", { class: "danger", onclick: () => remove(s) }, "Delete") : null)] })), null, null, "No saved searches."));
+        mayDelete(s) ? el("button", { class: "danger", onclick: () => remove(s) }, "Delete") : null)] })), null, "saved-searches", "No saved searches."));
   function renderHunt(resultCard) {
-    renderSearch(false, form, resultCard, savedCard);
+    renderSearch(false, form, savedCard, resultCard);  // above the results: below 100 rows nobody finds it
     if (state.focusSearch) { state.focusSearch = false; input.focus(); }
   }
   if (data instanceof Error) {

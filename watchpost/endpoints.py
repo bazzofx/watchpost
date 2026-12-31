@@ -30,7 +30,7 @@ from . import sources as sources_mod
 from .db import audit, iso, now_iso, parse_iso, transaction
 
 DEFAULT_LEARN_DAYS, MAX_LEARN_DAYS = 7, 30
-DEFAULT_EXCEPTION_DAYS, MAX_EXCEPTION_DAYS = 90, 90   # the same bound as a tuning exception (improve.py)
+MAX_EXCEPTION_DAYS = 90   # the same bound as a tuning exception (improve.py)
 MAX_EXCEPTIONS_PER_REQUEST = 100
 MAX_REMOVED_PER_REQUEST = 2000
 MAX_BULK_ALERTS = 500
@@ -184,7 +184,7 @@ class Gate:
         for p in _periods(conn, None):
             kind = self.process_periods if p["category"] == "process" else self.periods
             kind.setdefault(fold(p["host"]), []).append(p)
-        for x in conn.execute("SELECT * FROM endpoint_exceptions WHERE revoked_at IS NULL AND expires_at > ?", (now,)):
+        for x in conn.execute("SELECT * FROM endpoint_exceptions WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", (now,)):
             self.exceptions.setdefault((fold(x["host"]), x["rule_id"]), []).append(_compile(json.loads(x["conditions"])))
         self.active = bool(self.periods or self.exceptions or self.process_periods)
 
@@ -560,7 +560,7 @@ def overview(conn):
     periods = _by_host(_periods(conn))
     pending = _counts(conn, "learning_findings", "status = 'pending' AND learning_id IN"
                       " (SELECT MAX(id) FROM endpoint_learning WHERE category = 'findings' GROUP BY host COLLATE NOCASE)")
-    exceptions = _counts(conn, "endpoint_exceptions", "revoked_at IS NULL AND expires_at > ?", (now,))
+    exceptions = _counts(conn, "endpoint_exceptions", "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", (now,))
     rows = [{**_summary(k, item, periods.get(k, []), now), "exceptions": exceptions.get(k, 0)}
             for k, item in found.items()]
     for row in rows:
@@ -575,7 +575,7 @@ def overview(conn):
 def _exception_row(row, now):
     item = dict(row)
     item["conditions"] = json.loads(item["conditions"])
-    item["active"] = item["revoked_at"] is None and item["expires_at"] > now
+    item["active"] = item["revoked_at"] is None and (item["expires_at"] is None or item["expires_at"] > now)
     return item
 
 
@@ -657,6 +657,21 @@ def _reason(value):
     return value.strip()
 
 
+def _terms(reason, days):
+    # days 0 or absent means the exception never expires (NULL expires_at); otherwise a dated expiry.
+    if days is None or days == "" or (type(days) is int and days == 0):
+        days = None
+    elif isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_EXCEPTION_DAYS:
+        raise EndpointError(f"expiry in days must be a whole number between 1 and "
+                            f"{MAX_EXCEPTION_DAYS}, or 0 for no expiry")
+    return _reason(reason), days
+
+
+def _expiry(now, days):
+    """The expires_at value for an exception approved at `now`: None when it never expires."""
+    return None if days is None else iso(parse_iso(now) + timedelta(days=days))
+
+
 def start_learning(conn, host, days, actor, category="findings"):
     """Hold this endpoint's findings in the learning pool, from events received now until the period ends."""
     days = _days(days, DEFAULT_LEARN_DAYS, MAX_LEARN_DAYS, "days")
@@ -733,7 +748,7 @@ def add_exceptions(conn, host, items, reason, days, origin, actor, acknowledge=F
 
     One that would hide an alert closed as true positive is refused until that is acknowledged.
     """
-    days, reason = _days(days, DEFAULT_EXCEPTION_DAYS, MAX_EXCEPTION_DAYS, "expiry in days"), _reason(reason)
+    reason, days = _terms(reason, days)
     if origin not in ("manual", "suggested"):
         raise EndpointError("origin must be manual or suggested")
     if not isinstance(items, list) or not 0 < len(items) <= MAX_EXCEPTIONS_PER_REQUEST:
@@ -743,7 +758,7 @@ def add_exceptions(conn, host, items, reason, days, origin, actor, acknowledge=F
         gate, evidence, created, confirmed = Gate(conn), {}, [], {}
         active = {(r["rule_id"], r["conditions"]) for r in conn.execute(
             "SELECT rule_id, conditions FROM endpoint_exceptions WHERE host = ? COLLATE NOCASE"
-            " AND revoked_at IS NULL AND expires_at > ?", (host, now))}
+            " AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", (host, now))}
         for item in items:
             if not isinstance(item, dict) or not isinstance(item.get("rule_id"), str):
                 raise EndpointError("each exception needs a rule_id and conditions")
@@ -770,7 +785,7 @@ def add_exceptions(conn, host, items, reason, days, origin, actor, acknowledge=F
             shown = ", ".join(f"#{i}" for i in sorted(confirmed)[:10])
             raise EndpointError(f"this would hide activity you closed as true positive (alerts {shown}); "
                                 "confirm it to continue", 409)
-        expires = iso(parse_iso(now) + timedelta(days=days))
+        expires = _expiry(now, days)
         ids = []
         for rule_id, stored in created:
             ids.append(conn.execute(
@@ -813,7 +828,7 @@ def _plan_from_alerts(conn, alert_ids, fields):
     """Distinct exceptions for the alerts. An alert is covered in full or skipped, never in part."""
     now, owners, plan, skipped, existing = now_iso(), {}, {}, [], set()
     active = {(fold(r["host"]), r["rule_id"], r["conditions"]) for r in conn.execute(
-        "SELECT host, rule_id, conditions FROM endpoint_exceptions WHERE revoked_at IS NULL AND expires_at > ?", (now,))}
+        "SELECT host, rule_id, conditions FROM endpoint_exceptions WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", (now,))}
     for alert_id in sorted(set(alert_ids)):
         alert = conn.execute("SELECT a.rule_id, r.name FROM alerts a LEFT JOIN rules r ON r.id = a.rule_id"
                              " WHERE a.id = ?", (alert_id,)).fetchone()
@@ -889,7 +904,7 @@ def _plan_from_findings(conn, host, finding_ids, fields):
     now, plan, skipped, existing = now_iso(), {}, [], set()
     active = {(r["rule_id"], r["conditions"]) for r in conn.execute(
         "SELECT rule_id, conditions FROM endpoint_exceptions WHERE host = ? COLLATE NOCASE"
-        " AND revoked_at IS NULL AND expires_at > ?", (host, now))}
+        " AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", (host, now))}
     ids = sorted(set(finding_ids))
     events = _pool_events(conn, ids)
     for finding_id in ids:

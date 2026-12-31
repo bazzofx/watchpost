@@ -251,6 +251,34 @@ class ExceptionTests(Base):
         self.conn.execute("UPDATE endpoint_exceptions SET expires_at = ?", (iso(utcnow() - timedelta(seconds=1)),))
         self.assertEqual(self.egress("198.51.100.7")["alerts_created"], 1)
 
+    def test_an_exception_with_no_expiry_days_never_expires(self):
+        self.egress(*KNOWN)
+        for days, dest in ((None, "198.51.100.7"), (0, "198.51.100.8")):
+            made = endpoints.add_exceptions(self.conn, "web01", [{"rule_id": EGRESS, "conditions": {"dest_ip": dest}}],
+                                            "known and expected", days, "manual", "admin")
+            self.assertIsNone(made["expires_at"])
+        self.assertEqual(self.egress("198.51.100.7", "198.51.100.8")["alerts_created"], 0)
+        with self.assertRaisesRegex(endpoints.EndpointError, "already has"):
+            self.accept({"dest_ip": "198.51.100.7"})
+        for bad in (-1, 91, True, "30"):
+            with self.subTest(days=bad), self.assertRaisesRegex(endpoints.EndpointError, "expiry in days"):
+                endpoints.add_exceptions(self.conn, "web01", [{"rule_id": EGRESS, "conditions": {"user": "x"}}],
+                                         "known and expected", bad, "manual", "admin")
+
+    def test_an_older_database_is_upgraded_to_allow_no_expiry(self):
+        self.egress(*KNOWN)
+        endpoints.add_exceptions(self.conn, "web01", [{"rule_id": EGRESS, "conditions": {"user": "x"}}],
+                                 "dated, kept by the upgrade", 30, "manual", "admin")
+        before = [dict(r) for r in self.conn.execute("SELECT * FROM endpoint_exceptions")]
+        sql = self.conn.execute("SELECT sql FROM sqlite_master WHERE name = 'endpoint_exceptions'").fetchone()[0]
+        self.conn.execute("ALTER TABLE endpoint_exceptions RENAME TO old_exceptions")
+        self.conn.execute(sql.replace("expires_at TEXT,", "expires_at TEXT NOT NULL,"))
+        self.conn.execute("INSERT INTO endpoint_exceptions SELECT * FROM old_exceptions")
+        self.conn.execute("DROP TABLE old_exceptions")
+        init_schema(self.conn)
+        self.assertEqual([dict(r) for r in self.conn.execute("SELECT * FROM endpoint_exceptions")], before)
+        self.assertIsNone(self.accept({"dest_ip": "198.51.100.7"})["expires_at"])
+
     def test_bad_exceptions_are_refused(self):
         self.egress(*KNOWN)
         for conditions, rule, message in [

@@ -6,7 +6,7 @@ const ADVICE_PILL = { Keep: "st-failing", Review: "st-pending", Candidate: "st-o
 const commandText = (args) => args.map((a) => (a === "" || /\s/.test(a) ? JSON.stringify(a) : a)).join(" ");
 const userText = (c) => ["uid", "euid", "auid"].filter((k) => c[k] !== undefined && c[k] !== null)
   .map((k) => `${k} ${c[k] === 4294967295 ? "unset" : c[k]}`).join(", ");
-const matchText = (c) => [`program ${c.exe}`, `arguments ${JSON.stringify(c.args)}`, userText(c),
+const matchText = (c) => [`program ${c.exe}`, c.any_args ? "any arguments, every successful run" : `arguments ${JSON.stringify(c.args)}`, userText(c),
   "cwd" in c ? `folder ${c.cwd}` : "", c.parent ? `started by ${c.parent}` : "", "subject" in c ? `security label ${c.subject ?? "none"}` : "", c.comm ? `name ${c.comm}` : "",
   c.task_dir ? `container runtime folder ${c.task_dir}` : "", c.normalised ? "any value where one changes every run" : "",
   c.outcome ? `result ${c.outcome}` : "", c.override ? "excluded although the advice is to keep it" : ""]
@@ -18,11 +18,21 @@ const confirmExclusion = () => el("label", { class: "check-line process-confirm"
 function manualProcessDialog(e, limits) {
   const confirmBox = confirmExclusion();
   const error = el("p", { class: "error", role: "alert" });
+  const argsBox = el("textarea", { name: "args", class: "mono", rows: 4, required: true });
+  const anyArgs = el("input", { type: "checkbox", name: "any_args" });
+  anyArgs.addEventListener("change", () => {
+    argsBox.disabled = anyArgs.checked;
+    argsBox.required = !anyArgs.checked;
+    confirmBox.hidden = !anyArgs.checked;
+    confirmBox.firstChild.required = anyArgs.checked;
+    if (!anyArgs.checked) confirmBox.firstChild.checked = false;
+  });
   const form = el("form", {},
     el("h2", {}, `Add process exception: ${e.host}`),
     el("p", { class: "muted" }, "Executions with exactly this program and these arguments are not stored. Failed ones are still kept. You are asked to confirm when the advice is to keep the command."),
     el("label", {}, "Program (full path)", el("input", { name: "exe", class: "mono", required: true, placeholder: "/usr/bin/pg_isready" })),
-    el("label", {}, "Arguments, one per line, the program name first", el("textarea", { name: "args", class: "mono", rows: 4, required: true })),
+    el("label", { class: "check-line" }, anyArgs, "Any arguments: exclude every run of this program"),
+    el("label", {}, "Arguments, one per line, the program name first", argsBox),
     el("label", {}, "User number (uid, optional)", el("input", { name: "uid", type: "number", min: 0 })),
     el("label", { class: "check-line" }, el("input", { type: "checkbox", name: "global" }), "Apply to every server, not only this one"),
     el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 2000 })),
@@ -33,7 +43,8 @@ function manualProcessDialog(e, limits) {
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = new FormData(form);
-    const conditions = { exe: f.get("exe").trim(), args: f.get("args").replace(/\r/g, "").replace(/\n+$/, "").split("\n") };
+    const conditions = anyArgs.checked ? { exe: f.get("exe").trim(), any_args: true }
+      : { exe: f.get("exe").trim(), args: f.get("args").replace(/\r/g, "").replace(/\n+$/, "").split("\n") };
     if (f.get("uid") !== "") conditions.uid = Number(f.get("uid"));
     try {
       await api("/api/endpoints/process/exceptions", { method: "POST", body: { host: e.host, scope: f.get("global") ? "global" : "host",

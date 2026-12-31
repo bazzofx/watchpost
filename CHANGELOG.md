@@ -2,6 +2,17 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: saved searches are shown above the Hunt results
+
+- The **Saved searches** card was below up to 100 result rows, so a saved search seemed to be missing. It is now
+  above the results and scrolls when the list is long. A browser refresh is enough.
+
+## Unreleased: endpoint exceptions can be permanent
+
+- Endpoint exceptions can be added with a blank or 0 expiry, so they never expire, the same as process exceptions.
+  Blank is now the default in the forms; up to 90 days can still be set. Existing exceptions keep their date.
+  Restart needed.
+
 ## Unreleased: web request fields in Hunt
 
 - Access log events now store the status code, method, URL, user agent, referer, HTTP version, and the `CF_IP` / `XFF` proxy addresses when the line has them.

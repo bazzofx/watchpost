@@ -537,7 +537,7 @@ What decides is when Watchpost received the evidence, so rescans give the same r
 - `log_source_silent` always alerts. Use a maintenance window for planned silence.
 - An exception covers one endpoint, one rule, and evidence that matches all its conditions. It is applied after the rule ran, so the traffic still counts as history. `ignore_dest` removes traffic before the rule and can leave `server_egress_new_dest` without a baseline.
 - Evidence on a threat list is never hidden by an endpoint exception.
-- An admin adds these exceptions directly, with a reason, and each one is in the audit log. They do not go through a change request. They expire after at most 90 days.
+- An admin adds these exceptions directly, with a reason, and each one is in the audit log. They do not go through a change request. They expire after at most 90 days, or never if the expiry is left blank/0.
 - `data_exfil_volume` takes tuning exceptions on the Rules page, because those compare with the account's normal volume.
 - `server_egress_new_dest` treats an address contacted during learning as known for its history span (7 days by default). Raise an unwanted address as an alert instead of removing it.
 - Evidence of pool entries is kept by tiered retention, like alert evidence.

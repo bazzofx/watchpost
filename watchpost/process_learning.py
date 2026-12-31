@@ -7,6 +7,10 @@ it ends an admin approves or rejects patterns, and an approved one becomes a pro
 `Screen` is the filter. engine.store_batch builds one for each batch: it reads the active exceptions once, so an
 event costs a dictionary lookup and no query, and a change takes effect with the next batch.
 
+A manual `any_args` exception names only the program (and optionally the user): every successful run of it is
+dropped, whatever its arguments, folder or terminal. Watched audit keys, threat matches, incomplete events and
+runs a Sigma rule or promoted search matches are still stored.
+
 Keep, Review and Candidate are advice. An admin may exclude any command; one the advice is against needs a
 confirmation, and its exception is marked `override`.
 
@@ -42,7 +46,7 @@ UNSEEN_PARENT = "the parent program was not seen, so it cannot be recognised as 
 OTHER_PARENT = "it was also started by a parent that a health check does not have"
 NUMBERS = ("uid", "euid", "auid")
 # Conditions that say how to compare, not what to compare.
-_META = ("override", "normalised", "outcome")
+_META = ("override", "normalised", "outcome", "any_args")
 # What two patterns must share for one normalised exception to cover both.
 _SHARED = ("exe", "args", "uid", "euid", "auid", "cwd", "subject", "task_dir")
 PATTERN_LIMIT = 2000       # patterns kept per server: arguments that change every run must not grow the table
@@ -161,6 +165,13 @@ def never_reason(event, f):
     return None
 
 
+def _any_args_covers(event, conditions):
+    """Whether an `any_args` exception drops this run of its program. The arguments are not looked at."""
+    return (not event.get("partial") and not event.get("threat") and event.get("outcome") == "success"
+            and event.get("audit_key") == "wp_exec" and event.get("severity") == "info"
+            and ("uid" not in conditions or event.get("uid") == conditions["uid"]))
+
+
 def _merge_blocked(old, new):
     """Why a pattern is blocked after another sighting. Another parent is remembered; a missing one says nothing."""
     if OTHER_PARENT in (old, new):
@@ -259,6 +270,7 @@ class Screen:
         self.on = bool(fmt == "auditd" and not synthetic and self.host and self.sender.startswith("token:"))
         self.learning, self.exceptions, self.hits, self.seen = None, {}, {}, {}
         self.normalised = {}   # exe -> exceptions whose arguments change every run
+        self.any_args = {}     # exe -> exceptions that cover every run of a program
         self.store, self.parents, self.vouchers, self._matchers = "", {}, {}, None
         self.earlier = ({}, {})   # parents and vouchers from the latest uploads
 
@@ -279,7 +291,9 @@ class Screen:
             # Without an override, only what was learned on one server reaches a command the table advises keeping.
             learned = row["origin"] == "learned" and row["host"] is not None
             option = (row["id"], conditions, learned)
-            if conditions.get("normalised"):
+            if conditions.get("any_args"):
+                self.any_args.setdefault(conditions["exe"], []).append(option)
+            elif conditions.get("normalised"):
                 self.normalised.setdefault(conditions["exe"], []).append(option)
             else:
                 self.exceptions.setdefault((conditions["exe"], _command(conditions["args"])), []).append(option)
@@ -305,13 +319,15 @@ class Screen:
             return True
         options = (self.exceptions.get((event.get("exe"), event.get("cmdline")), [])
                    + self.normalised.get(event.get("exe"), []))
-        if not options or not _is_execution(event) or fold(event.get("host")) != fold(self.host):
+        wild = self.any_args.get(event.get("exe"), [])
+        if not (options or wild) or not _is_execution(event) or fold(event.get("host")) != fold(self.host):
             return False
-        f = facts(event)
-        if f is None:
-            return False
-        f["parent"] = parent
-        found = self._match(event, f, options)
+        found = next((i for i, c, _ in wild if _any_args_covers(event, c)), None)
+        if found is None and options:
+            f = facts(event)
+            if f is not None:
+                f["parent"] = parent
+                found = self._match(event, f, options)
         if found is None:
             return False
         if self._matchers is None:
@@ -579,10 +595,11 @@ def _dropped(item, counters):
         c = counter["conditions"]
         if counter["pattern_id"] not in item["ids"]:
             if counter["sender"] not in (None, item["sender"]) or c.get("outcome", "success") != item["outcome"] \
-                    or (not c.get("override") and _flag(item)):
+                    or (not (c.get("override") or c.get("any_args")) and _flag(item)):
                 continue
             seen = _generic(exact) if c.get("normalised") else exact
-            if not all(seen.get(k) == v for k, v in c.items() if k not in _META):
+            skip = _META + ("args",) if c.get("any_args") else _META
+            if not all(seen.get(k) == v for k, v in c.items() if k not in skip):
                 continue
         total += counter["suppressed"]
         last = max(last or "", counter["last_matched"])
@@ -644,7 +661,8 @@ def detail(conn, host):
         item = dict(r)
         item["conditions"] = json.loads(item["conditions"])
         c = item["conditions"]
-        kept = None if c.get("override") else recommendations.keep_reason(c["exe"], c["args"])
+        kept = (None if c.get("override") or c.get("any_args")
+                else recommendations.keep_reason(c["exe"], c["args"]))
         if kept and item["origin"] == "learned" and item["host"] is not None:
             step = health_checks.step(c["exe"], c["args"])
             if step and c.get("parent") in step[1]:
@@ -734,10 +752,18 @@ def search(conn, host, query):
     for r in conn.execute("SELECT * FROM process_exceptions WHERE (host = ? COLLATE NOCASE OR host IS NULL)"
                           " AND revoked_at IS NULL ORDER BY id DESC", (host,)):
         c = json.loads(r["conditions"])
-        if not matches(c["exe"], c["args"]):
+        if c.get("any_args"):
+            # It holds no arguments to compare, so a pasted line is matched on the program alone.
+            named = (c["exe"] == exe if exe else posixpath.basename(c["exe"]) == posixpath.basename(_words(command)[0])
+                     if command else query.strip().casefold() in f"{c['exe']} {_command(c['args'])}".casefold())
+            if not named:
+                continue
+        elif not matches(c["exe"], c["args"]):
             continue
         state = ("expired" if r["expires_at"] and r["expires_at"] <= now else "disabled" if r["disabled_at"] else "active")
         differs = _differences(newest, shown, c) if shown and command else []
+        if c.get("any_args") and newest and command:
+            differs = [] if _any_args_covers(newest, c) else ["outcome, audit key or user"]
         if by and command and r["sender"] not in (None, by[0]):
             differs.append("sender")
         exceptions.append({"id": r["id"], "exe": c["exe"], "args": c["args"], "state": state, "differs": differs,
@@ -842,27 +868,12 @@ def _ids(value):
     return sorted(set(value))
 
 
-def _terms(reason, days):
-    # days 0 or absent means the exception never expires (NULL expires_at); otherwise a dated expiry.
-    if days is None or days == "" or (type(days) is int and days == 0):
-        days = None
-    elif isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= endpoints.MAX_EXCEPTION_DAYS:
-        raise EndpointError(f"expiry in days must be a whole number between 1 and "
-                            f"{endpoints.MAX_EXCEPTION_DAYS}, or 0 for no expiry")
-    return endpoints._reason(reason), days
-
-
-def _expiry(now, days):
-    """The expires_at value for an exception approved at `now`: None when it never expires."""
-    return None if days is None else iso(parse_iso(now) + timedelta(days=days))
-
-
 def approve(conn, host, pattern_ids, reason, days, actor, acknowledge=False):
     """Turn reviewed patterns into active exceptions for this server, all or none."""
-    pattern_ids, (reason, days) = _ids(pattern_ids), _terms(reason, days)
+    pattern_ids, (reason, days) = _ids(pattern_ids), endpoints._terms(reason, days)
     with transaction(conn):
         host, now = endpoints._known_host(conn, host), now_iso()
-        expires = _expiry(now, days)
+        expires = endpoints._expiry(now, days)
         created, covered = [], set()
         for pattern_id in pattern_ids:
             if pattern_id in covered:   # the same command as one already chosen
@@ -978,7 +989,9 @@ def remove(conn, host, actor, pattern_ids=None, group_ids=None, everything=False
 
 def add_exception(conn, host, conditions, reason, days, actor, acknowledge=False):
     """A manual exception. host None means every server, and must be asked for by name."""
-    conditions, (reason, days) = clean_conditions(conditions, anywhere=True), _terms(reason, days)
+    if isinstance(conditions, dict) and conditions.get("any_args") is True:
+        return _add_any_args(conn, host, conditions, reason, days, actor, acknowledge)
+    conditions, (reason, days) = clean_conditions(conditions, anywhere=True), endpoints._terms(reason, days)
     kept = recommendations.keep_reason(conditions["exe"], conditions["args"])
     if not kept and (_writable(conditions["exe"])
                      or any(a.startswith("/") and _writable(a) for a in conditions["args"])):
@@ -992,8 +1005,29 @@ def add_exception(conn, host, conditions, reason, days, actor, acknowledge=False
     with transaction(conn):
         host = None if host is None else endpoints._known_host(conn, host)
         now = now_iso()
-        expires = _expiry(now, days)
+        expires = endpoints._expiry(now, days)
         new_id = _insert_exception(conn, host, None, conditions, reason, "manual", None, actor, now, expires)
+    return {"id": new_id, "host": host, "expires_at": expires}
+
+
+def _add_any_args(conn, host, conditions, reason, days, actor, acknowledge):
+    """Every run of one program. Always confirmed; never for a program in a place that users can write to."""
+    exe = conditions.get("exe")
+    if set(conditions) - {"exe", "uid", "any_args"}:
+        raise EndpointError("an any-arguments exception names a program and optionally a user number")
+    named = clean_conditions({"exe": exe, "args": ["*"], **({"uid": conditions["uid"]} if "uid" in conditions else {})})
+    if posixpath.normpath(exe) != exe or exe.endswith("/"):
+        raise EndpointError("exe must be the full path of a program")
+    reason, days = endpoints._terms(reason, days)
+    if acknowledge is not True:
+        raise EndpointError(f"every successful run of {exe} would be dropped, whatever it does; confirm it to continue", 409)
+    # `args` is only what the page shows: it is never compared.
+    named.update(args=[posixpath.basename(exe), "*"], any_args=True)
+    with transaction(conn):
+        host = None if host is None else endpoints._known_host(conn, host)
+        now = now_iso()
+        expires = endpoints._expiry(now, days)
+        new_id = _insert_exception(conn, host, None, named, reason, "manual", None, actor, now, expires)
     return {"id": new_id, "host": host, "expires_at": expires}
 
 
