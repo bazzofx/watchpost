@@ -555,10 +555,10 @@ def _counts(conn, table, where="1", args=()):
         f"SELECT host, COUNT(*) FROM {table} WHERE {where} GROUP BY host COLLATE NOCASE", args)}
 
 
-def _silence_mutes(conn):
-    """The endpoints whose "Log source went silent" alerts are off now, each with since when and who."""
+def _mutes(conn, table):
+    """The endpoints whose alerts of one kind (a mute table) are off now, each with since when and who."""
     return {fold(r["host"]): {"since": r["started_at"], "by": r["started_by"]} for r in conn.execute(
-        "SELECT host, started_at, started_by FROM endpoint_silence_mutes WHERE ended_at IS NULL")}
+        f"SELECT host, started_at, started_by FROM {table} WHERE ended_at IS NULL")}
 
 
 def overview(conn):
@@ -569,9 +569,9 @@ def overview(conn):
     pending = _counts(conn, "learning_findings", "status = 'pending' AND learning_id IN"
                       " (SELECT MAX(id) FROM endpoint_learning WHERE category = 'findings' GROUP BY host COLLATE NOCASE)")
     exceptions = _counts(conn, "endpoint_exceptions", "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", (now,))
-    mutes = _silence_mutes(conn)
+    silence, egress = _mutes(conn, "endpoint_silence_mutes"), _mutes(conn, "endpoint_egress_mutes")
     rows = [{**_summary(k, item, periods.get(k, []), now), "exceptions": exceptions.get(k, 0),
-             "silence_mute": mutes.get(k)} for k, item in found.items()]
+             "silence_mute": silence.get(k), "egress_mute": egress.get(k)} for k, item in found.items()]
     for row in rows:
         row["pool_pending"] = 0 if row["stage"] == "ready" else pending.get(fold(row["host"]), 0)
     order = {"reporting": 0, "new": 0, "late": 1, "silent": 2}
@@ -619,7 +619,8 @@ def detail(conn, host):
     found, _ = _inventory(conn, now)
     periods = _by_host(_periods(conn)).get(key, [])
     out = _summary(key, found[key], periods, now)
-    out["silence_mute"] = _silence_mutes(conn).get(key)
+    out["silence_mute"] = _mutes(conn, "endpoint_silence_mutes").get(key)
+    out["egress_mute"] = _mutes(conn, "endpoint_egress_mutes").get(key)
     gate = Gate(conn)
     scope, args = _scope(conn, host, gate)
     out["recent_events"] = [dict(r) for r in conn.execute(
@@ -688,19 +689,31 @@ def set_silence_mute(conn, host, muted, actor):
     Quiet time while they are off never counts, so turning them on again raises nothing for the shutdown.
     An endpoint that is still quiet then alerts once it passes the silent threshold from that moment.
     """
+    return _set_mute(conn, host, muted, actor, "endpoint_silence_mutes", "silent alerts", "endpoint_silence")
+
+
+def set_egress_mute(conn, host, muted, actor):
+    """Pause "Server reached a new external destination" alerts for one endpoint, or turn them back on.
+
+    Logs are still stored. A destination first reached while paused never raises an alert, also after
+    alerts are on again: it is part of the connection history by then.
+    """
+    return _set_mute(conn, host, muted, actor, "endpoint_egress_mutes", "new external host alerts", "endpoint_egress")
+
+
+def _set_mute(conn, host, muted, actor, table, what, action):
     if not isinstance(muted, bool):
         raise EndpointError("muted must be true or false")
     with transaction(conn):
         host, now = _known_host(conn, host), now_iso()
-        if muted == (fold(host) in _silence_mutes(conn)):
-            raise EndpointError(f"silent alerts for {host} are already {'off' if muted else 'on'}", 409)
+        if muted == (fold(host) in _mutes(conn, table)):
+            raise EndpointError(f"{what} for {host} are already {'off' if muted else 'on'}", 409)
         if muted:
-            conn.execute("INSERT INTO endpoint_silence_mutes(host, started_at, started_by) VALUES (?,?,?)",
-                         (host, now, actor))
+            conn.execute(f"INSERT INTO {table}(host, started_at, started_by) VALUES (?,?,?)", (host, now, actor))
         else:
-            conn.execute("UPDATE endpoint_silence_mutes SET ended_at = ?, ended_by = ?"
+            conn.execute(f"UPDATE {table} SET ended_at = ?, ended_by = ?"
                          " WHERE host = ? COLLATE NOCASE AND ended_at IS NULL", (now, actor, host))
-        audit(conn, actor, "endpoint_silence_muted" if muted else "endpoint_silence_unmuted", host, {})
+        audit(conn, actor, f"{action}_{'muted' if muted else 'unmuted'}", host, {})
     return {"host": host, "muted": muted}
 
 

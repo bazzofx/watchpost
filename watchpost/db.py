@@ -758,6 +758,17 @@ CREATE TABLE IF NOT EXISTS endpoint_silence_mutes (
     ended_by TEXT
 );
 
+-- When an admin paused "Server reached a new external destination" alerts for one endpoint. ended_at is NULL
+-- while paused. The rule raises nothing for a destination first reached inside these periods.
+CREATE TABLE IF NOT EXISTS endpoint_egress_mutes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    host TEXT NOT NULL COLLATE NOCASE,
+    started_at TEXT NOT NULL,
+    started_by TEXT NOT NULL,
+    ended_at TEXT,
+    ended_by TEXT
+);
+
 -- Process behaviour learning (process_learning.py). A pattern is one distinct execution seen while a server
 -- learned. status: pending, approved or rejected. blocked says why it can never be suppressed.
 CREATE TABLE IF NOT EXISTS process_patterns (

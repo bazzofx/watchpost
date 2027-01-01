@@ -1026,6 +1026,7 @@ def admin_action_from_new_source(events, params):
     return findings
 
 
+EGRESS_RULE_ID = "server_egress_new_dest"
 EGRESS_TYPES = ("fw_allow", "network_connection")
 
 # RFC 1918 + loopback + link-local + unique-local. The RFC 5737 documentation ranges the simulator

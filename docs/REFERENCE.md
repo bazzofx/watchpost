@@ -551,6 +551,9 @@ What decides is when Watchpost received the evidence, so rescans give the same r
   endpoint (`POST /api/endpoints/silence-mute` with `host` and `muted`): quiet time while it is off is not counted, logs
   are still stored and other rules still alert. Turning it back on raises nothing for the shutdown; a server still
   quiet then alerts once it passes the silent threshold. A maintenance window does the same for one source and set times.
+- The globe button next to it pauses `server_egress_new_dest` for one endpoint (`POST /api/endpoints/egress-mute` with
+  `host` and `muted`). Logs are still stored and other rules still alert. A destination first reached while it is paused
+  never alerts, also after it is on again. Alerts that already exist stay open.
 - An exception covers one endpoint, one rule, and evidence that matches all its conditions. It is applied after the rule ran, so the traffic still counts as history. `ignore_dest` removes traffic before the rule and can leave `server_egress_new_dest` without a baseline.
 - Evidence on a threat list is never hidden by an endpoint exception.
 - An admin adds these exceptions directly, with a reason, and each one is in the audit log. They do not go through a change request. They expire after at most 90 days, or never if the expiry is left blank/0.

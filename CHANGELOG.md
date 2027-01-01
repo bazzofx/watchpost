@@ -2,6 +2,14 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: pause new external host alerts per endpoint
+
+- A globe button next to the bell on each endpoint pauses **Server reached a new external destination** for that
+  endpoint. Admins only, and each press is in the audit log.
+- Logs are still stored and other rules still alert. A host first reached while paused does not alert after resuming.
+- The switch is kept in a new table, `endpoint_egress_mutes`.
+- Restart Watchpost, then refresh the browser.
+
 ## Unreleased: filter detection rules by ATT&CK tactic
 
 - The **Rules** tab of **Detection rules** has a button for each ATT&CK tactic, with its rule count. It combines with

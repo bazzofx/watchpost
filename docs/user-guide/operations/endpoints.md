@@ -59,6 +59,22 @@ pool / exceptions.
 - **Log events** — the newest events from every log. Each list on the page shows
   five rows; scroll it to read up to 20 events.
 
+## Pause alerts for one endpoint
+
+Two buttons beside **Play back** on the Endpoints page (and at the top of an
+endpoint's page) turn one kind of alert off for that endpoint. Admins only. A
+crossed-out, highlighted icon and a label on the card mean the alert is off;
+press again to turn it back on.
+
+| Button | Stops | Use it when |
+| --- | --- | --- |
+| Bell | `log_source_silent` ("Log source went silent") | The server is switched off on purpose. |
+| Globe | `server_egress_new_dest` ("Server reached a new external destination") | The server is expected to reach many new hosts, for example during updates or a deployment. |
+
+Logs are still collected and every other rule still alerts. A host first reached
+while the globe is off never alerts, also after you turn it back on. Alerts
+that already exist stay open.
+
 ## Learning mode
 
 Learning collects a new endpoint's findings for review instead of alerting:

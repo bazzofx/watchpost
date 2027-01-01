@@ -518,6 +518,11 @@ def rule_findings(rule, events, history_events, scan_start, suppressed, suppress
                        if e["event_type"] in wanted and e["ts"] >= since] + events
     findings, skipped = [], 0
     raw_findings = rules_mod.rule_function(rule["id"])(rule_events, params)
+    if params.get("paused"):
+        # Judged by the first event: the traffic still counts as history, so it does not alert on resume either.
+        by_id = {e["id"]: e for e in rule_events}
+        kept = [f for f in raw_findings if not sources_mod.covered(by_id[f["event_ids"][0]], params["paused"])]
+        skipped, raw_findings = len(raw_findings) - len(kept), kept
     for finding in grouping.apply(raw_findings, rule_events, rule.get("grouping") or []):
         if scan_start and finding["last_seen"] < scan_start:
             continue  # built only from history context; outside this scan
@@ -589,6 +594,9 @@ def run_detection(conn, trigger="manual", start=None, end=None):
                         findings, skipped = rule_findings(rule, arrivals, [], None, suppressed,
                                                           rule["id"] in suppressed_rules)
                     else:
+                        if rule["id"] == rules_mod.EGRESS_RULE_ID:
+                            paused = sources_mod.mute_windows(conn, "endpoint_egress_mutes")
+                            rule = {**rule, "params": {**rule["params"], "paused": paused}}
                         findings, skipped = rule_findings(rule, events, history_events, scan_start, suppressed,
                                                           rule["id"] in suppressed_rules)
                     if gate.active and findings and rule["id"] not in endpoints_mod.NEVER_LEARNED:

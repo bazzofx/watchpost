@@ -92,7 +92,8 @@ function learningHeader(e) {
       el("p", { class: "learn-meta" }, pill(e.state, ENDPOINT_STATE[e.state]), e.synthetic ? pill("demo", "tag") : null, mutedPill(e),
         el("span", {}, `Last log ${agoText(e.last_seen)}, ${e.events_24h.toLocaleString()} events in 24 hours`),
         el("a", { href: `#entity/host/${encodeURIComponent(e.host)}` }, "Risk and history"))),
-    admin ? el("div", { class: "row" }, silenceButton(e, () => endpointDetail(e.host)), buttons(),
+    admin ? el("div", { class: "row" }, silenceButton(e, () => endpointDetail(e.host)),
+      egressButton(e, () => endpointDetail(e.host)), buttons(),
       el("button", { type: "button", class: "danger", onclick: () => removeEndpoint(e) }, "Remove endpoint")) : null);
 }
 

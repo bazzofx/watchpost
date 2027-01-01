@@ -329,13 +329,14 @@ def _window_epochs(conn):
              "end": _epoch(w["effective_end"])} for w in list_windows(conn)]
 
 
-def mute_windows(conn):
-    """The periods an endpoint's silent alerts were off, as rule windows.
+def mute_windows(conn, table="endpoint_silence_mutes"):
+    """The periods an endpoint's alerts of one kind were off, as rule windows.
 
-    Only the rule reads them: the Health and Endpoints pages still show such a source as silent. A source
-    that names no host is covered under its own name when it belongs to the endpoint.
+    `table` is endpoint_silence_mutes or endpoint_egress_mutes. Only the rule reads them: the Health and
+    Endpoints pages still show such a source as it is. A source that names no host is covered under its own
+    name when it belongs to the endpoint.
     """
-    mutes = list(conn.execute("SELECT host, started_at, ended_at FROM endpoint_silence_mutes"))
+    mutes = list(conn.execute(f"SELECT host, started_at, ended_at FROM {table}"))
     if not mutes:
         return []
     from .endpoints import source_owner
@@ -348,6 +349,12 @@ def mute_windows(conn):
         out.append({"source": None, "host": m["host"], **span})
         out.extend({"source": s, "host": "", **span} for s in hostless.get(_ascii_fold(m["host"]), ()))
     return out
+
+
+def covered(event, windows):
+    """True when the event happened inside one of the windows that cover its source and host."""
+    when = _epoch(event["ts"])
+    return any(start <= when < end for start, end in _windows_for(windows, event.get("source"), event.get("host") or ""))
 
 
 def clock_params(conn, params, now=None):

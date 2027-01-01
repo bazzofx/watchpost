@@ -94,6 +94,7 @@ def _remove_learning(conn, host):
     conn.execute("DELETE FROM endpoint_exceptions WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM endpoint_learning WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM endpoint_silence_mutes WHERE host = ?", (host,))
+    conn.execute("DELETE FROM endpoint_egress_mutes WHERE host = ?", (host,))
     conn.execute("DELETE FROM suppression_stats WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM process_exceptions WHERE host = ? COLLATE NOCASE", (host,))
     conn.execute("DELETE FROM process_patterns WHERE host = ? COLLATE NOCASE", (host,))

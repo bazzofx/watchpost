@@ -61,7 +61,27 @@ function silenceButton(e, redraw) {
       await redraw();
     }) }, lineIcon(muted ? BELL_OFF_ICON : BELL_ICON));
 }
-const mutedPill = (e) => (e.silence_mute ? pill("silent alerts off", "st-degraded") : null);
+// A globe, crossed out while paused.
+const GLOBE_ICON = ENDPOINT_ICONS.web;
+const GLOBE_OFF_ICON = `${GLOBE_ICON}M3 3l18 18`;
+
+// Pauses "Server reached a new external destination" alerts for one server, and turns them back on.
+function egressButton(e, redraw) {
+  // undefined: the running server is older than this page.
+  if (e.egress_mute === undefined || !can("admin")) return null;
+  const muted = Boolean(e.egress_mute);
+  const label = muted
+    ? `New external host alerts are OFF for ${e.host} (since ${fmtTime(e.egress_mute.since)}, by ${e.egress_mute.by}). Click to turn them back on.`
+    : `Pause new external host alerts for ${e.host}. Logs are still collected and other rules still alert. Hosts first reached while paused do not alert later.`;
+  return el("button", { type: "button", class: `ghost silence-toggle${muted ? " is-muted" : ""}`, title: label,
+    "aria-label": label, "aria-pressed": String(muted), onclick: () => guarded(async () => {
+      await api("/api/endpoints/egress-mute", { method: "POST", body: { host: e.host, muted: !muted } });
+      toast(`New external host alerts ${muted ? "on" : "off"} for ${e.host}`);
+      await redraw();
+    }) }, lineIcon(muted ? GLOBE_OFF_ICON : GLOBE_ICON));
+}
+const mutedPill = (e) => [e.silence_mute ? pill("silent alerts off", "st-degraded") : null,
+  e.egress_mute ? pill("new host alerts off", "st-degraded") : null];
 
 // Replays one endpoint's events in the dashboard's Live event stream.
 const replayButton = (host) => el("button", { type: "button", class: "ghost", "aria-label": `Play back ${host}`, onclick: () => {
@@ -81,7 +101,8 @@ async function endpointList() {
       el("button", { type: "button", class: "ghost", onclick: () => guarded(endpointList) }, "Refresh")),
     el("p", { class: "muted" }, `${reporting} of ${countText(data.endpoints.length, "endpoint")} sending logs. The number beside each log is events in the last 24 hours.`),
     data.endpoints.length ? el("div", { class: "endpoint-grid" }, data.endpoints.map((e) => el("div", { class: "endpoint-cell" }, endpointCard(e),
-      el("div", { class: "endpoint-tools" }, replayButton(e.host), silenceButton(e, endpointList)))))
+      el("div", { class: "endpoint-tools" }, replayButton(e.host), silenceButton(e, endpointList),
+        egressButton(e, endpointList)))))
       : el("div", { class: "card" }, el("p", { class: "muted" }, "No endpoint has sent logs yet. Install an agent from the Admin page to add one.")),
     data.unassigned.length ? el("div", { class: "card" }, el("h2", {}, "Logs without an endpoint"),
       el("p", { class: "muted" }, "These logs name no host. Start the source name with the endpoint's name, sent with the same API key, to place them."),

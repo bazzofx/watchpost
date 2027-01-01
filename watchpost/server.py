@@ -409,6 +409,13 @@ def endpoint_silence_mute(req):
     return endpoints.set_silence_mute(req.conn, data.get("host"), data.get("muted"), req.user["username"])
 
 
+@route("POST", "/api/endpoints/egress-mute", role="admin")
+def endpoint_egress_mute(req):
+    """Pause "Server reached a new external destination" alerts for one endpoint, or turn them back on."""
+    data = body_json(req)
+    return endpoints.set_egress_mute(req.conn, data.get("host"), data.get("muted"), req.user["username"])
+
+
 @route("POST", "/api/endpoints/learning", role="admin")
 def endpoint_learning_start(req):
     data = body_json(req)
