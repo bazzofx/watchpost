@@ -1622,6 +1622,8 @@ body.authed .rules-head { flex-wrap: wrap; justify-content: space-between; }
 .agent-banner:is([data-state="logs"], [data-state="error"]) :is(.agent-banner-title, .agent-banner-pill, .agent-banner-bar) { color: #ff5d73; border-color: rgb(255 61 90 / .55); }
 @media (max-width: 560px) { .agent-banner-head { gap: 7px; padding: 10px; font-size: 14px; } .agent-banner-bar, .agent-banner-head strong { display: none; } .agent-banner-pill { padding: 4px 9px; font-size: 11px; } }
 .agent-facts { display: flex; flex-wrap: wrap; gap: 24px; }
+#modal label.check-line { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 12px 0; }
+#modal label.check-line input { width: auto; min-height: 0; margin: 0; }
 .agent-queue { margin: 8px 0; font-variant-numeric: tabular-nums; }
 .agent-queue.error { color: var(--bad); font-weight: 600; }
 .agent-finding summary { cursor: pointer; }

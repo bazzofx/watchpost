@@ -463,6 +463,19 @@ def endpoint_exceptions_add(req):
     return result
 
 
+@route("POST", "/api/endpoints/exceptions/normalize", role="admin")
+def endpoint_exceptions_normalize(req):
+    """Suggest subnets for single-address exceptions (preview true), or apply the approved ones."""
+    data = body_json(req)
+    preview = data.get("preview") is True
+    result = endpoints.normalize_exceptions(req.conn, data.get("host"), data.get("merges"), data.get("reason"),
+                                            req.user["username"], data.get("acknowledge_true_positive") is True, preview,
+                                            data.get("remove_replaced") is not False)
+    if not preview:
+        req.status = 201
+    return result
+
+
 @route("POST", r"/api/endpoints/exceptions/(\d+)/revoke", role="admin")
 def endpoint_exception_revoke(req, exception_id):
     return endpoints.revoke_exception(req.conn, int(exception_id), req.user["username"])

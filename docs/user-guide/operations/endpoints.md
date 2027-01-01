@@ -94,23 +94,27 @@ finding into a real alert, and **+ Add exception** by hand at any stage.
   window for planned silence.
 - `data_exfil_volume` takes its exceptions on the **Rules** page instead.
 
-### Combine addresses into subnets
+### Combine addresses into subnets (admin)
 
-A script suggests how to shorten a list of whitelisted IPv4 addresses. It only
-prints: nothing in Watchpost changes, and there is no button for it yet.
+**Suggestion normalization**, above **Whitelisted connections**, suggests how to
+shorten the list. Addresses that share their first three numbers, rule, port and
+source become the smallest subnet that holds them all.
+
+1. Press **Suggestion normalization**. Nothing changes yet.
+2. Check each row: the new entry, what it replaces, and the **extra addresses
+   allowed**, which are in the subnet but were not in your list.
+3. Untick any you do not want, type a reason, and press **Apply**.
+
+**Remove the entries being replaced** is ticked: applying adds the subnets and
+ends the replaced entries (the audit log keeps them). Untick it to add the subnets
+and keep the old entries too; a subnet already listed is not suggested again. When the replaced entries expire on different dates, the new one takes
+the earliest. Entries that already name a network are left alone.
+
+The same suggestion for any list of addresses, printed only:
 
 ```
 python scripts/normalize_ips.py ips.txt
 ```
-
-`ips.txt` holds the addresses, separated by spaces, commas or new lines.
-Addresses with the same first three numbers become the smallest network that
-holds them all; the rest stay as they are. `--widest 28` splits a group rather
-than suggest a network wider than `/28`.
-
-A network also allows addresses you did not list, and the output counts them.
-Before replacing entries with it, check that they share the rule, port and source
-address, and decide which expiry date the new entry gets.
 
 ## Right-click menu
 

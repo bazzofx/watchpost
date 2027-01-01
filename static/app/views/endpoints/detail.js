@@ -195,6 +195,74 @@ function endpointExceptionDialog(e, from = null, seed = null) {
   openModal();
 }
 
+// Suggests subnets for single-address entries. The server works them out; nothing changes until Apply.
+async function normalizationDialog(e) {
+  const path = "/api/endpoints/exceptions/normalize";
+  let plan;
+  try { plan = await api(path, { method: "POST", body: { host: e.host, preview: true } }); }
+  catch (err) { toast(err.status === 404 ? "Restart Watchpost to use this: the running server is older than this page." : err.message, true); return; }
+  const { merges } = plan;
+  const boxes = merges.map((m) => el("input", { type: "checkbox", checked: true, "aria-label": `Select ${m.conditions.dest_ip}` }));
+  const chosen = () => merges.filter((_, i) => boxes[i].checked);
+  const confirmBox = confirmTruePositive();
+  const remove = el("input", { type: "checkbox", checked: true });
+  const error = el("p", { class: "error", role: "alert" });
+  const submit = el("button", { type: "submit" });
+  const summary = el("p", { "aria-live": "polite" });
+  const sync = () => {
+    const picked = chosen();
+    const replaced = picked.reduce((n, m) => n + m.ids.length, 0);
+    const extra = picked.reduce((n, m) => n + m.extra_addresses, 0);
+    const untouched = plan.active - (remove.checked ? replaced : 0);
+    summary.textContent = `${countText(plan.active, "entry", "entries")} now, ${(untouched + picked.length).toLocaleString()} after applying. `
+      + `${extra.toLocaleString()} more ${extra === 1 ? "address" : "addresses"} allowed. `
+      + (remove.checked ? `${countText(replaced, "entry", "entries")} removed.` : "No entry is removed.");
+    submit.disabled = !picked.length;
+    submit.textContent = `Apply ${countText(picked.length, "suggestion")}`;
+    const risky = picked.some((m) => m.true_positives.length);
+    confirmBox.hidden = !risky;
+    confirmBox.firstChild.required = risky;
+    if (!risky) confirmBox.firstChild.checked = false;
+  };
+  [...boxes, remove].forEach((b) => b.addEventListener("change", sync));
+  const expiryNote = (m) => (m.expiry_differs ? el("small", { class: "muted" },
+    `Expiry dates differ: the new entry ${m.expires_at ? `ends ${fmtTime(m.expires_at).slice(0, 10)}, the earliest` : "never expires"}.`) : null);
+  const form = el("form", {},
+    el("h2", {}, `Suggestion normalization: ${e.host}`),
+    el("p", { class: "muted" }, "Single addresses that share their first three numbers, rule, port and source, as the smallest subnet that holds them. A subnet also allows the addresses in it that you did not list."),
+    merges.length ? [
+      table(["Use", "New entry", "Replaces", "Extra addresses allowed"], merges.map((m, i) => ({ cells: [boxes[i],
+        el("div", {}, el("code", {}, conditionText(m.conditions)), el("br"), el("small", { class: "muted" }, m.rule_name || m.rule_id)),
+        el("div", {}, m.replaces.map((r) => el("div", { title: r.reason }, el("code", {}, r.dest_ip))), expiryNote(m)),
+        m.extra_addresses.toLocaleString()] })), null, "normalization"),
+      el("label", { class: "check-line" }, remove, "Remove the entries being replaced"),
+      summary,
+      el("label", {}, "Reason (kept in the audit log)", el("input", { name: "reason", required: true, minlength: 5, maxlength: 1500 })),
+      confirmBox, error,
+    ] : el("p", {}, `Nothing to combine: no two of the ${countText(plan.active, "entry", "entries")} can share a subnet.`),
+    el("div", { class: "row" }, merges.length ? submit : null,
+      el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, merges.length ? "Cancel" : "Close")));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    submit.disabled = true;
+    try {
+      const r = await api(path, { method: "POST", body: { host: e.host, merges: chosen().map((m) => m.ids),
+        reason: new FormData(form).get("reason"), acknowledge_true_positive: confirmBox.firstChild.checked,
+        remove_replaced: remove.checked } });
+      $("#modal").close();
+      toast(r.removed ? `${countText(r.removed, "entry", "entries")} replaced by ${countText(r.created.length, "subnet")}`
+        : `${countText(r.created.length, "subnet")} added; no entry removed`);
+      guarded(() => endpointDetail(e.host));
+    } catch (err) {
+      error.textContent = err.message;
+      submit.disabled = false;
+    }
+  });
+  if (merges.length) sync();
+  $("#modal-body").replaceChildren(form);
+  openModal();
+}
+
 const CONNECTION_ICON = "M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8";
 
 // One request per finding: the server raises one pool entry at a time.
@@ -252,7 +320,9 @@ function endpointExceptionsPanel(e) {
   const active = e.exceptions.filter((x) => x.active), past = e.exceptions.length - active.length;
   return el("div", { class: "exc-panel", id: "endpoint-exceptions" },
     el("div", { class: "row card-head" }, el("h3", {}, `Whitelisted connections (${active.length})`),
-      can("admin") ? el("button", { type: "button", class: "ghost", onclick: () => endpointExceptionDialog(e) }, "+ Add to whitelist") : null),
+      can("admin") ? el("div", { class: "row" },
+        el("button", { type: "button", class: "ghost", disabled: active.length < 2, onclick: () => normalizationDialog(e) }, "Suggestion normalization"),
+        el("button", { type: "button", class: "ghost", onclick: () => endpointExceptionDialog(e) }, "+ Add to whitelist")) : null),
     el("p", { class: "muted" }, EXCEPTION_NOTE),
     active.length ? el("ul", { class: "learn-items learn-scroll" }, active.map((x) => el("li", {},
       el("div", { class: "learn-item-body" },

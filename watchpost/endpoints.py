@@ -25,6 +25,7 @@ import ipaddress
 import json
 from datetime import timedelta
 
+from . import ip_normalize
 from . import rules as rules_mod
 from . import sources as sources_mod
 from .db import audit, iso, now_iso, parse_iso, transaction
@@ -774,7 +775,7 @@ def mark_ready(conn, learning_id, actor):
     return {"id": learning_id, "host": period["host"], "stage": "ready", "undecided": pending}
 
 
-def add_exceptions(conn, host, items, reason, days, origin, actor, acknowledge=False):
+def add_exceptions(conn, host, items, reason, days, origin, actor, acknowledge=False, until=None):
     """Create one or more exceptions for an endpoint, all or none.
 
     One that would hide an alert closed as true positive is refused until that is acknowledged.
@@ -816,7 +817,7 @@ def add_exceptions(conn, host, items, reason, days, origin, actor, acknowledge=F
             shown = ", ".join(f"#{i}" for i in sorted(confirmed)[:10])
             raise EndpointError(f"this would hide activity you closed as true positive (alerts {shown}); "
                                 "confirm it to continue", 409)
-        expires = _expiry(now, days)
+        expires = until or _expiry(now, days)   # `until`: a date carried over from replaced entries
         ids = []
         for rule_id, stored in created:
             ids.append(conn.execute(
@@ -1010,6 +1011,87 @@ def add_exceptions_from_findings(conn, host, finding_ids, fields, reason, days, 
         created = add_exceptions(conn, host, plan, reason, days, "manual", actor, acknowledge)["created"]
     return {"created": created, "findings": len({i for x in plan for i in x["finding_ids"]}),
             "skipped": skipped, "existing": existing}
+
+
+def _plan_normalization(conn, host):
+    """(merges, active count). Entries are merged only when they differ in nothing but a single IPv4 destination."""
+    rows = conn.execute(
+        "SELECT x.*, r.name AS rule_name FROM endpoint_exceptions x LEFT JOIN rules r ON r.id = x.rule_id"
+        " WHERE x.host = ? COLLATE NOCASE AND x.revoked_at IS NULL AND (x.expires_at IS NULL OR x.expires_at > ?)"
+        " ORDER BY x.id", (host, now_iso())).fetchall()
+    groups = {}
+    held = {(r["rule_id"], json.dumps(json.loads(r["conditions"]), sort_keys=True)) for r in rows}
+    for row in rows:
+        conditions = json.loads(row["conditions"])
+        address = conditions.pop("dest_ip", None)
+        net = _network(address) if address else None
+        if net is None or net.version != 4 or net.num_addresses != 1:
+            continue
+        key = (row["rule_id"], json.dumps(conditions, sort_keys=True))
+        groups.setdefault(key, {})[str(net.network_address)] = row
+    merges = []
+    for (rule_id, rest), entries in groups.items():
+        for net, members in ip_normalize.normalize(entries):
+            # A subnet already listed, with its addresses kept beside it, is not suggested again.
+            if len(members) < 2 or (rule_id, json.dumps({**json.loads(rest), "dest_ip": str(net)}, sort_keys=True)) in held:
+                continue
+            replaced = [entries[m] for m in members]
+            dates = [r["expires_at"] for r in replaced if r["expires_at"]]
+            merges.append({
+                "ids": sorted(r["id"] for r in replaced), "rule_id": rule_id, "rule_name": replaced[0]["rule_name"],
+                "conditions": {**json.loads(rest), "dest_ip": str(net)},
+                "replaces": [{"id": r["id"], "dest_ip": m, "expires_at": r["expires_at"], "reason": r["reason"]}
+                             for m, r in zip(members, replaced)],
+                "extra_addresses": net.num_addresses - len(members),
+                # The earliest date wins, so merging never lengthens an approval.
+                "expires_at": min(dates) if dates else None,
+                "expiry_differs": len({r["expires_at"] for r in replaced}) > 1})
+    merges.sort(key=lambda m: ipaddress.ip_network(m["conditions"]["dest_ip"]))
+    return merges, len(rows)
+
+
+def normalize_exceptions(conn, host, merges, reason, actor, acknowledge=False, preview=False, remove=True):
+    """Add the subnets that hold single-address exceptions, all or none. `preview` only reads.
+
+    `remove` ends the entries each subnet replaces; without it they stay as they are.
+
+    `merges` names each approved suggestion by the ids it replaces. The subnet is worked out here, never taken
+    from the caller.
+    """
+    if preview:
+        host = _known_host(conn, host)
+        plan, active = _plan_normalization(conn, host)
+        gate, evidence = Gate(conn), {}
+        for x in plan:
+            if x["rule_id"] not in evidence:
+                evidence[x["rule_id"]] = _alert_evidence(conn, x["rule_id"])
+            covered = _covered_alerts(gate, host, x["conditions"], evidence[x["rule_id"]])
+            x["true_positives"] = sorted(i for i, verdict in covered.items() if verdict == "true_positive")
+        return {"host": host, "merges": plan, "active": active}
+    reason = _reason(reason)
+    if not isinstance(merges, list) or not 0 < len(merges) <= MAX_EXCEPTIONS_PER_REQUEST or any(
+            not isinstance(ids, list) or not ids or any(type(i) is not int for i in ids) for ids in merges):
+        raise EndpointError("merges must list the ids each approved suggestion replaces")
+    with transaction(conn):
+        host, now = _known_host(conn, host), now_iso()
+        planned = {tuple(x["ids"]): x for x in _plan_normalization(conn, host)[0]}
+        wanted = sorted({tuple(sorted(ids)) for ids in merges})
+        if any(ids not in planned for ids in wanted):
+            raise EndpointError("the whitelist has changed since these suggestions were made; open them again", 409)
+        created, removed = [], 0
+        for ids in wanted:
+            x = planned[ids]
+            for old in x["replaces"] if remove else []:
+                conn.execute("UPDATE endpoint_exceptions SET revoked_at = ?, revoked_by = ? WHERE id = ?",
+                             (now, actor, old["id"]))
+                audit(conn, actor, "endpoint_exception_removed", host,
+                      {"id": old["id"], "rule": x["rule_id"], "conditions": {**x["conditions"], "dest_ip": old["dest_ip"]},
+                       "normalized_into": x["conditions"]["dest_ip"]})
+                removed += 1
+            note = f"{reason} ({'replaces' if remove else 'covers'} {', '.join(r['dest_ip'] for r in x['replaces'])})"[:2000]
+            created += add_exceptions(conn, host, [x], note, None, "suggested", actor, acknowledge,
+                                      until=x["expires_at"])["created"]
+    return {"host": host, "created": created, "removed": removed}
 
 
 def revoke_exception(conn, exception_id, actor):

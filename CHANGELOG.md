@@ -2,6 +2,14 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: suggestion normalization
+
+- **Suggestion normalization** on an endpoint's Connections Whitelist suggests subnets for single addresses, shows
+  the extra addresses each would allow, and changes entries only when an admin applies them.
+- **Remove the entries being replaced** (ticked) decides whether the old entries are ended.
+- `scripts/normalize_ips.py` prints the same suggestion for any list of IPv4 addresses.
+- Restart Watchpost, then refresh the browser.
+
 ## Unreleased: analysis queue
 
 - Every finding is sent to the model, up to 5 a check, most severe first. The limits on model calls an hour and
