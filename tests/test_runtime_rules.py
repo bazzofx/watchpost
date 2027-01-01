@@ -306,6 +306,18 @@ class RuntimeApiTests(ServerTestCase):
         row = {r["rule_id"]: r for r in lab["rules"]}["runtime_service_shell"]
         self.assertEqual((row["verdict"], row["missed"]), ("quiet", []))
 
+    def test_every_rule_takes_exceptions_changes_and_windows(self):
+        admin = self.client("admin")
+        for collection in runtime_rules.SETTINGS_KEYS:
+            admin.post("/api/runtime-detection", {"enabled": True, "collection": collection})
+        for rule_id in RULE_IDS:
+            with self.subTest(rule=rule_id):
+                self.assertEqual(admin.get(f"/api/rules/{rule_id}/history")[0], 200)
+        rule = "runtime_container_k8s_client"   # the id with a digit
+        body = {"group_key": "build01|app:kubectl", "days": 1, "reason": "known job"}
+        self.assertEqual(admin.post(f"/api/rules/{rule}/suppressions", body)[0], 201)
+        self.assertEqual(admin.post(f"/api/rules/{rule}/proposals", {"enabled": False, "reason": "not needed"})[0], 201)
+
     def test_one_rule_is_switched_through_an_approved_change(self):
         """What the switches on Detection rules > Runtime send."""
         admin = self.client("admin")

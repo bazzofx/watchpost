@@ -50,11 +50,23 @@ missed**. Commands run with `docker exec` are always recorded.
 | --- | --- |
 | Turn one rule off or on | **Turn off** or **Turn on** beside it. An admin gets the approval box at once; turning a rule off asks you to accept what will go undetected. An analyst's click waits under **Changes** for an admin |
 | Turn every rule off | **Turn all off** (admin). Turning the collection on again enables every rule that is on by default, including ones you had switched off singly |
-| Change a rule's settings or add an exception | Click the rule name to open it on the **Rules** tab |
+| Change a rule's settings | **Propose change…** under the rule |
+| Stop alerts for known activity | **Propose exception…** under the rule, with the group key of an alert (see below) |
+| Pause a rule for a while | **Schedule suppression…** under the rule |
+| See what was changed | **History** under the rule |
 | Check that a rule fires | **Smoke test** under the rule (analyst or admin), once the collection is on |
 | Test a rule on stored events | **Noise Lab**, the **Runtime detection** or **Docker detection** card |
 
 The page waits for the Noise Lab before it redraws, so a switch can take a few seconds to show.
+
+## Exceptions
+
+These are the same controls as on the **Rules** tab, and an admin approves each one. An exception covers one group key,
+copied from an alert, for 1 to 90 days. For many of these rules the key is the server and program
+(`build01|/usr/bin/dash`), or the container and program (`app:sh`), so it hides **everything** that program does there.
+To be narrower, use **Propose change…** and add the command text to `ignore_commands`.
+
+An exception that would also hide the rule's own test attack is refused.
 
 ## Test a rule on your own events
 

@@ -7,7 +7,7 @@ All bundled data is synthetic. PR numbers refer to https://github.com/talalkasha
 - 86 Falco-inspired rules, covering 85 of the 96 upstream rules: 59 on Linux auditd events and 27 on Docker activity.
   The 11 that cannot run are listed with the reason.
 - Two new tabs under **Detection rules**: **Runtime** and **Dockers**. Each is off until an admin turns it on, and
-  single rules are switched through the usual approval. Noisy rules start off. Each rule has a **Smoke test** button, and
+  single rules are switched through the usual approval. Noisy rules start off. Each rule has **Propose change**, **Propose exception**, **Schedule suppression**, **History** and **Smoke test** buttons, and
   the **Noise Lab** tests them.
 - The agent has new options `-extended`, `-reads`, `-network` and `-docker`, and `-audit` watches more paths (PAM,
   init scripts, weekly and monthly cron, login records). Download the agent again and rerun `install.sh`.

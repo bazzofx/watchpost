@@ -1507,7 +1507,7 @@ def _sigma_detail(conn, rule):
             "sample_result": sigma.sample_result(rule["params"], rec["sample"])}
 
 
-@route("GET", r"/api/rules/([a-z_]+)/history")
+@route("GET", r"/api/rules/([a-z0-9_]+)/history")
 def rule_history(req, rule_id):
     rows, omitted = improve.list_rule_history(req.conn, rule_id, RULE_HISTORY_LIMIT)
     _set_omitted(req, omitted)
@@ -1525,7 +1525,7 @@ def _backtest_quota(req, limiter, cost=1):
             raise ApiError(429, f"too many backtests{needed}; retry in {retry_after} s")
 
 
-@route("POST", r"/api/rules/([a-z_]+)/proposals", role="analyst")
+@route("POST", r"/api/rules/([a-z0-9_]+)/proposals", role="analyst")
 def rule_propose(req, rule_id):
     data = body_json(req)
     _backtest_quota(req, req.app.change_backtest_limiter)  # the proposal's evidence carries a backtest
@@ -1605,7 +1605,7 @@ def sigma_import(req):
                                   req.user["username"])
 
 
-@route("POST", r"/api/rules/([a-z_]+)/sigma-sample", role="analyst")
+@route("POST", r"/api/rules/([a-z0-9_]+)/sigma-sample", role="analyst")
 def sigma_sample_propose(req, rule_id):
     """Attach or replace an imported rule's labeled sample; a change request like any other."""
     data = body_json(req)
@@ -1614,7 +1614,7 @@ def sigma_sample_propose(req, rule_id):
                                   data.get("reason"), req.user["username"])
 
 
-@route("POST", r"/api/rules/([a-z_]+)/search-sample", role="analyst")
+@route("POST", r"/api/rules/([a-z0-9_]+)/search-sample", role="analyst")
 def search_sample_propose(req, rule_id):
     """Attach or replace a promoted search rule's labeled sample; a change request like any other."""
     data = body_json(req)
@@ -1627,7 +1627,7 @@ BACKTEST_BURST, BACKTEST_PER_MINUTE = 6, 12
 CHANGE_BACKTEST_BURST = 20  # rule proposals and approvals: room for a review session
 
 
-@route("GET", r"/api/rules/([a-z_]+)/backtest", role="analyst")
+@route("GET", r"/api/rules/([a-z0-9_]+)/backtest", role="analyst")
 def rule_backtest(req, rule_id):
     """Preview a draft rule change on stored events before proposing it. Changes nothing.
 
@@ -1645,7 +1645,7 @@ def rule_backtest(req, rule_id):
     return improve.preview_backtest(req.conn, rule_id, params, days)
 
 
-@route("POST", r"/api/rules/([a-z_]+)/suppressions", role="analyst")
+@route("POST", r"/api/rules/([a-z0-9_]+)/suppressions", role="analyst")
 def suppression_propose(req, rule_id):
     """Propose a tuning exception; nothing is suppressed until an admin approves the change request."""
     data = body_json(req)
@@ -1662,7 +1662,7 @@ def suppressions(req):
     return rows
 
 
-@route("POST", r"/api/rules/([a-z_]+)/suppression-windows", role="analyst")
+@route("POST", r"/api/rules/([a-z0-9_]+)/suppression-windows", role="analyst")
 def rule_suppression_propose(req, rule_id):
     data = body_json(req)
     req.status = 201
@@ -1715,7 +1715,7 @@ def runtime_save(req):
     return improve.runtime_overview(req.conn, collection)
 
 
-@route("POST", r"/api/rules/([a-z_]+)/runtime-test", role="analyst")
+@route("POST", r"/api/rules/([a-z0-9_]+)/runtime-test", role="analyst")
 def runtime_rule_test(req, rule_id):
     """What one runtime rule finds in stored auditd events, and why given events did not match. Raises no
     alert; the counts are written to the audit log as the record of the test."""

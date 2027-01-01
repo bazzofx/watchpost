@@ -136,6 +136,13 @@ function runtimePanel(runtime, list, pending) {
     node.querySelector("button").setAttribute("aria-label", `Smoke test ${rule.name}`);
     return node;
   };
+  // The same controls as the rule's card on the Rules tab.
+  const manage = (row) => {
+    if (!row) return null;
+    const buttons = ruleButtons(row).filter(Boolean);
+    for (const button of buttons) button.setAttribute("aria-label", `${button.textContent} ${row.name}`);
+    return el("div", { class: "row runtime-controls" }, ...buttons);
+  };
   return el("div", { class: "card" },
     el("h2", {}, `${kind.label} `, pill(runtime.enabled ? "on" : "off", runtime.enabled ? "st-ok" : "st-rejected")),
     el("p", {}, el("strong", {}, `${applied} of ${runtime.rules.length} rules applied`), ` to ${kind.telemetry} as they are uploaded. `,
@@ -153,6 +160,7 @@ function runtimePanel(runtime, list, pending) {
         el("div", { class: "runtime-name" }, row ? el("a", { href: `#matrix/${rule.id}` }, rule.name) : el("b", {}, rule.name),
           el("div", { class: "muted" }, rule.description),
           el("div", { class: "muted" }, `ATT&CK ${rule.techniques.map((t) => t.id).join(", ")} · needs ${NEEDS[rule.needs] || rule.needs}${rule.default ? "" : " · off by default (noisy)"}`),
+          manage(row),
           smoke(rule)),
         el("div", { class: "runtime-applied" }, pill(on ? "applied" : "off", on ? "st-ok" : "st-rejected"), control(rule)),
         sev(rule.severity),

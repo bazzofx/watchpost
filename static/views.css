@@ -2000,6 +2000,7 @@ button.agent-item { background: none; border: 0; padding: 0; min-height: 0; text
 .runtime-test input[type="number"] { width: 80px; }
 .runtime-name { min-width: 14rem; }
 .runtime-name .nr-smoke { margin-top: 6px; }
+.runtime-controls { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .runtime-name .nr-smoke-out { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .runtime-name .nr-smoke-row { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; }
 .runtime-name .nr-smoke-hit { color: var(--warn); }
