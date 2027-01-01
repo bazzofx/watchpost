@@ -81,12 +81,13 @@ def step(agent, last, clock=time.monotonic):
         agent.report({"started_at": started, "errors": [f"{type(exc).__name__}: {exc}"[:300]]}, "error")
         last["full"] = clock()
         return interval
+    agent.tell_queue(settings, False)
     if full:
         last["full"] = clock()
         if requested:
             agent.state.put("run_now_at", asked)
         agent.state.prune(agent.cache_days)
-    if full or run["findings"] or run["errors"]:
+    if full or run["findings"] or run["model_calls"] or run["errors"]:
         log.info("%s cycle: %s events, %s model calls, %s findings posted%s", "full" if full else "quick",
                  run["events_pulled"], run["model_calls"], run["findings"],
                  f", errors: {run['errors']}" if run["errors"] else "")

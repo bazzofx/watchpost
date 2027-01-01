@@ -79,6 +79,15 @@ class AgentProcessTests(unittest.TestCase):
         self.assertIsNotNone(child.poll())
         self.assertIs(self.agent.running(30), False)
 
+    def test_start_ollama_serves_only_when_it_is_down_and_leaves_the_agent_alone(self):
+        self.patch("ollama_status", side_effect=[DOWN, UP, UP])
+        self.patch("find_ollama", return_value="ollama")
+        spawn = self.patch("_spawn")
+        self.assertEqual(self.agent.start_ollama(), {"ok": True, "message": "Ollama was started"})
+        self.assertEqual(self.agent.start_ollama(), {"ok": True, "message": "Ollama is running"})
+        spawn.assert_called_once()
+        self.assertEqual(spawn.call_args.args[0], ["ollama", "serve"])
+
     def test_running_follows_the_requests_of_an_agent_started_elsewhere(self):
         self.assertIsNone(self.agent.running(30))
         self.agent.polled()
@@ -92,7 +101,7 @@ class AgentControlRouteTests(ServerTestCase):
         created = self.client("admin").post(
             "/api/tokens", {"name": "soc", "role": "analyst", "capabilities": ["read", "agent"]})[1]
         headers, bot = {"Authorization": f"Bearer {created['token']}"}, self.client()
-        for path in ("/api/agent/start", "/api/agent/pause", "/api/agent/stop"):
+        for path in ("/api/agent/start", "/api/agent/ollama-start", "/api/agent/pause", "/api/agent/stop"):
             self.assertEqual(self.client("analyst").post(path, {})[0], 403, path)
             self.assertEqual(bot.post(path, {}, headers=headers)[0], 403, path)
 

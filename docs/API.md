@@ -477,12 +477,12 @@ capability allows the three POSTs marked below and nothing else; findings are no
 | `POST /api/agent/briefing/dismiss` | analyst, signed in | `{key, mark}` hides the item until something joins it that `mark` does not cover, or for 7 days |
 | `POST /api/agent/briefing/restore` | analyst, signed in | `{key}` shows a dismissed item again |
 | `POST /api/agent/chat` | analyst, signed in | `{key, question, history?}` → `{answer, model}`. Watchpost asks Ollama (`SIEM_OLLAMA_URL`, default `http://127.0.0.1:11434`) with the item as data. One question at a time (429) |
-| `POST /api/agent/findings` | token with `agent` | Creates a finding, or updates the one with the same `fingerprint`. A resolved finding reopens when it gains event ids; a dismissed one stays dismissed. 201 or 200 |
+| `POST /api/agent/findings` | token with `agent` | Creates a finding, or updates the one with the same `fingerprint`. A closed finding reopens when it gains event ids. 201 or 200 |
 | `POST /api/agent/runs` | token with `agent` | One cycle's status and counters; the newest 500 are kept. Optional `activity` (`[{ts, action, detail}]`, newest 2000 kept) and `memory_hits` (`{memory id: count}`) |
 | `POST /api/agent/observations` | token with `agent` | `{observations}` (at most 50): notebook entries, one per `fingerprint` |
 | `GET /api/agent/observations?status=` | analyst | `{observations, open}` |
 | `POST /api/agent/observations/{id}` | analyst, signed in | `{action: worry, normal or ignore, reason?}` |
-| `POST /api/agent/findings/{id}/verdict` | analyst, signed in | `{verdict: true_positive, false_positive or benign, reason, remember?, host, program, command, address, suppress?, expires_days?}` |
+| `POST /api/agent/findings/{id}/verdict` | analyst, signed in | `{verdict: true_positive, false_positive or benign, reason, remember?, host, program, command, file_path, address, suppress?, expires_days?}` (closes as `resolved`)` |
 | `GET /api/agent/remarks` | analyst | `{remarks}`: the typed notes in force |
 | `POST /api/agent/remarks` | analyst, signed in | `{text}` → `{id, text}`. Safety check and one line by the local model. 422 refused, 409 repeat, full or model off, 502 no model (nothing saved) |
 | `POST /api/agent/remarks/{id}/remove` | analyst, signed in | Removes a note. There is no edit |
@@ -493,9 +493,11 @@ capability allows the three POSTs marked below and nothing else; findings are no
 | `GET /api/agent/health` | admin | `{machine, ollama, agent}`: CPU, RAM and NVIDIA GPU of the machine Watchpost runs on, Ollama (`OLLAMA_URL`, default `http://127.0.0.1:11434`) with its loaded models and processes, and the agent's model calls and tokens. A figure that cannot be read is null; takes about half a second |
 | `GET /api/agent/status` | viewer | `{enabled, interval_minutes, last_run, running}` for the Agent page banner; `running` is whether the agent program is up (null just after a restart); `last_run` is `{status, error, finished_at, age_seconds}` or null |
 | `GET /api/agent/findings?status=` | viewer | `{findings, omitted, counts, runs, usage_24h, status}` (viewer masking applies) |
-| `POST /api/agent/findings/{id}/status` | analyst | `{status: open, acknowledged, dismissed or resolved}` |
+| `POST /api/agent/findings/{id}/status` | analyst | `{status: open, dismissed or resolved}` |
+| `POST /api/agent/findings/{id}/normal` | analyst, signed in | `{reason, host, program, command, file_path, address}`: never raise matching activity again (status `normal`) |
 | `GET /api/agent/settings`, `POST /api/agent/settings` | admin | Read, or change any subset of the settings; audited |
 | `POST /api/agent/start` | admin, signed in | Starts Ollama if needed, then the agent, on the Watchpost machine. `{ok, message, reason?, install_url?, install_command?}`; `reason` is `not_installed`, `ollama_remote`, `ollama_failed`, `no_agent` or `agent_failed` |
+| `POST /api/agent/ollama-start` | admin, signed in | Starts `ollama serve` on the Watchpost machine if Ollama is not answering; the agent is not touched. Same reply as `start` |
 | `POST /api/agent/pause` | admin, signed in | Turns the agent's `enabled` setting off. `{ok, message}` |
 | `POST /api/agent/stop` | admin, signed in | Ends the agent program; Ollama keeps running. `{ok, message}` |
 | `POST /api/agent/run-now` | analyst | Ask the agent to run at its next check |

@@ -81,6 +81,7 @@ class AgentProcess:
         self.born = clock()
         self.seen = None
         self.stop_token = None
+        self.queue = None
         self.proc = None
         self.lock = threading.Lock()
 
@@ -91,6 +92,18 @@ class AgentProcess:
         self.seen = None if stopping else self.clock()
         if stopping:
             self.born = float("-inf")   # known to be gone, not merely unheard of
+
+    def report_queue(self, report):
+        """The agent's count of findings waiting for the model. It also shows the agent is alive mid-pass."""
+        self.queue = {**report, "at": self.clock()}
+        self.seen = self.clock()
+
+    def queue_now(self):
+        """The last report with the seconds left until the next pass, or None when there is none to trust."""
+        if self.queue is None or self.clock() - self.queue["at"] > 900:
+            return None
+        left = self.queue["next_seconds"] - (self.clock() - self.queue["at"])
+        return {"waiting": self.queue["waiting"], "analysing": self.queue["analysing"], "next_in": max(0, round(left))}
 
     def running(self, poll_seconds):
         """True, False, or None while a new server has not yet heard either way."""
@@ -130,6 +143,13 @@ class AgentProcess:
             time.sleep(0.5)
         return Result(False, "Ollama was started but is not answering. Run `ollama serve` in a terminal to see why.",
                       reason="ollama_failed")
+
+    def start_ollama(self):
+        """Ollama alone, for when it stopped under a running agent."""
+        with self.lock:
+            result = self.ensure_ollama()
+            result.pop("ollama_url", None)
+            return result
 
     def start(self, settings):
         """Ollama first, then the agent. Safe to repeat: what already runs is left alone."""

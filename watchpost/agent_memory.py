@@ -1,6 +1,6 @@
 """What analysts told the agent (watchpost-agent), and what the agent says it did.
 
-A verdict on a finding can leave a memory: a detector, a server and a program, command or address. The agent
+A verdict on a finding can leave a memory: a detector, a server and a program, command, file or address. The agent
 reads memories with its settings and only signed-in users write them, so log text cannot teach it anything.
 A memory labels a finding; with `suppress` it also stops it being raised, until it expires or is removed.
 """
@@ -14,7 +14,7 @@ from .db import audit, iso, now_iso, transaction, utcnow
 from .diagnostics import redact_cut
 from .queries import DISPOSITIONS, catalog_name
 
-FIELDS = ("program", "command", "address")
+FIELDS = ("program", "command", "file_path", "address")
 LIMIT = 500
 ACTIVE_LIMIT = 200
 ACTIVITY_KEPT = 2000
@@ -53,8 +53,10 @@ def subjects(value):
 def subjects_from_evidence(detectors, evidence):
     """For a finding that came without subjects: the last program run and the last outbound destination."""
     run = next((e for e in reversed(evidence) if e.get("exe")), {})
+    touched = next((e for e in reversed(evidence) if e.get("file_path")), {})
     out = next((e for e in reversed(evidence) if e.get("operation") == "Outbound Connection"), {})
     row = {"program": run.get("exe") or "", "command": run.get("cmdline") or "",
+           "file_path": touched.get("file_path") or "",
            "address": out.get("dest_ip") or ("" if run else next(
                (e.get("src_ip") for e in reversed(evidence) if e.get("src_ip")), ""))}
     return subjects([{"detector": d, **row} for d in detectors if not d.startswith("alert:")])
@@ -112,21 +114,41 @@ def set_verdict(conn, finding_id, data, actor):
     reason = _text(data.get("reason"), "reason", 500)
     if not reason:
         raise MemoryError_("say why: the reason is what the agent learns")
-    status = "resolved" if verdict == "true_positive" else "dismissed"
     with transaction(conn):
         row = conn.execute("SELECT title, host, detectors FROM agent_findings WHERE id = ?", (finding_id,)).fetchone()
         if row is None:
             raise MemoryError_("finding not found", 404)
         conn.execute("UPDATE agent_findings SET status = ?, status_by = ?, disposition = ?, disposition_reason = ?,"
                      " disposition_at = ?, updated_at = ? WHERE id = ?",
-                     (status, actor, verdict, redact_cut(reason, 500), now_iso(), now_iso(), finding_id))
+                     ("resolved", actor, verdict, redact_cut(reason, 500), now_iso(), now_iso(), finding_id))
         _revoke_finding_memories(conn, finding_id, actor)
         memory_id = None
         if data.get("remember", True) is True:
             memory_id = remember(conn, data, verdict, reason, actor, detectors=json.loads(row["detectors"]),
                                  title=row["title"], finding_id=finding_id)
         audit(conn, actor, "agent_finding_verdict", str(finding_id), {"verdict": verdict, "memory": memory_id})
-    return {"id": finding_id, "status": status, "verdict": verdict, "memory_id": memory_id}
+    return {"id": finding_id, "status": "resolved", "verdict": verdict, "memory_id": memory_id}
+
+
+def set_normal(conn, finding_id, data, actor):
+    """Normal behaviour: never raise matching activity again. The agent drops it in code, without the model."""
+    reason = _text(data.get("reason"), "reason", 500)
+    if not reason:
+        raise MemoryError_("say why this is normal")
+    with transaction(conn):
+        row = conn.execute("SELECT title, detectors FROM agent_findings WHERE id = ?", (finding_id,)).fetchone()
+        if row is None:
+            raise MemoryError_("finding not found", 404)
+        _revoke_finding_memories(conn, finding_id, actor)
+        memory_id = remember(conn, {**data, "suppress": True, "expires_days": 0}, "benign", reason, actor,
+                             detectors=json.loads(row["detectors"]), title=row["title"], finding_id=finding_id)
+        if memory_id is None:
+            raise MemoryError_("name a program, command, file or address to recognise it by")
+        conn.execute("UPDATE agent_findings SET status = 'normal', status_by = ?, disposition = 'benign',"
+                     " disposition_reason = ?, disposition_at = ?, updated_at = ? WHERE id = ?",
+                     (actor, redact_cut(reason, 500), now_iso(), now_iso(), finding_id))
+        audit(conn, actor, "agent_finding_normal", str(finding_id), {"memory": memory_id})
+    return {"id": finding_id, "status": "normal", "memory_id": memory_id}
 
 
 def reopened(conn, finding_id, actor):
@@ -163,7 +185,7 @@ def change_memory(conn, memory_id, data, actor):
             merged = {**dict(old), "suppress": bool(old["suppress"]), **data}
             conditions = _conditions(merged)
             if not any(conditions.values()):
-                raise MemoryError_("a memory needs a program, command or address")
+                raise MemoryError_("a memory needs a program, command, file or address")
             suppress = merged["suppress"] is True
             if suppress and old["verdict"] == "true_positive":
                 raise MemoryError_("a true positive cannot be set to not raise again")
@@ -173,8 +195,8 @@ def change_memory(conn, memory_id, data, actor):
             # Turning on "don't raise again" gives it the default expiry unless one was chosen.
             expires = _expiry(data, suppress) if "expires_days" in data or (suppress and not old["suppress"]) \
                 else old["expires_at"]
-            conn.execute("UPDATE agent_memories SET reason = ?, host = ?, program = ?, command = ?, address = ?,"
-                         " suppress = ?, expires_at = ? WHERE id = ?",
+            conn.execute("UPDATE agent_memories SET reason = ?, host = ?, program = ?, command = ?, file_path = ?,"
+                         " address = ?, suppress = ?, expires_at = ? WHERE id = ?",
                          (redact_cut(reason, 500), _text(merged.get("host"), "host", 255), *conditions.values(),
                           int(suppress), expires, memory_id))
         audit(conn, actor, "agent_memory_changed", str(memory_id), {k: str(v)[:200] for k, v in data.items()})
@@ -184,8 +206,8 @@ def change_memory(conn, memory_id, data, actor):
 # What the agent reads with its settings -------------------------------------------------------
 
 def active(conn):
-    rows = conn.execute("SELECT id, verdict, reason, detectors, host, program, command, address, suppress"
-                        " FROM agent_memories WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)"
+    rows = conn.execute("SELECT id, verdict, reason, detectors, host, program, command, file_path, address,"
+                        " suppress FROM agent_memories WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)"
                         " ORDER BY id DESC LIMIT ?", (now_iso(), ACTIVE_LIMIT)).fetchall()
     return [{**dict(r), "detectors": json.loads(r["detectors"]), "suppress": bool(r["suppress"])} for r in rows]
 

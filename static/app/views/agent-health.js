@@ -53,10 +53,8 @@ function agentHealthView(h) {
     agentHealthTile("cpu", "Ollama CPU", percent(o.cpu_percent), `${o.processes} processes · ${gigabytes(o.ram_used)} RAM`, o.cpu_percent),
   ];
   const agent = [
-    agentHealthTile("calls", "Model calls, last hour", String(a.hour.calls), `limit ${a.max_calls_per_hour} · ${a.day.calls} in 24h`,
-      a.max_calls_per_hour ? (100 * a.hour.calls) / a.max_calls_per_hour : null),
-    agentHealthTile("calls", "Tokens, 24h", a.day.tokens.toLocaleString(), `limit ${a.max_tokens_per_day.toLocaleString()}`,
-      a.max_tokens_per_day ? (100 * a.day.tokens) / a.max_tokens_per_day : null),
+    agentHealthTile("calls", "Model calls, last hour", String(a.hour.calls), `${a.day.calls} in 24h`),
+    agentHealthTile("calls", "Tokens, 24h", a.day.tokens.toLocaleString(), "no limit"),
     agentHealthTile("ollama", "Answer time", a.latency_ms === null ? "—" : `${(a.latency_ms / 1000).toFixed(1)} s`,
       `${a.model} · average of recent findings`),
   ];

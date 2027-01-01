@@ -930,6 +930,19 @@ def agent_finding(req):
     return result
 
 
+@route("POST", "/api/agent/findings/unanalysable", role="analyst")
+def agent_finding_unanalysable(req):
+    _agent_only(req)
+    return agent_api.set_unanalysable(req.conn, body_json(req))
+
+
+@route("POST", "/api/agent/queue", role="analyst")
+def agent_queue(req):
+    _agent_only(req)
+    req.app.agent.report_queue(agent_api.queue_report(body_json(req)))
+    return {"saved": True}
+
+
 @route("POST", "/api/agent/runs", role="analyst")
 def agent_run(req):
     _agent_only(req)
@@ -945,7 +958,7 @@ def agent_status(req):
 def _agent_status(req, status):
     """The stored status, plus whether the agent program is running now."""
     poll = agent_api.get_settings(req.conn)["settings"]["fast_poll_seconds"]
-    return {**status, "running": req.app.agent.running(poll)}
+    return {**status, "running": req.app.agent.running(poll), "queue": req.app.agent.queue_now()}
 
 
 def _agent_control(req, action, result):
@@ -969,6 +982,12 @@ def agent_pause(req):
     _person_only(req)
     agent_api.update_settings(req.conn, {"enabled": False}, req.user["username"])
     return _agent_control(req, "pause", {"ok": True, "message": "The agent is paused"})
+
+
+@route("POST", "/api/agent/ollama-start", role="admin")
+def agent_ollama_start(req):
+    _person_only(req)
+    return _agent_control(req, "ollama_start", req.app.agent.start_ollama())
 
 
 @route("POST", "/api/agent/stop", role="admin")
@@ -1026,6 +1045,13 @@ def _agent_memory_call(call, *args):
 def agent_finding_verdict(req, finding_id):
     _person_only(req)
     return _agent_memory_call(agent_memory.set_verdict, req.conn, int(finding_id), body_json(req),
+                              req.user["username"])
+
+
+@route("POST", r"/api/agent/findings/(\d+)/normal", role="analyst")
+def agent_finding_normal(req, finding_id):
+    _person_only(req)
+    return _agent_memory_call(agent_memory.set_normal, req.conn, int(finding_id), body_json(req),
                               req.user["username"])
 
 

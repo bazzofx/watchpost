@@ -2,7 +2,7 @@ import unittest
 
 from tests.helpers import ServerTestCase
 from tests.test_agent_api import FINDING
-from watchpost.db import now_iso
+from watchpost.db import connect, init_schema, now_iso
 
 RUN_EVENT = {"id": 1, "ts": "2026-12-31T00:00:00.000Z", "exe": "/usr/bin/uname", "cmdline": "uname -a"}
 FOUND = {**FINDING, "evidence": [RUN_EVENT]}
@@ -33,7 +33,7 @@ class AgentMemoryTests(ServerTestCase):
 
     def test_a_verdict_closes_the_finding_and_the_agent_reads_the_memory(self):
         status, data, _ = self.verdict()
-        self.assertEqual([status, data["status"]], [200, "dismissed"], data)
+        self.assertEqual([status, data["status"]], [200, "resolved"], data)
         memory = self.agent_config()["memories"]
         self.assertEqual([[m["verdict"], m["program"], m["host"], m["suppress"], m["detectors"]] for m in memory],
                          [["false_positive", "/usr/bin/uname", "web01", False, ["service_shell"]]])
@@ -59,6 +59,45 @@ class AgentMemoryTests(ServerTestCase):
             self.assertEqual(self.verdict(**changes)[0], 400, changes)
         self.assertEqual(self.agent_config()["memories"], [])
         self.assertEqual(self.listed()["findings"][0]["status"], "open")
+
+    def normal(self, **changes):
+        body = {"reason": "nightly job", "host": "web01", "command": "uname -a", **changes}
+        return self.analyst.post(f"/api/agent/findings/{self.finding}/normal", body)
+
+    def test_normal_behaviour_is_never_raised_again_until_reopened(self):
+        status, data, _ = self.normal()
+        self.assertEqual([status, data["status"]], [200, "normal"], data)
+        memory = self.analyst.get("/api/agent/memories")[1]["memories"][0]
+        self.assertEqual([memory["suppress"], memory["expires_at"], memory["command"]], [1, None, "uname -a"])
+        self.assertEqual(len(self.listed()["findings"]), 1)
+        self.analyst.post(f"/api/agent/findings/{self.finding}/status", {"status": "open"})
+        self.assertEqual(self.agent_config()["memories"], [])
+
+    def test_normal_behaviour_needs_a_reason_and_something_to_recognise(self):
+        for changes in ({"reason": " "}, {"command": ""}, {"command": "*"}):
+            self.assertEqual(self.normal(**changes)[0], 400, changes)
+        self.assertEqual(self.listed()["findings"][0]["status"], "open")
+
+    def test_a_file_is_enough_to_recognise_it(self):
+        self.assertEqual(self.normal(command="", file_path="/etc/sudoers")[0], 200)
+        self.assertEqual(self.agent_config()["memories"][0]["file_path"], "/etc/sudoers")
+
+    def test_the_agent_is_told_what_is_closed(self):
+        self.assertEqual(self.agent_config()["closed"], {})
+        self.verdict()
+        self.assertEqual(list(self.agent_config()["closed"]), [FOUND["fingerprint"]])
+
+    def test_old_statuses_are_moved_at_startup(self):
+        conn = connect(self.db_path)
+        try:
+            for status, disposition, expected in (("acknowledged", None, "open"), ("dismissed", "benign", "resolved"),
+                                                  ("dismissed", None, "dismissed")):
+                conn.execute("UPDATE agent_findings SET status = ?, disposition = ?", (status, disposition))
+                conn.commit()
+                init_schema(conn)
+                self.assertEqual(conn.execute("SELECT status FROM agent_findings").fetchone()[0], expected)
+        finally:
+            conn.close()   # Windows cannot remove the temp folder while it is open
 
     def test_only_a_person_teaches_the_agent(self):
         path = f"/api/agent/findings/{self.finding}/verdict"

@@ -2,23 +2,31 @@
 
 Say whether a finding was right. The reason you give is what the agent learns from.
 
-## Using it (analyst)
+## Resolve (analyst)
 
-1. Open a finding on the **Findings** tab and choose **Give a verdict**.
+1. Open a finding on the **Findings** tab and choose **Resolve**.
 2. Pick the verdict and say why.
-3. Leave **Remember for similar activity** ticked to keep a [memory](memory.md). Check the server, program,
-   command and address first: they decide what counts as similar.
-4. Optionally tick **Don't raise this again for 30 days** (false positive and benign only).
+3. Tick **Remember for similar activity** to keep a [memory](memory.md): the model is told your verdict when
+   something matches later. Check the server, program, command, file and address first: they decide what counts
+   as similar.
 
-| Verdict | Use it when | The finding becomes |
+| Verdict | Use it when | Remembered by default |
 | --- | --- | --- |
-| True positive | It was real and unwanted | Resolved |
-| False positive | The agent was wrong | Dismissed |
-| Benign (expected) | It happened, and it is normal | Dismissed |
+| True positive | It was real and unwanted | Yes |
+| False positive | The agent was wrong | Yes |
+| Expected | You caused it on purpose, such as a penetration test | No |
 
-- A new verdict replaces the earlier one and its memory.
-- **Reopen** removes the verdict and the memory made from it.
-- A resolved finding that gains new events reopens without its verdict. The memory stays.
+The finding moves to **Resolved**. It opens again, without its verdict, if it gains new events.
 
-Acknowledge, Resolve and Dismiss still work and teach the agent nothing. A verdict on an agent finding does not
-change any Watchpost alert.
+## Normal behaviour (analyst)
+
+Choose **Normal behaviour** for something that should never be raised again. The pop-up shows what will be
+hidden: every field left filled in must match (`*` matches any text). The agent drops matching activity itself,
+so the model is not asked.
+
+- It does not expire. Remove it on the **Memory** tab, or with **Reopen**.
+- A threat-listed event is still raised.
+- Keep it narrow. A blank **Server** means every server.
+- A finding made only from alerts has nothing to recognise it by, so it has no such button.
+
+A verdict on an agent finding does not change any Watchpost alert.

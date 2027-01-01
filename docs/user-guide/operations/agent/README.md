@@ -14,6 +14,7 @@ One page per feature. For setup, powers, settings and exceptions see the [Agenti
 | [Power scorecard](detector-scorecard.md) | **Findings** tab | Your verdicts counted per power |
 | [Health briefing](health-briefing.md) | **Today** tab | What is broken, silent or late |
 | [Ask why, and dismiss](ask-and-dismiss.md) | **Today** tab | The reason for an item, a chat about it, and Dismiss |
+| [Skip rules](skip-rules.md) | **Skip rules** tab | What is dropped before the model, and how often |
 | [You may have missed](missed-items.md) | **Today** tab | Unattended work and new things |
 | [Oddities notebook](oddities-notebook.md) | **Notes** tab | Things too weak to be findings |
 

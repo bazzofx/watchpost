@@ -2,6 +2,24 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: Skip rules tab
+
+- A **Skip rules** tab on the **Agent** page shows what is dropped before the model: a diagram, totals, every rule
+  with how often it matched, and the latest skips. Refresh the browser.
+
+## Unreleased: new finding buttons
+
+- Findings have **Dismiss**, **Resolve** (asks for a verdict in a pop-up), **Normal behaviour** (never raised
+  again, without the model) and **Reopen**. **Acknowledge** is gone; acknowledged findings are open again.
+- Dismiss removes a finding until it happens again. Closing a finding cancels its waiting model question.
+- A memory can name a file. A yellow **?** on the **Findings** tab explains the buttons.
+- Restart Watchpost and the agent, then refresh the browser.
+
+## Unreleased: Start Ollama button
+
+- **Start Ollama** on the **Agent** page (admin) runs `ollama serve` when Ollama is not answering, even while the
+  agent is running. Restart Watchpost.
+
 ## Unreleased: 27 more ATT&CK techniques, linked to OWASP CRS
 
 - Coverage tracks 27 more techniques (58 in all). Looser links show which OWASP CRS rules and built-in rules can

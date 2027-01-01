@@ -1,6 +1,6 @@
 """What analysts told the agent, from the Agent page's verdicts (watchpost/agent_memory.py).
 
-A memory names detectors, a server and a program, command or address; `*` stands for any text. It labels a
+A memory names detectors, a server and a program, command, file or address; `*` stands for any text. It labels a
 lead, and with `suppress` it drops it. A threat-listed event is never dropped.
 """
 
@@ -19,16 +19,19 @@ class Memory:
         program = entry.get("program") or ""
         self.program = ("/" in program, _glob(program)) if program else None
         self.command = _glob(entry["command"]) if entry.get("command") else None
+        self.file_path = _glob(entry["file_path"]) if entry.get("file_path") else None
         self.address = _address(entry["address"]) if entry.get("address") else None
         # A condition that cannot be read must not leave the memory matching more than it says.
-        self.usable = bool(self.program or self.command or self.address) \
+        self.usable = bool(self.program or self.command or self.file_path or self.address) \
             and not (entry.get("address") and self.address is None)
 
     def runs(self, event):
-        """Whether the program and command named are this event's."""
-        if not (self.program or self.command):
+        """Whether the program, command and file named are this event's."""
+        if not (self.program or self.command or self.file_path):
             return True
         if event is None:
+            return False
+        if self.file_path and not self.file_path.fullmatch(event.get("file_path") or ""):
             return False
         if self.program:
             full, regex = self.program
@@ -65,7 +68,7 @@ class Memories:
 
 
 def about(hit, events):
-    """What a lead is about, for the verdict form and the notebook: program, command and address."""
+    """What a lead is about, for the verdict form and the notebook: program, command, file and address."""
     lead = [events[i] for i in hit["event_ids"] if i in events]
     subject = events.get(hit.get("subject_id")) or {}
     out = {"detector": hit["detector"]}
@@ -73,6 +76,10 @@ def about(hit, events):
         out["program"], out["command"] = subject["exe"], command(subject)[:500]
     elif sudo_command(subject):
         out["command"] = sudo_command(subject)
+    if subject.get("file_path"):
+        out["file_path"] = subject["file_path"][:500]
+        if subject.get("exe") and "program" not in out:
+            out["program"], out["command"] = subject["exe"], command(subject)[:500]
     connection = next((e for e in lead if e.get("operation") == "Outbound Connection"), None)
     address = peer(connection) if connection else None if "command" in out else peer(subject)
     if address:

@@ -3,7 +3,9 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 
+import findings
 from agent import Agent
+from memory import Memory
 from state import State, iso, now
 from tests.test_agent import NGINX, SETTINGS, WEB_SHELL, FakeModel, FakeWatchpost, event, run_of
 
@@ -56,6 +58,29 @@ class MemoryTests(unittest.TestCase):
             self.setUp()
             self.cycle({**MEMORY, "suppress": True, **changes})
             self.assertEqual(len(self.watchpost.findings), 1, changes)
+
+    def test_a_file_condition_must_match_the_events_file(self):
+        subject = {"file_path": "/etc/sudoers"}
+        for path, expected in (("/etc/sudoers", True), ("/etc/sudo*", True), ("/etc/passwd", False)):
+            memory = Memory({**MEMORY, "program": "", "command": "", "file_path": path})
+            self.assertEqual([memory.usable, memory.runs(subject)], [True, expected], path)
+        self.assertFalse(Memory({**MEMORY, "file_path": "/etc/sudoers"}).runs({}))
+
+    def test_a_closed_finding_is_not_sent_to_the_model_until_it_happens_again(self):
+        self.model.fail = True
+        self.cycle()
+        fingerprint, asked = self.watchpost.findings[0]["fingerprint"], len(self.model.calls)
+        self.state.conn.execute("UPDATE candidates SET next_attempt = ''")
+        closed = {fingerprint: max(self.watchpost.findings[0]["event_ids"])}
+        self.cycle(closed=closed)
+        self.assertEqual(len(self.model.calls), asked)
+        candidate = self.state.candidates_for("web01")[0]
+        self.assertEqual([candidate["status"], candidate["needs_post"], candidate["cancelled"]],
+                         ["completed", False, True])
+        findings.add(candidate, {"detector": "service_shell", "score": 80, "event_ids": [99],
+                                 "signature": candidate["signatures"][0], "reason": "again",
+                                 "first_seen": candidate["first_seen"], "last_seen": candidate["last_seen"]}, 50)
+        self.assertEqual([candidate["status"], candidate["needs_post"]], ["queued", True])
 
     def test_a_threat_listed_event_is_never_dropped(self):
         self.watchpost.stored = [NGINX, {**WEB_SHELL, "threat": "feed:x"}]

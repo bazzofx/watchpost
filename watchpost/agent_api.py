@@ -19,7 +19,8 @@ LIST_LIMIT = 200
 RUNS_KEPT = 500
 EVIDENCE_LIMIT = 60
 TEXT_LIMIT = 4000
-STATUSES = ("open", "acknowledged", "dismissed", "resolved")
+STATUSES = ("open", "dismissed", "resolved", "normal")
+CLOSED_LIMIT = 500
 KINDS = ("telemetry", "alert")
 DETECTORS = ("service_shell", "suspicious_command", "rare_program", "login_then_change",
              "persistence_change", "exec_then_egress")
@@ -27,18 +28,16 @@ DETECTORS = ("service_shell", "suspicious_command", "rare_program", "login_then_
 DEFAULTS = {
     "enabled": True, "telemetry_enabled": True, "alerts_enabled": False,
     "interval_minutes": 5, "lookback_minutes": 30, "fast_poll_seconds": 30,
-    "score_threshold": 50, "immediate_score": 80,
+    "score_threshold": 50,
     "detectors": {name: True for name in DETECTORS},
     "suppressions": [],
     "exceptions": {"ips": [], "programs": [], "commands": []},
     "alert_rules": [], "alert_min_severity": "high",
     "llm_enabled": True, "model": "qwen3.5:latest",
-    "max_model_calls_per_hour": 12, "max_tokens_per_day": 200000,
     "window_review": False, "include_synthetic": False,
 }
 _RANGES = {"interval_minutes": (1, 1440), "lookback_minutes": (5, 1440), "fast_poll_seconds": (10, 600),
-           "score_threshold": (1, 100), "immediate_score": (1, 100),
-           "max_model_calls_per_hour": (0, 1000), "max_tokens_per_day": (0, 100_000_000)}
+           "score_threshold": (1, 100)}
 EXCEPTION_LIMIT = 200
 # Internal ranges may be named whole (10.0.0.0/8); public ones are bounded as endpoint exceptions are.
 _WIDEST_PRIVATE = {4: 8, 6: 7}
@@ -120,11 +119,19 @@ def agent_config(conn):
         {"host": r["host"], "rule_id": r["rule_id"], "conditions": json.loads(r["conditions"])}
         for r in conn.execute("SELECT host, rule_id, conditions FROM endpoint_exceptions WHERE revoked_at IS NULL"
                               " AND (expires_at IS NULL OR expires_at > ?) ORDER BY id", (now_iso(),))]
+    config["settings"]["closed"] = closed_findings(conn)
     config["settings"]["memories"] = agent_memory.active(conn)
     config["settings"]["alert_verdicts"] = agent_memory.alert_verdicts(conn)
     from . import agent_remarks   # here: it imports this module
     config["settings"]["remarks"] = agent_remarks.active(conn)
     return config
+
+
+def closed_findings(conn):
+    """{fingerprint: newest event id} of findings a person closed: the model is not asked about these again."""
+    rows = conn.execute("SELECT fingerprint, event_ids FROM agent_findings WHERE status != 'open'"
+                        " ORDER BY updated_at DESC, id DESC LIMIT ?", (CLOSED_LIMIT,))
+    return {r["fingerprint"]: max(json.loads(r["event_ids"]), default=0) for r in rows}
 
 
 def _exception_ip(value):
@@ -280,13 +287,14 @@ def _finding_values(data):
 def save_finding(conn, data):
     """Create the finding, or update the one with the same fingerprint.
 
-    The operator's status is kept, except that a resolved finding opens again when it gains events.
-    A dismissed one stays dismissed.
+    The operator's status is kept until the finding gains events, which opens it again. What is marked normal is
+    dropped by the agent before it gets here, so anything new on such a finding was not covered by that.
     """
     values = _finding_values(data)
     if not values["subjects"]:
         values["subjects"] = agent_memory.subjects_from_evidence(values["detectors"], values["evidence"])
     stored = {k: json.dumps(v) if k in _JSON_FIELDS else v for k, v in values.items()}
+    stored["unanalysable"] = 0   # posted with its events, so the model can be asked
     now = now_iso()
     with transaction(conn):
         old = conn.execute("SELECT id, status, event_ids, alert_ids FROM agent_findings WHERE fingerprint = ?",
@@ -298,20 +306,38 @@ def save_finding(conn, data):
                 [*stored.values(), now, now])
             return {"id": cursor.lastrowid, "created": True, "status": "open"}
         new_events = set(values["event_ids"]) - set(json.loads(old["event_ids"]))
-        status = "open" if old["status"] == "resolved" and new_events else old["status"]
+        status = "open" if new_events else old["status"]
         stored["alert_ids"] = json.dumps(sorted(set(values["alert_ids"]) | set(json.loads(old["alert_ids"]))))
         conn.execute(f"UPDATE agent_findings SET {', '.join(f'{k} = ?' for k in stored)}, status = ?, updated_at = ?"
                      " WHERE id = ?", [*stored.values(), status, now, old["id"]])
-        if status == "open" and old["status"] == "resolved":
+        if status == "open" and old["status"] != "open":
             # It came back: the old verdict does not cover the new events. What was learned stays.
             conn.execute("UPDATE agent_findings SET disposition = NULL, disposition_reason = NULL,"
                          " disposition_at = NULL WHERE id = ?", (old["id"],))
     return {"id": old["id"], "created": False, "status": status}
 
 
+def set_unanalysable(conn, data):
+    """The agent has no events left for this finding. Only marks one that is already here."""
+    fingerprint = data.get("fingerprint")
+    if not isinstance(fingerprint, str) or not _FINGERPRINT_RE.match(fingerprint):
+        raise AgentApiError("fingerprint must be 8-80 characters: a-z 0-9 _ : -")
+    with transaction(conn):
+        changed = conn.execute("UPDATE agent_findings SET unanalysable = 1, updated_at = ?"
+                               " WHERE fingerprint = ? AND analysed = 0", (now_iso(), fingerprint)).rowcount
+    return {"marked": bool(changed)}
+
+
+def queue_report(data):
+    """What the agent says about its queue, checked."""
+    return {"waiting": _int(data.get("waiting"), "waiting", 0, 10**6),
+            "next_seconds": _int(data.get("next_seconds"), "next_seconds", 0, 86400),
+            "analysing": data.get("analysing") is True}
+
+
 def set_status(conn, finding_id, status, actor):
-    if status not in STATUSES:
-        raise AgentApiError(f"status must be one of {', '.join(STATUSES)}")
+    if status not in STATUSES or status == "normal":   # normal needs what to recognise: its own route
+        raise AgentApiError("status must be one of open, dismissed, resolved")
     with transaction(conn):
         changed = conn.execute("UPDATE agent_findings SET status = ?, status_by = ?, updated_at = ? WHERE id = ?",
                                (status, actor, now_iso(), finding_id)).rowcount
@@ -340,6 +366,8 @@ def list_findings(conn, status=None):
     where, args = f"WHERE {shown}", []
     if status:
         where, args = f"{where} AND status = ?", [status]
+    else:
+        where += " AND status != 'dismissed'"   # dismissed is off the page until it happens again
     total = conn.execute(f"SELECT COUNT(*) FROM agent_findings {where}", args).fetchone()[0]
     findings = []
     for row in conn.execute(f"SELECT * FROM agent_findings {where} ORDER BY updated_at DESC, id DESC LIMIT ?",

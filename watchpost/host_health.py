@@ -238,7 +238,7 @@ def ollama_status(base=None):
 
 
 def agent_usage(conn):
-    """What the agent asked of the model, from the runs it reported, beside its limits."""
+    """What the agent asked of the model, from the runs it reported."""
     settings = get_settings(conn)["settings"]
 
     def since(period):
@@ -250,8 +250,6 @@ def agent_usage(conn):
     latency = conn.execute("SELECT AVG(latency_ms) FROM (SELECT latency_ms FROM agent_findings"
                            " WHERE latency_ms > 0 ORDER BY updated_at DESC LIMIT 20)").fetchone()[0]
     return {"model": settings["model"], "hour": since("-1 hour"), "day": since("-1 day"),
-            "max_calls_per_hour": settings["max_model_calls_per_hour"],
-            "max_tokens_per_day": settings["max_tokens_per_day"],
             "latency_ms": None if latency is None else int(latency)}
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import detectors
 import findings
 import main
-from agent import Agent
+from agent import BATCH, Agent
 from client import WatchpostError
 from config import Config, ConfigError
 from llm import ModelError, Ollama, validate
@@ -16,9 +16,9 @@ from state import State, iso, now
 
 SETTINGS = {
     "enabled": True, "telemetry_enabled": True, "alerts_enabled": True, "interval_minutes": 5,
-    "lookback_minutes": 30, "fast_poll_seconds": 30, "score_threshold": 50, "immediate_score": 80,
+    "lookback_minutes": 30, "fast_poll_seconds": 30, "score_threshold": 50,
     "detectors": {}, "suppressions": [], "alert_rules": [], "alert_min_severity": "high", "llm_enabled": True,
-    "model": "test-model", "max_model_calls_per_hour": 12, "max_tokens_per_day": 200000, "window_review": False,
+    "model": "test-model", "window_review": False,
     "include_synthetic": False,
 }
 
@@ -76,6 +76,12 @@ class FakeWatchpost:
 
     def post_run(self, run):
         self.runs.append(run)
+
+    def post_queue(self, queue):
+        self.queues = getattr(self, "queues", []) + [dict(queue)]
+
+    def post_unanalysable(self, fingerprint):
+        self.unanalysable = getattr(self, "unanalysable", []) + [fingerprint]
 
 
 class FakeModel:
@@ -269,10 +275,42 @@ class CycleTests(Base):
         self.cycle()
         self.assertEqual(self.state.cursor, 2)
 
-    def test_budget_stops_calls_but_not_findings(self):
+    def shells_on(self, hosts):
+        return [{**event, "id": n * 10 + i, "host": f"web{n:02d}"} for n in range(1, hosts + 1)
+                for i, event in enumerate((NGINX, WEB_SHELL))]
+
+    def test_a_few_are_analysed_a_pass_and_the_rest_are_posted_to_wait(self):
+        self.watchpost.stored = self.shells_on(BATCH + 2)
+        self.cycle()
+        self.assertEqual([len(self.model.calls), len(self.watchpost.findings)], [BATCH, BATCH + 2])
+        self.assertEqual([f["analysed"] for f in self.watchpost.findings], [False] * 2 + [True] * BATCH)
+        self.assertEqual(self.watchpost.queues[-1]["waiting"], 3)   # the one being asked, and two behind it
+        self.cycle(full=False)
+        self.assertEqual([len(self.model.calls), len(self.agent.waiting(SETTINGS))], [BATCH + 2, 0])
+
+    def test_no_limit_on_calls_or_tokens(self):
+        for _ in range(100):
+            self.state.spend(100_000)
         self.watchpost.stored = [NGINX, WEB_SHELL]
-        self.cycle(max_model_calls_per_hour=0)
-        self.assertEqual([len(self.model.calls), len(self.watchpost.findings)], [0, 1])
+        self.cycle()
+        self.assertEqual(len(self.model.calls), 1)
+
+    def test_a_finding_with_no_events_is_not_sent_to_the_model_even_after_a_restart(self):
+        self.watchpost.stored = [NGINX, WEB_SHELL]
+        self.model.fail = True
+        self.cycle()
+        self.state.conn.execute("UPDATE candidates SET status = 'failed', attempts = 3,"
+                                " data = json_remove(data, '$.evidence')")
+        self.state.reset_events()
+        self.state.close()
+        self.state = State(self.path)
+        self.watchpost.stored, self.model.fail, self.model.calls = [], False, []
+        self.agent = Agent(self.state, self.watchpost, self.model)
+        self.cycle()
+        self.assertEqual([self.model.calls, len(self.watchpost.unanalysable)], [[], 1])
+        self.state.close()
+        self.state = State(self.path)
+        self.assertEqual(self.state.pending(), [])
 
     def test_the_model_cannot_lower_the_severity(self):
         self.model.severity = "info"
@@ -341,7 +379,7 @@ class CycleTests(Base):
     def test_with_alert_investigation_off_nothing_is_posted_for_an_alert(self):
         one = event(1)
         self.watchpost.stored, self.watchpost.open_alerts = [one], [self.alert(1, [one])]
-        self.cycle(max_model_calls_per_hour=0, alerts_enabled=False)
+        self.cycle(alerts_enabled=False)
         self.assertEqual(self.watchpost.findings, [])
         self.agent.take_alerts({**SETTINGS})   # queued while it was still on
         self.cycle(alerts_enabled=False)

@@ -8,10 +8,10 @@ All of these must hold:
 
 - the same detector;
 - the same server (a blank server means every server);
-- the program and command you named, on the event the lead is about;
+- the program, command and file you named, on the event the lead is about;
 - if an address is named, every address in the lead.
 
-`*` matches any text. A memory needs at least a program, command or address, and a pattern that is nearly all
+`*` matches any text. A memory needs at least a program, command, file or address, and a pattern that is nearly all
 `*` is refused.
 
 ## What a match does
@@ -29,8 +29,8 @@ Each entry shows its reason, server, how many events it matched, who made it and
 change the reason, scope, **Don't raise again** or expiry, or choose **Forget**. The agent reads changes at its
 next check.
 
-A memory does not expire unless you set it to. **Don't raise again** expires after 30 days unless you choose
-otherwise (0 means never).
+**Normal behaviour** on a finding makes a **Don't raise again** memory that does not expire. One made from the Notes
+tab expires after 30 days.
 
 ## Why log text cannot teach it
 

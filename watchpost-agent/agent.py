@@ -18,6 +18,7 @@ log = logging.getLogger("agent")
 PAGE, MAX_PAGES = 2000, 50
 MAX_SHAPES = 10
 MAX_ATTEMPTS = 3
+BATCH = 5   # model calls a pass, so new events are still read while findings wait
 
 
 class Agent:
@@ -174,10 +175,44 @@ class Agent:
                 self.state.save_candidate(candidate)
                 self.state.mark_alert(alert["id"], alert["event_count"])
 
-    def _budget_left(self, settings):
-        calls, _ = self.state.spent(1)
-        _, tokens = self.state.spent(24)
-        return calls < settings["max_model_calls_per_hour"] and tokens < settings["max_tokens_per_day"]
+    def waiting(self, settings):
+        """Findings the model has not been asked about yet."""
+        return [c for c in self.state.pending() if c["status"] in ("queued", "retry_pending", "investigating")
+                and c["score"] >= settings["score_threshold"]]
+
+    def tell_queue(self, settings, analysing):
+        """So the Agent page can show how many wait and when the next pass is. Only for show: failures pass."""
+        try:
+            self.watchpost.post_queue({"waiting": len(self.waiting(settings)),
+                                       "next_seconds": settings["fast_poll_seconds"], "analysing": analysing})
+        except WatchpostError:
+            pass
+
+    def _no_events(self, candidate, run):
+        """Nothing is left to show the model, so it is not asked, now or after a restart."""
+        candidate["status"], candidate["needs_post"] = "unanalysable", False
+        self.state.save_candidate(candidate)
+        self.state.log("no_events", f"{candidate['host']}: {candidate['reasons'][-1]}")
+        try:
+            self.watchpost.post_unanalysable(candidate["fingerprint"])
+        except WatchpostError as exc:
+            if exc.status != 404:
+                run["errors"].append(str(exc))
+
+    def _post(self, candidate, settings, run):
+        try:
+            sent = findings.finding(self.state, candidate, settings["model"])
+            self.watchpost.post_finding(sent)
+            candidate["needs_post"] = False
+            run["findings"] += 1
+            self.state.log("posted", f"{sent['severity']}: {sent['title']}")
+        except WatchpostError as exc:
+            run["errors"].append(str(exc))
+            if exc.status != 400:
+                self.state.save_candidate(candidate)
+                raise
+            candidate["needs_post"] = False   # refused for what it holds: sending it again cannot help
+            self.state.log("refused", f"{candidate['fingerprint']}: {exc}")
 
     def _analyse(self, candidate, settings, run):
         candidate["status"] = "investigating"
@@ -212,35 +247,51 @@ class Agent:
         run["model_calls"] += 1
         run["tokens"] += tokens
 
-    def investigate(self, settings, run, minimum):
-        model_down = False
+    def investigate(self, settings, run):
+        """Post what is new, then ask the model about a few waiting findings, the most severe first."""
+        due, unsent = [], []
+        closed = settings.get("closed") or {}
         for candidate in self.state.pending():
-            if candidate["score"] < minimum:
+            if candidate["score"] < settings["score_threshold"]:
+                continue
+            top = closed.get(candidate["fingerprint"])
+            if top is not None and max(candidate["event_ids"], default=0) <= top:
+                # A person closed it and nothing was added since: the model is not asked, and it is not posted.
+                if candidate["status"] in ("queued", "retry_pending"):
+                    candidate["cancelled"] = True
+                    self.state.log("closed", f"{candidate['host']}: {candidate['reasons'][-1]}")
+                candidate["status"], candidate["needs_post"] = "completed", False
+                self.state.save_candidate(candidate)
                 continue
             if candidate["kind"] == "alert" and not settings["alerts_enabled"]:
                 # Queued while alert investigation was on: the alert itself already says it.
                 candidate["status"], candidate["needs_post"] = "completed", False
                 self.state.save_candidate(candidate)
                 continue
-            wants = candidate["status"] in ("queued", "retry_pending") and candidate["next_attempt"] <= iso(now())
+            wants = candidate["status"] in ("queued", "retry_pending")
             if wants and not settings["llm_enabled"]:
                 candidate["status"] = "completed"
-            elif wants and not model_down and self._budget_left(settings):
+            elif wants and not findings.evidence_events(self.state, candidate):
+                self._no_events(candidate, run)
+                continue
+            elif wants and candidate["next_attempt"] <= iso(now()):
+                due.append(candidate)
+            unsent.append(candidate)
+        batch = sorted(due, key=lambda c: (-c["score"], c["last_seen"]))[:BATCH]
+        chosen = {c["fingerprint"] for c in batch}
+        # What has to wait is posted first, so it is on the page while the model works.
+        for candidate in unsent:
+            if candidate["fingerprint"] not in chosen:
+                if candidate["needs_post"]:
+                    self._post(candidate, settings, run)
+                self.state.save_candidate(candidate)
+        model_down = False
+        for candidate in batch:
+            if not model_down:
+                self.tell_queue(settings, True)
                 model_down = not self._analyse(candidate, settings, run)
             if candidate["needs_post"]:
-                try:
-                    sent = findings.finding(self.state, candidate, settings["model"])
-                    self.watchpost.post_finding(sent)
-                    candidate["needs_post"] = False
-                    run["findings"] += 1
-                    self.state.log("posted", f"{sent['severity']}: {sent['title']}")
-                except WatchpostError as exc:
-                    run["errors"].append(str(exc))
-                    if exc.status != 400:
-                        self.state.save_candidate(candidate)
-                        raise
-                    candidate["needs_post"] = False   # refused for what it holds: sending it again cannot help
-                    self.state.log("refused", f"{candidate['fingerprint']}: {exc}")
+                self._post(candidate, settings, run)
             self.state.save_candidate(candidate)
 
     def review_window(self, settings, run, window):
@@ -256,7 +307,7 @@ class Agent:
             # What has an alert is already raised; the review is for the rest.
             known = self.alerted([e["id"] for e in events])
             events = [e for e in events if e["id"] not in known]
-            if not events or not self._budget_left(settings):
+            if not events:
                 continue
             digest = hashlib.sha1(",".join(str(e["id"]) for e in events).encode()).hexdigest()
             if self.state.get(f"review:{host}") == digest:
@@ -297,7 +348,7 @@ class Agent:
                     self.state.save_candidate(candidate)
 
     def cycle(self, settings, full=True):
-        """A full cycle handles every candidate over the threshold; a quick one only urgent ones and alerts."""
+        """Every cycle analyses a few waiting findings; a full one also does the window review and weak leads."""
         run = {"started_at": iso(now()), "events_pulled": 0, "candidates": 0, "model_calls": 0, "tokens": 0,
                "findings": 0, "errors": []}
         run["events_pulled"] = self.pull(settings["include_synthetic"])
@@ -327,9 +378,7 @@ class Agent:
         if full and settings["window_review"] and settings["llm_enabled"] and settings["telemetry_enabled"]:
             self.review_window(settings, run, window)
         run["candidates"] = sum(1 for c in self.state.pending() if c["score"] >= settings["score_threshold"])
-        # A quick pass takes what cannot wait: high scores, which include high and critical alerts.
-        minimum = settings["score_threshold"] if full else settings["immediate_score"]
-        self.investigate(settings, run, minimum)
+        self.investigate(settings, run)
         if full and settings["telemetry_enabled"]:
             self.weak_leads(settings)
         self.post_notes(run)

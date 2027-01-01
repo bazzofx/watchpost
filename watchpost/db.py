@@ -846,6 +846,8 @@ ADDED_COLUMNS = [
     ("agent_findings", "disposition_at", "TEXT"),
     ("agent_findings", "subjects", "TEXT"),
     ("agent_findings", "memory", "TEXT"),
+    ("agent_findings", "unanalysable", "INTEGER NOT NULL DEFAULT 0"),
+    ("agent_memories", "file_path", "TEXT NOT NULL DEFAULT ''"),
     ("rules", "techniques", "TEXT"),
     ("events", "dest_port", "INTEGER"),
     ("events", "bytes", "INTEGER"),
@@ -1205,6 +1207,11 @@ def init_schema(conn):
     conn.execute("DROP INDEX IF EXISTS idx_events_host")
     for table, column, kind in ADDED_COLUMNS:
         _ensure_column(conn, table, column, kind)
+    # Agent findings have no "acknowledged" status now, and a verdict closes as resolved. Without this, both
+    # would be left where no filter shows them.
+    conn.execute("UPDATE agent_findings SET status = 'open' WHERE status = 'acknowledged'")
+    conn.execute("UPDATE agent_findings SET status = 'resolved' WHERE status = 'dismissed'"
+                 " AND disposition IS NOT NULL")
     # A process or endpoint exception approved with no/0 expiry days never expires: its expires_at is NULL.
     # Older databases created expires_at NOT NULL; SQLite cannot drop the constraint in place, so rebuild
     # the table once. Any NOT NULL value is a dated expiry, so NULL only becomes possible for new approvals.

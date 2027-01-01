@@ -64,5 +64,11 @@ class Watchpost:
     def post_finding(self, finding):
         return self._request("/api/agent/findings", finding)
 
+    def post_unanalysable(self, fingerprint):
+        return self._request("/api/agent/findings/unanalysable", {"fingerprint": fingerprint})
+
+    def post_queue(self, queue):
+        return self._request("/api/agent/queue", queue)
+
     def post_run(self, run):
         return self._request("/api/agent/runs", run)

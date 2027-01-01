@@ -59,6 +59,9 @@ def add(candidate, hit_or_alert, threshold):
         candidate["subjects"] = (candidate["subjects"] + [lead["about"]])[-10:]
     if lead.get("memory"):
         candidate["memory"] = sorted(set(candidate.get("memory", [])) | set(lead["memory"]))
+    if new_ids and candidate.pop("cancelled", False) and candidate["status"] == "completed":
+        # Closed before the model answered, and now it happened again.
+        candidate["status"], candidate["attempts"], candidate["next_attempt"] = "queued", 0, ""
     if candidate["score"] >= threshold and (new_ids or new_signature or crossed):
         candidate["needs_post"] = True
 

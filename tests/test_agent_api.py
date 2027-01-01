@@ -13,6 +13,26 @@ FINDING = {
 
 
 class AgentApiTests(ServerTestCase):
+    def test_the_queue_and_findings_with_no_events_are_reported_by_the_agent_only(self):
+        agent, bot = self.token("soc", ["read", "agent"]), self.client()
+        report = {"waiting": 7, "next_seconds": 30, "analysing": False}
+        for path in ("/api/agent/queue", "/api/agent/findings/unanalysable"):
+            self.assertEqual(self.client("admin").post(path, report)[0], 403, path)
+        self.assertEqual(bot.post("/api/agent/queue", {**report, "waiting": -1}, headers=agent)[0], 400)
+        self.assertEqual(bot.post("/api/agent/queue", report, headers=agent)[0], 200)
+        queue = self.client("analyst").get("/api/agent/status")[1]["queue"]
+        self.assertEqual([queue["waiting"], queue["analysing"]], [7, False])
+        self.assertTrue(0 < queue["next_in"] <= 30)
+
+        mark = {"fingerprint": FINDING["fingerprint"]}
+        self.assertEqual(bot.post("/api/agent/findings/unanalysable", mark, headers=agent)[1], {"marked": False})
+        bot.post("/api/agent/findings", {**FINDING, "analysed": False}, headers=agent)
+        self.assertEqual(bot.post("/api/agent/findings/unanalysable", mark, headers=agent)[1], {"marked": True})
+        listed = lambda: self.client().get("/api/agent/findings")[1]["findings"]
+        self.assertEqual([f["unanalysable"] for f in listed()], [1])
+        bot.post("/api/agent/findings", FINDING, headers=agent)   # posted again with its events
+        self.assertEqual([f["unanalysable"] for f in listed()], [0])
+
     def token(self, name, capabilities, role="analyst"):
         status, data, _ = self.client("admin").post(
             "/api/tokens", {"name": name, "role": role, "capabilities": capabilities})
@@ -79,11 +99,16 @@ class AgentApiTests(ServerTestCase):
         self.assertEqual(send()["status"], "resolved")          # nothing new
         self.assertEqual(send(event_ids=[1, 2])["status"], "open")
         analyst.post(f"/api/agent/findings/{first['id']}/status", {"status": "dismissed"})
-        self.assertEqual(send(event_ids=[1, 2, 3], alert_ids=[9])["status"], "dismissed")
+        self.assertEqual(send(event_ids=[1, 2], alert_ids=[9])["status"], "dismissed")   # nothing new
+        self.assertEqual(analyst.get("/api/agent/findings")[1]["findings"], [])          # off the page
+        self.assertEqual(send(event_ids=[1, 2, 3], alert_ids=[9])["status"], "open")
         data = analyst.get("/api/agent/findings")[1]
         self.assertEqual([len(data["findings"]), data["findings"][0]["alert_ids"]], [1, [9]])
         self.assertNotIn("password_hash", data["findings"][0]["evidence"][0])
-        self.assertEqual(data["counts"], {"dismissed": 1})
+        self.assertEqual(data["counts"], {"open": 1})
+        for refused in ("acknowledged", "normal"):
+            status = analyst.post(f"/api/agent/findings/{first['id']}/status", {"status": refused})[0]
+            self.assertEqual(status, 400, refused)
 
     def test_what_has_an_alert_is_listed_only_while_alert_investigation_is_on(self):
         agent, bot, admin = self.token("soc", ["read", "agent"]), self.client(), self.client("admin")

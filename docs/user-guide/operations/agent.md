@@ -42,6 +42,7 @@ as Watchpost.
 | **Start** | Checks Ollama: if it is not installed, says how to install it; if it is not running, starts `ollama serve`. Then starts the agent, and turns **Agent on** back on |
 | **Pause** / **Resume** | Turns **Agent on** off or on. The program keeps running and does nothing while paused |
 | **Stop** | Ends the agent program. Ollama is left running, as other programs may use it |
+| **Start Ollama** | Checks Ollama and starts `ollama serve` only if it is not running. The agent is not touched, so use it when Ollama has stopped under a running agent |
 
 An agent started from the page writes its messages to `watchpost-agent\data\agent.log`, and keeps running when
 Watchpost is closed. An agent started by hand is told to stop and leaves within a few seconds, or after the model
@@ -73,21 +74,25 @@ host has 24 hours of history.
 - **Run facts:** last run and result, the age of the newest event the agent has, and model calls in the last
   24 hours. **Analyse now** (analyst) asks for a full run at the next check.
 - **Today** tab (analyst): what needs a person, worst first. See below.
-- **Findings** tab: filter by **Open**, **Acknowledged**, **Resolved**, **Dismissed** or **All**. Each finding
+- **Findings** tab: filter by **Open**, **Resolved**, **Normal behaviour** or **All**. Each finding
   shows the summary, hypothesis, confidence, why it was picked up, other explanations, suggested checks, any
   linked alerts and the evidence events. Text marked *not analysed* comes from the powers alone.
 - **Notes**, **Memory** and **Activity** tabs (analyst). See below.
 - **[Powers](agent/powers.md)** tab (admin): what the agent watches the logs for.
+- **[Skip rules](agent/skip-rules.md)** tab (analyst): what is dropped before the model, and how often.
 - **Settings** tab (admin).
 
 ### Working a finding (analyst)
 
-| Button | Effect |
-| --- | --- |
-| Acknowledge | You are looking at it |
-| Resolve | Done. It reopens if it gains new events |
-| Dismiss | Not interesting. It stays dismissed |
-| Reopen | Back to open |
+| Button | Effect | If it happens again |
+| --- | --- | --- |
+| Dismiss | Removes the finding from the page | It comes back |
+| Resolve | Asks for a [verdict](agent/verdicts.md), then moves it to **Resolved** | It is raised again |
+| Normal behaviour | Never raises it again; the model is not asked | Nothing is raised |
+| Reopen | Back to **Open**, and what was learned from it is forgotten | |
+
+Closing a finding also cancels a model question still waiting for it. The yellow **?** beside **Show** on the
+**Findings** tab explains the buttons.
 
 A finding is not an alert: it takes no part in correlation or incidents. It keeps its own copy of up to 60
 evidence events, so it stays readable after retention or endpoint removal deletes the originals.

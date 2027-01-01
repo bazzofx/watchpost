@@ -3,7 +3,8 @@
 // Findings and settings of the separate watchpost-agent program (watchpost/agent_api.py). Every value from
 // a log or a model is drawn as text.
 const agentView = { tab: "today", filter: "open", open: new Set(), said: null };
-const AGENT_STATUS = { open: "st-failing", acknowledged: "st-degraded", resolved: "st-ok", dismissed: "st-pending" };
+const AGENT_STATUS = { open: "st-failing", resolved: "st-ok", normal: "st-ok", dismissed: "st-pending" };
+const AGENT_STATUS_TEXT = { open: "open", resolved: "resolved", normal: "normal behaviour", dismissed: "dismissed" };
 // The agent's powers: what it watches the logs for. The server and the agent call them detectors.
 const AGENT_POWERS = {
   service_shell: ["Service account or server starting a shell", "A shell or network tool started by a service account such as www-data or postgres, or by a web or database server."],
@@ -39,7 +40,9 @@ async function agentPage() {
   }
   if (admin) items.push({ id: "powers", label: "Powers", content: agentPowersForm(config) },
     { id: "settings", label: "Settings", content: agentSettingsForm(config, ruleList) },
+    { id: "skips", label: "Skip rules", content: agentSkipRules() },
     { id: "health", label: "Health", content: agentHealthPanel() });
+  else if (can("analyst")) items.push({ id: "skips", label: "Skip rules", content: agentSkipRules() });
   const active = items.some((item) => item.id === agentView.tab) ? agentView.tab : items[0].id;
   render(
     el("h1", {}, "Agent"),
@@ -64,7 +67,7 @@ function agentBanner(data) {
       failures = 0;
       banner.set(next);
       // Bring the card and findings up to date too, unless that would discard typed settings.
-      if (next !== shown && !["powers", "settings"].includes(agentView.tab) && !document.querySelector(".agent-verdict[open]")) return guarded(agentPage);
+      if (next !== shown && !["powers", "settings", "skips"].includes(agentView.tab) && !$("#modal").open) return guarded(agentPage);
       shown = next;
     } catch (e) {
       if (e.message === "Session expired") return;
@@ -118,6 +121,7 @@ function agentControls(status) {
     !up || paused ? button("start", up ? "Resume" : "Start", "Starting…") : null,
     maybeUp && !paused ? button("pause", "Pause", "Pausing…", true) : null,
     maybeUp ? button("stop", "Stop", "Stopping…", true) : null,
+    button("ollama-start", "Start Ollama", "Checking Ollama…", true),
   ];
 }
 
@@ -130,32 +134,103 @@ function agentControlNote() {
       "Download Ollama"), " or run ", el("code", {}, said.install_command), " on the Watchpost machine.") : null);
 }
 
+// The "?" on the Findings tab: what each button and verdict does, and what the agent learns from it.
+function agentFindingHelp(trigger) {
+  const rows = (values) => values.map((cells) => ({ cells }));
+  $("#modal-body").replaceChildren(
+    el("h2", {}, "How the finding buttons work"),
+    table(["Button", "What it does", "If it happens again", "Model asked?"], rows([
+      ["Dismiss", "Removes it from the page", "It comes back", "Yes"],
+      ["Resolve", "Asks for your verdict, then moves it to Resolved", "It is raised again, and the model is told your verdict", "Yes"],
+      ["Normal behaviour", "Never raises it again", "Nothing is raised", "No"],
+      ["Reopen", "Brings it back to Open and forgets its verdict", "As before you closed it", "Yes"]])),
+    el("p", {}, "Closing a finding also cancels a model question that is still waiting."),
+    el("h3", {}, "Resolve: which verdict"),
+    table(["Verdict", "Use it when", "Remembered by default"], rows([
+      ["True positive", "It was real and unwanted", "Yes"],
+      ["False positive", "The agent was wrong", "Yes"],
+      ["Expected", "You caused it on purpose, such as a penetration test", "No"]])),
+    el("p", { class: "muted" }, "Remembered means the model is told your verdict when something matches later. It does not train or change the model."),
+    el("h3", {}, "Normal behaviour: what is matched"),
+    el("p", { class: "muted" }, "The server, program, command, file and address you leave filled in. All of them must match. "
+      + "Leave them as narrow as you can: anything matching is hidden from you. A threat-listed item is still raised. Remove it on the Memory tab, or with Reopen."),
+    el("div", { class: "row" }, el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Close")));
+  openModal(trigger, { closeOutside: true });
+  $("#modal").scrollTop = 0;   // focus lands on Close, which would open it at the bottom
+}
+
 function agentFindings(data) {
   const filter = el("select", { name: "status" },
-    [["open", "Open"], ["acknowledged", "Acknowledged"], ["resolved", "Resolved"], ["dismissed", "Dismissed"], ["", "All"]]
+    [["open", "Open"], ["resolved", "Resolved"], ["normal", "Normal behaviour"], ["", "All"]]
       .map(([value, text]) => el("option", { value, selected: value === agentView.filter }, text)));
   filter.addEventListener("change", () => { agentView.filter = filter.value; guarded(agentPage); });
   return [
-    el("div", { class: "row" }, el("label", {}, "Show", filter)),
+    el("div", { class: "row" }, el("label", {}, "Show", filter),
+      el("button", { type: "button", class: "agent-help", title: "How the finding buttons work",
+        "aria-label": "How the finding buttons work", "aria-haspopup": "dialog",
+        onclick: (ev) => agentFindingHelp(ev.currentTarget) }, "?")),
     data.omitted ? el("p", { class: "muted" }, `${data.omitted} older findings are not listed.`) : null,
+    agentQueue(data.status),
     agentScorecard(data.scorecard),
     ...(data.findings.length ? data.findings.map(agentFindingCard) : [el("p", { class: "table-empty muted" }, "No findings to show.")]),
   ];
 }
 
+// How many findings wait for the model and when the agent's next pass is, counted down while the page is open.
+const AGENT_QUEUE_LONG = 20;
+function agentQueue(status) {
+  // A server not yet restarted, or an agent that has not reported, sends no queue.
+  if (!status?.queue) return null;
+  const line = el("p", { class: "agent-queue", role: "status" });
+  let queue = status.queue, left = queue.next_in, up = status.enabled && status.running !== false, ticks = 0;
+  const draw = () => {
+    const waiting = `${queue.waiting} finding${queue.waiting === 1 ? "" : "s"} waiting for analysis`;
+    const next = !up ? "the agent is not running" : queue.analysing ? "analysing now"
+      : left > 0 ? `next run in ${left}s` : "next run due now";
+    line.classList.toggle("error", queue.waiting > AGENT_QUEUE_LONG);
+    line.textContent = `${waiting} · ${next}${queue.waiting > AGENT_QUEUE_LONG ? " · the queue is long" : ""}`;
+  };
+  const tick = async () => {
+    if (!line.isConnected) return;
+    left = Math.max(0, left - 1);
+    if (++ticks % 5 === 0) {
+      try {
+        const next = await api("/api/agent/status");
+        const done = next.queue && next.queue.waiting < queue.waiting;
+        if (next.queue) { queue = next.queue; left = queue.next_in; }
+        up = next.enabled && next.running !== false;
+        // A finding left the queue: show its confidence, unless a pop-up is open.
+        if (done && agentView.tab === "findings" && !$("#modal").open) return guarded(agentPage);
+      } catch (e) {
+        if (e.message === "Session expired") return;
+      }
+    }
+    draw();
+    setTimeout(tick, 1000);
+  };
+  draw();
+  setTimeout(tick, 1000);
+  return line;
+}
+
 function agentFindingCard(f) {
   const list = (title, values) => (values.length ? [el("h3", {}, title), el("ul", {}, values.map((v) => el("li", {}, v)))] : null);
-  const setStatus = (status, text) => (f.status === status ? null : el("button", { type: "button", class: "ghost",
-    "aria-label": `${text}: ${f.title}`, onclick: () => guarded(async () => {
-      await api(`/api/agent/findings/${f.id}/status`, { method: "POST", body: { status } });
-      await agentPage();
-    }) }, text));
+  const action = (text, run) => el("button", { type: "button", class: "ghost",
+    "aria-label": `${text}: ${f.title}`, onclick: (ev) => { const pressed = ev.currentTarget; guarded(() => run(pressed)); } }, text);
+  const setStatus = (status) => async () => {
+    await api(`/api/agent/findings/${f.id}/status`, { method: "POST", body: { status } });
+    await agentPage();
+  };
+  // An alert has no program or file of its own for "normal behaviour" to recognise.
+  const recognisable = f.detectors.some((d) => !d.startsWith("alert:"));
   const card = el("details", { class: "card agent-finding", open: agentView.open.has(f.id) },
-    el("summary", {}, sev(f.severity), " ", pill(f.status, AGENT_STATUS[f.status]), " ", el("b", {}, f.title),
-      f.disposition ? [" ", pill(AGENT_VERDICT_TEXT[f.disposition], f.disposition === "true_positive" ? "st-failing" : "st-ok")] : null,
-      el("span", { class: "muted" }, ` · ${fmtTime(f.last_seen)}${f.analysed ? ` · confidence ${pct(f.confidence)}` : " · not analysed"}`)),
+    el("summary", {}, sev(f.severity), " ", pill(AGENT_STATUS_TEXT[f.status] || f.status, AGENT_STATUS[f.status]), " ", el("b", {}, f.title),
+      f.disposition && f.status !== "normal" ? [" ", pill(AGENT_VERDICT_TEXT[f.disposition], f.disposition === "true_positive" ? "st-failing" : "st-ok")] : null,
+      el("span", { class: "muted" }, ` · ${fmtTime(f.last_seen)}${f.analysed ? ` · confidence ${pct(f.confidence)}` : f.unanalysable ? " · cannot be analysed" : " · not analysed"}`)),
     el("p", {}, f.summary),
-    f.disposition ? el("p", { class: "muted" }, `${AGENT_VERDICT_TEXT[f.disposition]}: ${f.disposition_reason}`) : null,
+    f.unanalysable && !f.analysed ? el("p", { class: "muted" }, "Its events are no longer held by the agent, so the model was not asked.") : null,
+    f.disposition ? el("p", { class: "muted" },
+      `${f.status === "normal" ? "Normal behaviour" : AGENT_VERDICT_TEXT[f.disposition]}: ${f.disposition_reason}`) : null,
     (f.memory || []).map((m) => el("p", { class: "agent-recall" },
       `You closed something similar as ${AGENT_VERDICT_TEXT[m.verdict].toLowerCase()}: ${m.reason} (${m.created_by}, ${fmtTime(m.created_at)})`)),
     f.hypothesis ? [el("h3", {}, "Hypothesis"), el("p", {}, f.hypothesis)] : null,
@@ -168,9 +243,11 @@ function agentFindingCard(f) {
       `#${e.id}`, fmtTime(e.ts), e.operation || e.event_type, e.user || "—", el("code", { class: "agent-evidence" }, e.cmdline || e.message || "")] })),
       null, null, "No evidence was kept."),
     el("p", { class: "muted" }, f.model ? `Analysis by ${f.model}. A model can be wrong: check the evidence.` : "Raised by the agent's powers alone."),
-    can("analyst") ? el("div", { class: "row" }, setStatus("acknowledged", "Acknowledge"), setStatus("resolved", "Resolve"),
-      setStatus("dismissed", "Dismiss"), setStatus("open", "Reopen")) : null,
-    can("analyst") ? agentVerdictForm(f, agentPage) : null);
+    can("analyst") ? el("div", { class: "row" }, f.status === "open" ? [
+      action("Dismiss", setStatus("dismissed")),
+      action("Resolve", (button) => agentResolveDialog(f, button, agentPage)),
+      recognisable ? action("Normal behaviour", (button) => agentNormalDialog(f, button, agentPage)) : null,
+    ] : action("Reopen", setStatus("open"))) : null);
   card.addEventListener("toggle", () => { agentView.open[card.open ? "add" : "delete"](f.id); });
   return card;
 }
@@ -220,8 +297,7 @@ function agentSettingsForm(config, ruleList) {
       number("interval_minutes", "Run every (minutes)", 1, 1440),
       number("lookback_minutes", "Look back over (minutes)", 5, 1440),
       number("fast_poll_seconds", "Check for urgent activity every (seconds)", 10, 600),
-      number("score_threshold", "Raise a finding at score", 1, 100),
-      number("immediate_score", "Do not wait at score", 1, 100))),
+      number("score_threshold", "Raise a finding at score", 1, 100))),
     s.exceptions ? el("fieldset", {}, el("legend", {}, "Exceptions (all servers)"),
       el("p", { class: "muted" }, "The agent raises nothing for these; one per line, * matches any text. The events are still read and kept, and threat-listed ones are never excepted. Watchpost's own alerts are not changed. Each server's Connections Whitelist is followed too, without listing it here."),
       AGENT_EXCEPTIONS.map(([kind, text, hint]) => el("label", {}, text,
@@ -239,9 +315,7 @@ function agentSettingsForm(config, ruleList) {
       check("llm_enabled", "Ask the model for a hypothesis", s.llm_enabled),
       check("window_review", "Also review a summary of each window, not only what the powers flag", s.window_review),
       el("div", { class: "row" },
-        el("label", {}, "Model", el("input", { name: "model", required: true, maxlength: 128, value: s.model })),
-        number("max_model_calls_per_hour", "Most calls an hour", 0, 1000),
-        number("max_tokens_per_day", "Most tokens a day", 0, 100000000))),
+        el("label", {}, "Model", el("input", { name: "model", required: true, maxlength: 128, value: s.model })))),
     el("button", { type: "submit" }, "Save settings"),
     config.updated_by ? el("p", { class: "muted" }, `Last changed by ${config.updated_by} at ${fmtTime(config.updated_at)}.`) : null);
   form.addEventListener("submit", (ev) => {
@@ -249,7 +323,7 @@ function agentSettingsForm(config, ruleList) {
     const f = new FormData(form);
     const body = {};
     for (const name of ["enabled", "telemetry_enabled", "alerts_enabled", "include_synthetic", "llm_enabled", "window_review"]) body[name] = f.has(name);
-    for (const name of ["interval_minutes", "lookback_minutes", "fast_poll_seconds", "score_threshold", "immediate_score", "max_model_calls_per_hour", "max_tokens_per_day"]) body[name] = Number(f.get(name));
+    for (const name of ["interval_minutes", "lookback_minutes", "fast_poll_seconds", "score_threshold"]) body[name] = Number(f.get(name));
     const lines = (name) => f.get(name).split("\n").map((line) => line.trim()).filter(Boolean);
     body.suppressions = lines("suppressions");
     if (s.exceptions) body.exceptions = Object.fromEntries(AGENT_EXCEPTIONS.map(([kind]) => [kind, lines(`exceptions_${kind}`)]));
