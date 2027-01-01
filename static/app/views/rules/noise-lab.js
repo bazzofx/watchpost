@@ -136,7 +136,7 @@ function noiseSmokeButton(rule, lab) {
       }
       toast("Smoke test replayed its scenarios");
       refreshBanner();
-      noiseLab();
+      rules();
     } catch (e) {
       out.append(el("p", { class: "error", role: "alert" }, e.message));
       button.disabled = !can("analyst");
@@ -186,9 +186,8 @@ function smokeRunner(names, label) {
 
 const scenarioKind = (s) => (s.malicious ? "Attack" : s.lookalike_of ? "Look-alike" : "Normal activity");
 
-async function noiseLab() {
-  const lab = await readView("noise", () => api("/api/noise-lab"));
-  if (!lab) return;
+// The Noise lab tab of Detection rules.
+function noiseLab(lab) {
   const rules = lab.rules.map((r) => el("article", { class: "nr" },
     el("h3", {}, r.name),
     ruleId(r.rule_id),
@@ -201,8 +200,7 @@ async function noiseLab() {
     el("p", { class: "nr-read" }, r.summary),
     el("div", { class: "nr-test" }, noiseSmokeButton(r, lab), noiseRepro(r, lab))));
   const linked = lab.scenarios.filter((s) => (s.attack || []).length).length;
-  render(
-    el("h1", {}, "Noise lab"),
+  return [
     noiseStrip(lab.strip),
     el("div", { class: "card" },
       el("h2", {}, "Where the rules get noisy"),
@@ -216,5 +214,5 @@ async function noiseLab() {
         el("code", {}, s.name), scenarioKind(s), attackLinks(s), smokeRunner([s.name], "Smoke test"),
         s.lookalike_of ? el("code", {}, s.lookalike_of) : tokenList(s.expected_rules || []),
         s.description] })))),
-  );
+  ];
 }

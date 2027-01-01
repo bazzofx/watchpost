@@ -1656,6 +1656,8 @@ def crs_overview(req):
 @route("GET", "/api/crs/matches")
 def crs_matches(req):
     wanted = req.query.get("crs_id") or ""
+    if not wanted:
+        return []
     if not (wanted.isdigit() and len(wanted) <= 7):
         raise ApiError(400, "crs_id must be a CRS rule number")
     return crs_detect.matched_events(req.conn, int(wanted))

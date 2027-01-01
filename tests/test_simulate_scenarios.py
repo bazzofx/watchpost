@@ -5,6 +5,7 @@ import json
 import unittest
 from datetime import datetime, timezone
 
+from watchpost import attack_links
 from watchpost import attack, engine, improve, incidents, simulate
 from watchpost.db import connect, init_schema
 from watchpost.normalize import parse_payload
@@ -110,7 +111,9 @@ class WithdrawnScenarioTests(unittest.TestCase):
         self.assertEqual(strip["false_positives"], 9)
         self.assertEqual(sorted(strip["false_positive_scenarios"]), sorted(BENIGN_FIRES))
         self.assertEqual(coverage["summary"]["levels"]["validated"], 31)
-        self.assertEqual(coverage["summary"]["levels"]["mapped"], 0)
+        # Techniques tracked on request read "mapped" through a looser link to a built-in rule.
+        linked = {technique for technique, kind, *_ in attack_links.LINKS if kind == "rules"}
+        self.assertEqual(coverage["summary"]["levels"]["mapped"], len(linked))
 
         layer = attack.navigator_layer(coverage)
         for name in WITHDRAWN:

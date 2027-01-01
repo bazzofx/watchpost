@@ -758,7 +758,6 @@ process.stdout.write(JSON.stringify(noiseStripFacts(input)));
     def test_the_strip_is_above_the_scenario_list(self):
         page = function_body(self.app, "noiseLab")
         self.assertLess(page.index("noiseStrip(lab.strip)"), page.index("Scenarios and MITRE ATT&CK"))
-        self.assertLess(page.index('el("h1", {}, "Noise lab")'), page.index("noiseStrip(lab.strip)"))
         self.assertIn('id: "noise-scenarios"', page)
         strip = function_body(self.app, "noiseStrip")
         self.assertIn('id: "noise-strip"', strip)

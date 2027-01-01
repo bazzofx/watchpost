@@ -797,7 +797,7 @@ const Dash = {
     const lead = [el("h1", { class: "view-name" }, this.currentView ? this.currentView.name : "Dashboard"), queue];
     if (layoutHidesMatrix(this.layout)) {
       lead.push(el("a", {
-        class: "chip coverage-chip", id: "coverage-chip", href: "#matrix",
+        class: "chip coverage-chip", id: "coverage-chip", href: "#matrix/coverage",
         title: "Open coverage for this layout",
       }, coverageChipLabel(this.coverage)));
     }
@@ -1202,7 +1202,7 @@ const Dash = {
       const tallest = columns.reduce((n, c) => Math.max(n, c.cells.length), 0);
       const levelNote = cov.list.some((t) => t.level) ? ` · ${mapped} mapped only` : "";
       meta.textContent = `${validated}/${cov.list.length} validated${levelNote} · ${hot} observed · `;
-      meta.append(el("a", { href: "#matrix" }, "details"));
+      meta.append(el("a", { href: "#matrix/coverage" }, "details"));
       mountSvg(box, WPCharts.heatMatrix(columns.length ? columns : [{ name: "None", short: "—", cells: [] }], {
         w: Math.max(w, columns.length * 86), cellH: 22, maxRows: Math.max(tallest, 1),
         label: `ATT&CK coverage: ${validated} of ${cov.list.length} techniques validated on test scenarios, ${mapped} mapped only, ${hot} seen in alerts. Empty tactics have no catalog technique. Colors match Coverage + rules.`,

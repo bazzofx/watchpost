@@ -16,9 +16,10 @@ view shows both sides — the current rules and the pending changes.
 
 **How to access**
 
-Click **Rules & review** in the **Detection** group, or open `#rules`. The view
-has tabs: **Rules**, **Change requests**, **Tuning exceptions**,
-**Suppression windows**, **Security settings**, and **Evaluation history**.
+Click **Detection rules** in the **Detection** group, or open `#matrix`. The view
+has tabs: **Rules**, **Coverage**, **OWASP CRS**, **Changes**, **Exceptions**
+(tuning exceptions and suppression windows), and **Noise lab** (with the
+evaluation history below it).
 
 ## Detection rules at a glance
 
@@ -110,7 +111,7 @@ windows stay visible; an admin can **End** a window early.
 
 ## Security settings
 
-The **Security settings** tab lists reviewed settings (for example lockout
+**Security settings** are on **Admin → Access & audit**. The card lists reviewed settings (for example lockout
 threshold and duration, `viewer_masking`, `playbook_automation`). Each has a
 value, its allowed range, and when it last changed. An admin can **Propose…**
 a new value; an admin approves it. See

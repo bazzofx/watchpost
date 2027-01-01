@@ -6,10 +6,10 @@ const phone = matchMedia("(max-width: 760px)");
 const CORE_VIEWS = ["dashboard", "graph", "incidents", "alerts"];
 // Menu labels are short; the page titles they open are longer. Hovering or a screen reader gets the full title.
 const PAGE_TITLES = { graph: "Investigation graph", overview: "Metrics overview",
-  matrix: "Coverage and rules", behaviours: "Traffic summaries", endpoints: "Endpoints and learning", agent: "Agentic SOC findings", health: "System health", account: "Account security", admin: "Administration" };
+  matrix: "Detection rules", behaviours: "Traffic summaries", endpoints: "Endpoints and learning", agent: "Agentic SOC findings", health: "System health", account: "Account security", admin: "Administration" };
 let moreLabel = "More";
 // The More tab takes the open tool's name; a few are too long for a fifth of a phone.
-const TAB_SHORT = { noise: "Noise", matrix: "Cov+rules" };
+const TAB_SHORT = { matrix: "Rules" };
 function setMenu(open) {
   const rail = $("#rail");
   const wasOpen = rail.classList.contains("menu-open");
@@ -109,13 +109,17 @@ function route() {
   if (!state.user) return;
   let raw = location.hash === "#main" ? "" : location.hash.slice(1);
   if (raw === "live" || raw === "signin") { history.replaceState(null, "", "#dashboard"); raw = "dashboard"; }
-  if (raw === "rules" || raw.startsWith("rules/")) {  // the old Rules & review page is now part of Coverage + rules
+  if (raw === "rules" || raw.startsWith("rules/")) {  // the old Rules & review page is now part of Detection rules
     if (raw === "rules") rulesActiveTab = "changes";  // the bare link is "change #N" on an asset
     raw = `matrix${raw.slice(5)}`;
     history.replaceState(null, "", `#${raw}`);
   }
   if (raw === "coverage" || raw.startsWith("coverage/")) {  // old bookmarks of the removed Coverage page
-    raw = `matrix${raw.slice(8)}`;
+    raw = `matrix${raw.slice(8) || "/coverage"}`;
+    history.replaceState(null, "", `#${raw}`);
+  }
+  if (raw === "noise") {  // the Noise lab is a tab of Detection rules
+    raw = "matrix/noise";
     history.replaceState(null, "", `#${raw}`);
   }
   showConsole();
@@ -148,7 +152,7 @@ function route() {
   render(loading);
   const views = { dashboard: socDashboard, graph: () => id === "incident" ? openGraph(null, Number(rest[0])) : openGraph(id), incidents: () => id ? incidentDetail(Number(id)) : incidentList(),
     alerts: () => (id ? alertDetail(Number(id)) : alerts()), events, overview, ingest,
-    noise: noiseLab, behaviours: behaviourList, agent: agentPage, matrix: () => rules(id), health,
+    behaviours: behaviourList, agent: agentPage, matrix: () => rules(id), health,
     endpoints: () => (id ? endpointDetail(decodeURIComponent([id, ...rest].join("/"))) : endpointList()), admin, account, hunt: () => huntView(huntQueryFromHash([id, ...rest].join("/"))),
     entity: () => entityDetail(id, decodeURIComponent(rest.join("/"))) };
   const load = views[view] || socDashboard;

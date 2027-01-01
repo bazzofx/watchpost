@@ -275,7 +275,7 @@ The `web_` rules above read access logs only: request bodies are not in them. Th
 
 Only web request events with a URL are checked; kernel, auth, audit and firewall logs are not. `GET /api/crs` lists as `servers` the sources that have sent such requests, plus those in `off_for`.
 
-Off until an admin turns it on (**Administration → OWASP CRS**, `POST /api/crs` with `enabled`, `paranoia` 1-4 and `off_for`). CRS 4.32.0 rule files are vendored unchanged in `watchpost/crs_rules/` and evaluated in Python (`crs.py`) on the URL, User-Agent and Referer of each web request during ingest: 30 request detection rules see everything they inspect, 196 see only part of it, 63 cannot run. Details and limits: [user guide](user-guide/detection/owasp-crs.md).
+Off until an admin turns it on (**Detection rules → OWASP CRS**, `POST /api/crs` with `enabled`, `paranoia` 1-4 and `off_for`). CRS 4.32.0 rule files are vendored unchanged in `watchpost/crs_rules/` and evaluated in Python (`crs.py`) on the URL, User-Agent and Referer of each web request during ingest: 30 request detection rules see everything they inspect, 196 see only part of it, 63 cannot run. Details and limits: [user guide](user-guide/detection/owasp-crs.md).
 
 `GET /api/crs` lists settings, rules and ATT&CK mappings; `GET /api/crs/matches?crs_id=` the matched stored events; `POST /api/crs/scan` (admin) checks stored events. `SIEM_CRS_SECONDS` (default 30) is the checking time per upload.
 
@@ -302,7 +302,7 @@ MFA push fatigue (T1621) is not built: no event carries an MFA signal (the auth 
 
 ### ATT&CK coverage
 
-A rule mapping to a technique is a claim, not proof. The **Coverage + rules** view (and `GET /api/attack/coverage`, viewer) puts every catalog technique on one of four levels:
+A rule mapping to a technique is a claim, not proof. The **Coverage** tab of **Detection rules** (and `GET /api/attack/coverage`, viewer) puts every catalog technique on one of four levels:
 
 | Level | Meaning |
 |---|---|
@@ -807,7 +807,7 @@ Schema 8 adds `users.totp_secret`, `totp_pending`, `totp_last_step`, `sessions.s
 
 Real SIEMs restrict sensitive fields by role. The security setting `viewer_masking` defaults to `0` (off) on a fresh database (`watchpost/improve.py`). When a reviewed change sets it to `1`, every response to a `viewer` account shows known usernames and internal IP addresses as pseudonyms: `user-3f9a2c1b`, `internal-8b21e0d4`. Analyst and admin responses are never masked (a test compares them byte for byte with masking on and off).
 
-**Turning it on.** It is a reviewed setting like the lockout ones: an admin proposes, an admin approves (it may be the same one), and both steps are in the audit log (`setting_changed`). In the UI, **Rules & review → Security settings**; or with the API:
+**Turning it on.** It is a reviewed setting like the lockout ones: an admin proposes, an admin approves (it may be the same one), and both steps are in the audit log (`setting_changed`). In the UI, **Admin → Access & audit → Security settings**; or with the API:
 
 ```bash
 curl -b admin.cookies -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \

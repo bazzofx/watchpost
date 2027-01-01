@@ -10,9 +10,10 @@ function ruleLabMark(rule, labRules) {
 }
 
 // ---------- rules ----------
-// The open tab of the Coverage + rules view, remembered across same-view re-renders (a rule action
+// The open tab of the Detection rules view, remembered across same-view re-renders (a rule action
 // reloads the whole view, and we do not want the tab to jump back to Rules each time).
-let rulesActiveTab = "coverage";
+let rulesActiveTab = "rules";
+const RULE_TABS = ["rules", "coverage", "crs", "changes", "exceptions", "noise"];
 
 // Rules whose card is expanded in the Rules tab; cards start collapsed and stay as left across re-renders.
 const openRules = new Set();
@@ -51,10 +52,10 @@ function ruleButtons(r) {
 }
 
 async function rules(focus) {
-  // The Coverage + rules view. Every dialog that changes a rule calls this to reload it.
-  const result = await readView("matrix", () => Promise.all([api("/api/rules"), api("/api/changes"), api("/api/settings"), api("/api/evaluations"), api("/api/suppressions"), api("/api/rule-suppression-windows"), api("/api/noise-lab"), api("/api/attack/coverage")]));
+  // The Detection rules view. Every dialog that changes a rule calls this to reload it.
+  const result = await readView("matrix", () => Promise.all([api("/api/rules"), api("/api/changes"), api("/api/evaluations"), api("/api/suppressions"), api("/api/rule-suppression-windows"), api("/api/noise-lab"), api("/api/attack/coverage")]));
   if (!result) return;
-  const [list, changes, settings, evals, exceptions, suppressionWindows, lab, cov] = result;
+  const [list, changes, evals, exceptions, suppressionWindows, lab, cov] = result;
   const pending = changes.filter((c) => c.status === "pending");
   // Everything the Rules-tab search box matches against (name, id, description, technique ids). Lowercased once so
   // the filter in the Rules tab can hide a card with a single indexOf(). Stored on the card in a data attribute.
@@ -98,7 +99,8 @@ async function rules(focus) {
   const changeRows = changes.slice(0, 30).map(changeRow);
 
   // A deep link to one rule comes through `focus`: jump to the Rules tab and scroll to it.
-  if (focus) rulesActiveTab = "rules";
+  // #matrix/<tab> opens that tab; #matrix/<rule id> opens the rule.
+  if (focus) rulesActiveTab = RULE_TABS.includes(focus) ? focus : "rules";
 
   // Both open from buttons beside the page title. The reload after an action would leave the dialog open, so close it first.
   const openRulesDialog = (...body) => {
@@ -142,11 +144,6 @@ async function rules(focus) {
       x.ended_at ? el("span", { title: `Ended by ${x.ended_by} at ${fmtTime(x.ended_at)}` }, pill("ended", "st-rejected"))
         : pill(x.state, x.state === "active" ? "st-ok" : x.state === "upcoming" ? "st-degraded" : "st-rejected"),
       ["active", "upcoming"].includes(x.state) && can("admin") ? el("button", { class: "danger", onclick: () => confirm(`End the suppression window for ${x.rule_id}?`) && guarded(async () => { await api(`/api/rule-suppression-windows/${x.id}/end`, { method: "POST" }); toast("Suppression window ended"); rules(); }) }, "End") : ""] }))));
-  const settingsCard = el("div", { class: "card" }, el("h2", {}, "Security settings"),
-    table(["Setting", "Value", "Allowed", "Last changed", ""], settings.map((s) => ({ cells: [
-      el("span", {}, el("code", {}, s.key), el("div", { class: "muted" }, s.description)), s.value, `${s.min}–${s.max}`,
-      `${fmtTime(s.updated_at)} by ${s.updated_by ?? "—"}`,
-      can("admin") ? el("button", { class: "ghost", onclick: () => settingDialog(s) }, "Propose…") : ""] }))));
   const evalsCard = el("div", { class: "card" }, el("h2", {}, "Evaluation history"),
     table(["When", "Trigger", "By", "Summary"], evals.map((e) => ({ cells: [fmtTime(e.created_at), e.trigger, e.created_by,
       Object.entries(e.results.rules).map(([id, r]) => `${id}: TP ${r.tp} FN ${r.fn} FP ${r.fp}`).join(" · ")] }))));
@@ -180,21 +177,36 @@ async function rules(focus) {
   // #matrix/T1110 (a tag on the Ingest page) opens that technique on the Coverage tab.
   if (cov.techniques.some((t) => t.id === focus)) { matrixTech = focus; rulesActiveTab = "coverage"; }
   const matrix = matrixPanel({ cov, list, changes: pending, changeRow, exceptions, suppressionWindows, lab });
+  // Loaded when its tab is first opened: listing the CRS rules reads the whole rule set.
+  const crsPanel = el("div");
+  let crsAsked = false;
+  const loadCrs = () => {
+    if (crsAsked) return;
+    crsAsked = true;
+    crsPanel.replaceChildren(el("p", { class: "muted", role: "status" }, "Loading OWASP CRS…"));
+    guarded(async () => {
+      try { crsPanel.replaceChildren(...crsCards(await api("/api/crs"))); }
+      catch (e) {
+        if (e.status !== 404) { crsAsked = false; throw e; }  // 404: the server was not restarted after an update
+        crsPanel.replaceChildren(el("p", { class: "muted" }, "Restart the server to use OWASP CRS."));
+      }
+    });
+  };
   const sections = [
-    { id: "coverage", label: "Coverage", content: matrix.content },
     { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, rulesSearch, rulesList) },
-    { id: "changes", label: `Change requests (${pending.length})`, content: changesCard },
-    { id: "exceptions", label: `Tuning exceptions (${activeExceptions})`, content: exceptionsCard },
-    { id: "windows", label: `Suppression windows (${activeWindows})`, content: windowsCard },
-    { id: "settings", label: "Security settings", content: settingsCard },
-    { id: "evaluations", label: "Evaluation history", content: evalsCard },
+    { id: "coverage", label: "Coverage", content: matrix.content },
+    { id: "crs", label: "OWASP CRS", content: crsPanel },
+    { id: "changes", label: `Changes (${pending.length})`, content: changesCard },
+    { id: "exceptions", label: `Exceptions (${activeExceptions + activeWindows})`, content: el("div", {}, exceptionsCard, windowsCard) },
+    { id: "noise", label: "Noise lab", content: el("div", { class: "noise-view" }, noiseLab(lab), evalsCard) },
   ];
   render(
-    el("div", { class: "page-head rules-head" }, el("h1", {}, "Coverage & rules"),
+    el("div", { class: "page-head rules-head" }, el("h1", {}, "Detection rules"),
       el("div", { class: "row rules-head-actions" },
         el("button", { type: "button", class: "ghost", "aria-haspopup": "dialog", onclick: howChangesDialog }, "How rules change"),
         el("button", { type: "button", class: "ghost", "aria-haspopup": "dialog", onclick: importExportDialog }, "Export / import"))),
-    tabs(sections, { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; }, label: "Coverage and rules sections" }));
+    tabs(sections, { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; if (id === "crs") loadCrs(); }, label: "Detection rules sections" }));
+  if (rulesActiveTab === "crs") loadCrs();
   matrix.restore();
   const card = focus && document.getElementById(`rule-${focus}`);  // linked from an alert or a technique's rule list
   if (card) { card.open = true; card.scrollIntoView({ block: "start" }); card.querySelector("summary").focus({ preventScroll: true }); }

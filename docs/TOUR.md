@@ -108,7 +108,7 @@ This view proves detections are pure functions with visible parameters, and that
 
 ## 3:35 Noise lab
 
-Click **Noise lab**. The strip at the top is pass only when every labeled attack was detected and no benign scenario fired. Otherwise it is fail, with the miss list and the benign scenarios that fired.
+Click **Detection rules**, then the **Noise lab** tab. The strip at the top is pass only when every labeled attack was detected and no benign scenario fired. Otherwise it is fail, with the miss list and the benign scenarios that fired.
 
 Each rule card is that rule run alone against its attacks and its benign look-alikes, using current parameters and approved exceptions. **Quiet** means it catches its attack and stays silent on its look-alikes. **Noisy** means it catches the attack and also fires on benign activity. **Blind** means it misses a labeled attack. **Disabled** means it is not running. **Untested** means no look-alike has been written, or the rule is an imported Sigma rule or a promoted search (those are proved by their own labeled sample, not by this lab).
 
@@ -118,7 +118,7 @@ This view proves the project publishes where the rules are noisy. It does not hi
 
 ## 4:00 Coverage
 
-Click **Coverage + rules**. The level tiles are the same four grades as the dashboard matrix, with a sentence for each.
+Click **Detection rules**, then the **Coverage** tab. The level tiles are the same four grades as the dashboard matrix, with a sentence for each.
 
 Click one green cell and one that is not validated. The detail names the proving scenarios, or says there are none. A mapped technique adds one sentence on why the labeled traffic does not prove it (a scan that probes and never exploits is mapped to exploitation, not validated). Each rule row opens that rule's panel with its noise-lab result and live alerts.
 

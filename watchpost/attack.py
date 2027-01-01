@@ -1,4 +1,5 @@
-"""A small, static MITRE ATT&CK (Enterprise) subset: only the techniques Watchpost rules map to.
+"""A small, static MITRE ATT&CK (Enterprise) subset: the techniques Watchpost rules map to, and the ones
+asked to be tracked (attack_links.REQUESTED).
 
 No network fetch. Names and tactic assignments follow ATT&CK Enterprise; where ATT&CK lists a
 technique under several tactics, the tactic here is the one that best describes what the rule sees.
@@ -28,8 +29,13 @@ TECHNIQUES = {
     "T1595.002": ("Active Scanning: Vulnerability Scanning", "Reconnaissance"),
     "T1595.003": ("Active Scanning: Wordlist Scanning", "Reconnaissance"),
     "T1190": ("Exploit Public-Facing Application", "Initial Access"),
+    "T1189": ("Drive-by Compromise", "Initial Access"),
+    "T1195": ("Supply Chain Compromise", "Initial Access"),
     "T1059.004": ("Command and Scripting Interpreter: Unix Shell", "Execution"),
+    "T1059": ("Command and Scripting Interpreter", "Execution"),
     "T1505.003": ("Server Software Component: Web Shell", "Persistence"),
+    "T1053": ("Scheduled Task/Job", "Persistence"),
+    "T1543": ("Create or Modify System Process", "Persistence"),
     "T1499": ("Endpoint Denial of Service", "Impact"),
     "T1499.002": ("Endpoint Denial of Service: Service Exhaustion Flood", "Impact"),
     "T1133": ("External Remote Services", "Initial Access"),
@@ -41,26 +47,48 @@ TECHNIQUES = {
     "T1136.001": ("Create Account: Local Account", "Persistence"),
     "T1136.003": ("Create Account: Cloud Account", "Persistence"),
     "T1548.003": ("Abuse Elevation Control Mechanism: Sudo and Sudo Caching", "Privilege Escalation"),
+    "T1027": ("Obfuscated Files or Information", "Stealth"),
+    "T1036": ("Masquerading", "Stealth"),
+    "T1055": ("Process Injection", "Stealth"),
+    "T1070": ("Indicator Removal", "Stealth"),
     "T1685": ("Disable or Modify Tools", "Defense Impairment"),
     "T1685.002": ("Disable or Modify Tools: Disable or Modify Cloud Log", "Defense Impairment"),
+    "T1686": ("Disable or Modify System Firewall", "Defense Impairment"),
     "T1110": ("Brute Force", "Credential Access"),
     "T1110.001": ("Brute Force: Password Guessing", "Credential Access"),
     "T1110.003": ("Brute Force: Password Spraying", "Credential Access"),
     "T1552.005": ("Unsecured Credentials: Cloud Instance Metadata API", "Credential Access"),
+    "T1110.004": ("Brute Force: Credential Stuffing", "Credential Access"),
+    "T1552.001": ("Unsecured Credentials: Credentials In Files", "Credential Access"),
+    "T1552.004": ("Unsecured Credentials: Private Keys", "Credential Access"),
+    "T1557": ("Adversary-in-the-Middle", "Credential Access"),
     "T1046": ("Network Service Discovery", "Discovery"),
+    "T1021": ("Remote Services", "Lateral Movement"),
+    "T1550": ("Use Alternate Authentication Material", "Lateral Movement"),
+    "T1570": ("Lateral Tool Transfer", "Lateral Movement"),
+    "T1018": ("Remote System Discovery", "Discovery"),
+    "T1049": ("System Network Connections Discovery", "Discovery"),
+    "T1083": ("File and Directory Discovery", "Discovery"),
     "T1005": ("Data from Local System", "Collection"),
     "T1119": ("Automated Collection", "Collection"),
     "T1530": ("Data from Cloud Storage", "Collection"),
+    "T1213": ("Data from Information Repositories", "Collection"),
     "T1071.001": ("Application Layer Protocol: Web Protocols", "Command and Control"),
+    "T1105": ("Ingress Tool Transfer", "Command and Control"),
     "T1048": ("Exfiltration Over Alternative Protocol", "Exfiltration"),
     "T1567": ("Exfiltration Over Web Service", "Exfiltration"),
     "T1567.002": ("Exfiltration Over Web Service: Exfiltration to Cloud Storage", "Exfiltration"),
+    "T1567.004": ("Exfiltration Over Web Service: Exfiltration Over Webhook", "Exfiltration"),
+    "T1041": ("Exfiltration Over C2 Channel", "Exfiltration"),
+    "T1499.003": ("Endpoint Denial of Service: Application Exhaustion Flood", "Impact"),
+    "T1499.004": ("Endpoint Denial of Service: Application or System Exploitation", "Impact"),
+    "T1565": ("Data Manipulation", "Impact"),
 }
 
 _TACTIC_ORDER = {name: i for i, (_, name) in enumerate(TACTICS)}
 
 # ATT&CK v19 revoked these. Rules and labeled scenarios still pass the old ids.
-_REVOKED = {"T1562.006": "T1685", "T1562.008": "T1685.002"}
+_REVOKED = {"T1562.001": "T1685", "T1562.004": "T1686", "T1562.006": "T1685", "T1562.008": "T1685.002"}
 
 
 def _canonical(technique_id):
@@ -265,7 +293,9 @@ def navigator_layer(cov):
         rules = ", ".join(r["id"] + ("" if r["enabled"] else " (disabled)") for r in t["rules"]) or "none"
         proof = f" Detected on synthetic scenario(s): {', '.join(t['scenarios'])}." if t["scenarios"] else ""
         why = f" {t['why']}" if t.get("why") else ""
-        return f"{t['level'].capitalize()}: {LEVEL_MEANING[t['level']]}{proof}{why} Rules: {rules}"
+        links = "".join(f" Link ({k['confidence']}, {'running' if k['active'] else k['off_reason']}): "
+                        f"{', '.join(map(str, k['ids']))}, {k['note']}." for k in t.get("links", ()))
+        return f"{t['level'].capitalize()}: {LEVEL_MEANING[t['level']]}{proof}{why} Rules: {rules}{links}"
 
     return {
         "name": "Watchpost rule coverage",

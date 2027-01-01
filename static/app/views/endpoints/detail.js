@@ -245,7 +245,7 @@ function poolPanel(e) {
 }
 
 const NO_EXCEPTION_ICON = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM5.6 5.6l12.8 12.8";
-const SCOPE_CHIPS = [["Endpoint only", "What these whitelist entries cover"], ["Rule-wide", "Set on the Rules page, not here"],
+const SCOPE_CHIPS = [["Endpoint only", "What these whitelist entries cover"], ["Rule-wide", "Set under Detection rules, not here"],
   ["Global", "Process log exclusions can apply to every server"]];
 
 function endpointExceptionsPanel(e) {

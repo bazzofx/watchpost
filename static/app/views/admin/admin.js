@@ -59,11 +59,11 @@ function usersCard(users, redraw) {
 async function admin() {
   if (viewerRedirect()) return;
   if (!can("admin")) return render(el("p", {}, "Admins only."), el("p", {}, el("a", { href: "#dashboard" }, "← Dashboard")));
-  const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"), api("/api/users"),
-    ...["/api/agents", "/api/live-feed/settings", "/api/crs"].map((path) =>
+  const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"), api("/api/users"), api("/api/settings"),
+    ...["/api/agents", "/api/live-feed/settings"].map((path) =>
       api(path).catch((e) => { if (e.status === 404) return null; throw e; }))]));  // 404: the server was not restarted after an update
   if (!result) return;
-  const [tokens, audit, inventory, chain, sessions, kept, intel, users, agents, feed, owasp] = result;
+  const [tokens, audit, inventory, chain, sessions, kept, intel, users, settings, agents, feed] = result;
   const tokenOut = el("div");
   const tokenExpired = (t) => Boolean(t.expires_at) && new Date(t.expires_at) <= new Date();
   const tokenForm = el("form", { class: "row token-form" },
@@ -121,12 +121,12 @@ async function admin() {
       { id: "intel", label: "Threat Intel", content: threatCards(intel) },
       { id: "access", label: "Access & audit", content: [
         usersCard(users, admin),
+        securitySettingsCard(settings),
         el("div", { class: "card" }, el("h2", {}, "Sign-in sessions"),
           el("p", { class: "muted" }, "Revoking a session signs that browser out on its next request. Reset two-factor access if someone loses their authenticator."),
           sessionsTable(sessions, "/api/sessions", admin, true), resetForm),
         el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
           table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] }))))] },
-      ...(owasp ? [{ id: "crs", label: "OWASP CRS", content: crsCards(owasp) }] : []),
       ...(feed ? [{ id: "ui", label: "UI", content: [liveFeedCard(feed)] }] : []),
       { id: "system", label: "System", content: [
         storyCard(),
@@ -149,6 +149,15 @@ async function admin() {
           }) }, "Load demo data"), demoOut)] },
     ], { active: adminTab, onSelect: (id) => { adminTab = id; }, label: "Administration sections", base: "admin-tab" }),
   );
+}
+
+// Changes to these are proposals an admin approves under Detection rules, Changes.
+function securitySettingsCard(settings) {
+  return el("div", { class: "card" }, el("h2", {}, "Security settings"),
+    table(["Setting", "Value", "Allowed", "Last changed", ""], settings.map((s) => ({ cells: [
+      el("span", {}, el("code", {}, s.key), el("div", { class: "muted" }, s.description)), s.value, `${s.min}–${s.max}`,
+      `${fmtTime(s.updated_at)} by ${s.updated_by ?? "—"}`,
+      el("button", { class: "ghost", onclick: () => settingDialog(s, admin) }, "Propose…")] }))));
 }
 
 // The dashboard globe: whether it turns, HQ's place, and the streams of log traffic that flow to it.

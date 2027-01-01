@@ -28,14 +28,14 @@ A match is an **attempt**. It does not show that the attack worked.
 
 ## Turning it on
 
-**Administration → OWASP CRS → Turn on.** Then:
+**Detection rules → OWASP CRS → Turn on** (admins). Then:
 
 - **Paranoia level** 1 to 4. Level 1 has the fewest false positives.
 - **Per server:** stop checking a server that already runs CRS itself, such as nginx with ModSecurity. The list shows only log sources that have sent web requests, plus any you have turned off, so it is empty until a web log arrives.
-- **Rules:** filter by CRS ID, category or what the rule sees. Each row shows the ATT&CK technique, how confident that mapping is, and the matches. Turning one rule off is a change request that an admin approves under Coverage + rules.
+- **Rules:** filter by CRS ID, category or what the rule sees. Each row shows the ATT&CK technique, how confident that mapping is, and the matches. Turning one rule off is a change request that an admin approves under Changes.
 - **Scan stored events** checks requests uploaded before CRS was on, or skipped for time (the newest 20,000 without a match).
 
-One alert rule per category (`crs_sqli`, `crs_xss`, `crs_rce`, ...) appears under Coverage + rules once CRS has been turned on. It alerts when one request's anomaly score in that category reaches `score_threshold` (5).
+One alert rule per category (`crs_sqli`, `crs_xss`, `crs_rce`, ...) appears under the Rules tab once CRS has been turned on. It alerts when one request's anomaly score in that category reaches `score_threshold` (5).
 
 ## Limits during floods
 

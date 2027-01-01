@@ -5,7 +5,7 @@ function assetsCard(inv) {
   const proposed = (c) => el("div", { class: "pending-note st-pending" }, `Proposed: ${assetChangeText(c)} (pending review, `, el("a", { href: "#rules" }, `change #${c.id}`), ")");
   // A delete always needs approval: it is proposed with a reason, never applied from here.
   const remove = (a) => {
-    const reason = prompt(`Deleting "${a.name}" needs approval (on the Rules page). Reason for the change request:`);
+    const reason = prompt(`Deleting "${a.name}" needs approval (under Detection rules). Reason for the change request:`);
     if (reason === null) return;
     guarded(async () => {
       const r = await api(`/api/assets/${a.id}/proposals`, { method: "POST", body: { delete: true, reason } });
@@ -17,7 +17,7 @@ function assetsCard(inv) {
     el("p", { class: "muted" }, "Give systems a weight of importance and tag the ones that process sensitive data. Alerts whose evidence touches a ",
       el("strong", {}, "high"), " asset gain one severity level, a ", el("strong", {}, "critical"), " asset two, and any sensitive-data tag one more (capped at two, never past critical). The rule's own severity stays visible on the alert. Changing the inventory re-weighs open alerts at once."),
     el("p", { class: "muted" }, "Edits that could lower alert severity (lower criticality, remove a tag or address, rename, delete, or claim another asset's address) are proposals until an ",
-      el("strong", {}, "admin"), " approves them under Coverage + rules. Everything else applies at once. Both are audited."),
+      el("strong", {}, "admin"), " approves them under Detection rules. Everything else applies at once. Both are audited."),
     el("div", { class: "row" }, el("button", { onclick: () => assetDialog(inv) }, "Add asset")),
     pending.filter((c) => c.kind === "asset_add").map(proposed),
     table(["Asset", "Kind", "Criticality", "Sensitive data", "Addresses", "Owner", "Updated", ""], inv.assets.map((a) => ({ cells: [

@@ -122,8 +122,9 @@ def store_batch(conn, events, rejections, source, fmt, submitted_by, synthetic=F
     owasp.evaluate(events)  # before the transaction: checking must not hold the database locked
     repeats = aggregation.Screen(conn, source, synthetic, owasp)
     with transaction(conn):
+        loaded = screen.load()
         fresh = _new_events(conn, events, screen)
-        rows = repeats.apply(screen.load().apply(fresh))
+        rows = repeats.apply(loaded.apply(fresh))
         conn.executemany(
             f"INSERT INTO events(ingested_at, synthetic, batch_id, {', '.join(EVENT_COLUMNS)})"
             f" VALUES (?, ?, ?, {', '.join('?' for _ in EVENT_COLUMNS)})",

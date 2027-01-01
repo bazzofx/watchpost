@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.helpers import app_source
-from watchpost import attack, engine, geo, improve, incidents, rules, sigma, simulate
+from watchpost import attack, attack_links, engine, geo, improve, incidents, rules, sigma, simulate
 from watchpost.db import connect, init_schema, now_iso
 
 
@@ -20,8 +20,8 @@ class CatalogTests(unittest.TestCase):
 
     def test_catalog_only_holds_used_techniques(self):
         used = {t["id"] for r in rules.DEFAULT_RULES for t in r["techniques"]}
-        self.assertEqual(set(attack.TECHNIQUES), used)
-        self.assertTrue(15 <= len(attack.TECHNIQUES) <= 40)
+        self.assertEqual(set(attack.TECHNIQUES), used | set(attack_links.REQUESTED))
+        self.assertTrue(15 <= len(attack.TECHNIQUES) <= 70)
         with self.assertRaises(KeyError):
             attack.technique("T9999")
 
@@ -182,7 +182,8 @@ class ScenarioTechniqueTests(unittest.TestCase):
         levels = {t["id"]: t["level"] for t in result["techniques"]}
         by_id = {t["id"]: t for t in result["techniques"]}
         # web_scan probes and injects but never exploits; port_sweep hits one host, not IP blocks.
-        self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, set())
+        unproven = set(attack_links.REQUESTED) - {"T1685"}  # tracked on request; no rule of their own
+        self.assertEqual({i for i, lvl in levels.items() if lvl != "validated"}, unproven)
         self.assertEqual(by_id["T1190"]["scenarios"], ["web_app_exploit", "web_modern_exploits"])
         self.assertEqual(by_id["T1595.001"]["scenarios"], ["ip_block_scan"])
         # Without the two scenarios that prove them, both fall back to mapped and say why.
@@ -191,7 +192,8 @@ class ScenarioTechniqueTests(unittest.TestCase):
         result = attack.evidence(attack.coverage(engine.load_rules(conn, enabled_only=False), {}),
                                  improve.noise_lab(conn)["rules"], partial)
         by_id = {t["id"]: t for t in result["techniques"]}
-        self.assertEqual({i for i, t in by_id.items() if t["level"] != "validated"}, {"T1190", "T1059.004", "T1595.001"})
+        self.assertEqual({i for i, t in by_id.items() if t["level"] != "validated"} - unproven,
+                         {"T1190", "T1059.004", "T1595.001"})
         self.assertIn("web_scanner detects web_scan, which probes and injects but never exploits",
                       by_id["T1190"]["why"])
         self.assertEqual(by_id["T1595.001"]["why"],
@@ -203,9 +205,9 @@ class ScenarioTechniqueTests(unittest.TestCase):
         layer = {t["techniqueID"]: t for t in attack.navigator_layer(result)["techniques"]}
         self.assertIn(by_id["T1190"]["why"], layer["T1190"]["comment"])
         self.assertNotIn("never exploits", layer["T1110"]["comment"])
-        self.assertEqual(len(attack.TECHNIQUES), 31)
+        self.assertEqual(len(attack.TECHNIQUES), 31 + len(unproven))
         self.assertEqual(result["summary"]["levels"],
-                         {"validated": len(attack.TECHNIQUES) - 3, "mapped": 3, "disabled": 0, "gap": 0})
+                         {"validated": 28, "mapped": 3, "disabled": 0, "gap": len(unproven)})
         # (still the partial result) Each of those rules proves its technique with its own scenario, not by borrowing another rule's.
         self.assertEqual(by_id["T1685.002"]["scenarios"], ["logging_disabled"])
         self.assertEqual({r["id"]: r["proves"] for r in by_id["T1685.002"]["rules"]},

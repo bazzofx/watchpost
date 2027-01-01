@@ -594,7 +594,7 @@ process.stdout.write(JSON.stringify({expression}));
         chunk = self.source[start:self.source.index("\n  applyView()")]
         self.assertIn("layoutHidesMatrix(this.layout)", chunk)
         self.assertIn('id: "coverage-chip"', chunk)
-        self.assertIn('href: "#matrix"', chunk)
+        self.assertIn('href: "#matrix/coverage"', chunk)
         self.assertIn("coverageChipLabel(this.coverage)", chunk)
         matrix = self.source[self.source.index("renderMatrix()"):self.source.index("// --- incident board")]
         self.assertIn("coverageChipLabel(this.coverage)", matrix)

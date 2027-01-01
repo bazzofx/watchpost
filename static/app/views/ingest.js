@@ -2,7 +2,7 @@
 // ---------- ingest ----------
 const tacticClass = (tactic) => `tactic-${tactic.toLowerCase().replace(/[^a-z]+/g, "-")}`;
 
-// The techniques a scenario proves, as listed under Coverage + rules. An attack that proves none
+// The techniques a scenario proves, as listed under Detection rules. An attack that proves none
 // (its rule is disabled or missed it) falls back to what its expected rules map.
 function scenarioTechniques(s, cov) {
   if (!cov || !s.malicious) return [];
@@ -24,12 +24,12 @@ function scenarioCard(s, cov, severities, pick) {
         : el("span", { class: "scn-tag scn-quiet" }, "no alerts")),
     techs.length ? el("div", { class: "scn-tags" }, el("span", { class: "scn-label" }, "ATT&CK"),
       techs.map((t) => el("a", { class: `scn-tag scn-ttp ${tacticClass(t.tactic)}`, href: `#matrix/${t.id}`,
-        title: `${t.tactic}: ${t.name}${t.proven ? "" : " (mapped by the rule, not proven)"}. Open in Coverage + rules.` },
+        title: `${t.tactic}: ${t.name}${t.proven ? "" : " (mapped by the rule, not proven)"}. Open in Detection rules.` },
         el("b", {}, t.id), " ", t.name.split(": ").pop()))) : null);
 }
 
 async function ingest() {
-  // Coverage and rules only colour and link the tags, so the page still works without them.
+  // The rules data only colours and link the tags, so the page still works without them.
   const resultData = await readView("ingest", () => Promise.all([api("/api/ingest/batches"), api("/api/demo/scenarios"),
     api("/api/attack/coverage").catch(() => null), api("/api/rules").catch(() => [])]));
   if (!resultData) return;

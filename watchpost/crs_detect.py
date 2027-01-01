@@ -55,7 +55,7 @@ def rule_id(category):
 
 
 def is_crs(identifier):
-    return identifier.startswith(PREFIX) and identifier[len(PREFIX):] in CATEGORIES
+    return isinstance(identifier, str) and identifier.startswith(PREFIX) and identifier[len(PREFIX):] in CATEGORIES
 
 
 def validate_params(params):
@@ -325,6 +325,8 @@ def attack_of(rule):
 
 def overview(conn):
     """Settings, every CRS detection rule with whether it runs here and why not, and the servers."""
+    from .attack_links import for_crs_rule
+
     engine = crs.engine()
     settings = load_settings(conn)
     disabled = disabled_ids(conn)
@@ -338,6 +340,7 @@ def overview(conn):
         rules.append({"id": rule.id, "msg": rule.msg, "category": rule.category, "file": rule.file,
                       "paranoia": rule.paranoia, "severity": rule.severity, "status": rule.status,
                       "reason": rule.reason, "techniques": mapped, "confidence": confidence, "rationale": why,
+                      "related": for_crs_rule(rule.id, rule.category),
                       "enabled": rule.id not in disabled, "matches": counts.get(rule.id, 0)})
     since = iso(parse_iso(now_iso()) - timedelta(days=1))
     skipped = conn.execute("SELECT COALESCE(SUM(crs_skipped), 0) FROM ingest_batches WHERE created_at >= ?",

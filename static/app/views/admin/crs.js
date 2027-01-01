@@ -10,13 +10,14 @@ function crsCards(data) {
   const save = (change, done) => guarded(async () => {
     await api("/api/crs", { method: "POST", body: change });
     toast(done);
-    admin();
+    rules();
   });
   const runs = data.rules.filter((r) => r.status !== "unsupported").length;
   const full = data.rules.filter((r) => r.status === "full").length;
 
   const paranoia = el("select", { name: "paranoia" }, [1, 2, 3, 4].map((n) => el("option", { value: n }, `${n}${n === 1 ? " (fewest false positives)" : ""}`)));
   paranoia.value = settings.paranoia;
+  paranoia.disabled = !can("admin");
   paranoia.addEventListener("change", () => save({ paranoia: Number(paranoia.value) }, `Paranoia level ${paranoia.value}`));
 
   const scanOut = el("p", { class: "muted" });
@@ -37,12 +38,12 @@ function crsCards(data) {
       el("a", { href: data.rules_url, target: "_blank", rel: "noopener noreferrer" }, "Rule source")),
     el("p", { class: "muted" }, "Checks each web request as it is uploaded, on its URL, User-Agent and Referer only. Access logs have no request body, cookies or other headers, so attacks sent there are not seen. A match is an attempt, not proof it worked. These rules are separate from Watchpost's own web rules, which stay on."),
     el("div", { class: "row" },
-      el("button", { class: settings.enabled ? "danger" : "", onclick: () => {
+      !can("admin") ? null : el("button", { class: settings.enabled ? "danger" : "", onclick: () => {
         if (settings.enabled && !confirm("Turn OWASP CRS off? New web requests will not be checked against it.")) return;
         save({ enabled: !settings.enabled }, settings.enabled ? "OWASP CRS off" : "OWASP CRS on");
       } }, settings.enabled ? "Turn off" : "Turn on"),
       el("label", {}, "Paranoia level", paranoia),
-      scanButton),
+      can("admin") ? scanButton : null),
     scanOut,
     data.skipped_24h ? el("p", {}, pill("attention", "st-degraded"), ` ${data.skipped_24h} requests uploaded in the last 24 hours were stored but not checked (time limit or error). Scan stored events to check them.`) : null);
 
@@ -52,7 +53,7 @@ function crsCards(data) {
     table(["Web log source", "Checked", ""], data.servers.map((name) => ({ cells: [
       name,
       off.has(name) ? pill("off", "st-degraded") : pill("on", "st-ok"),
-      el("button", { class: "ghost", "aria-label": `${off.has(name) ? "Check" : "Stop checking"} ${name}`, onclick: () => {
+      !can("admin") ? "" : el("button", { class: "ghost", "aria-label": `${off.has(name) ? "Check" : "Stop checking"} ${name}`, onclick: () => {
         const next = off.has(name) ? settings.off_for.filter((n) => n !== name) : [...settings.off_for, name];
         save({ off_for: next }, `${name}: CRS ${off.has(name) ? "on" : "off"}`);
       } }, off.has(name) ? "Check" : "Stop checking")] })), null, null, "No web logs yet."));
@@ -64,7 +65,7 @@ function crsCards(data) {
 function crsToggle(data, rule) {
   const category = data.categories.find((c) => c.category === rule.category);
   const off = data.rules.filter((r) => r.category === rule.category && !r.enabled).map((r) => r.id);
-  const reason = prompt(`${rule.enabled ? "Disabling" : "Enabling"} CRS rule ${rule.id} needs approval (on the Rules page). Reason:`);
+  const reason = prompt(`${rule.enabled ? "Disabling" : "Enabling"} CRS rule ${rule.id} needs approval (under Changes). Reason:`);
   if (reason === null) return;
   guarded(async () => {
     const disabled_ids = rule.enabled ? [...off, rule.id] : off.filter((id) => id !== rule.id);
@@ -90,7 +91,7 @@ function crsRulesCard(data) {
     const shown = data.rules.filter((r) =>
       (!crsFilter.category || r.category === crsFilter.category)
       && (crsFilter.status === "all" || (crsFilter.status === "loaded" ? r.status !== "unsupported" : r.status === crsFilter.status))
-      && (!words || `${r.id} ${r.msg} ${r.techniques.map((t) => t.id).join(" ")}`.toLowerCase().includes(words)));
+      && (!words || `${r.id} ${r.msg} ${[...r.techniques, ...r.related].map((t) => t.id).join(" ")}`.toLowerCase().includes(words)));
     body.replaceChildren(
       el("p", { class: "muted" }, `${shown.length} rules${shown.length > CRS_ROWS ? `, showing the first ${CRS_ROWS}; filter by ID to find one` : ""}.`),
       table(["CRS ID", "Description", "Category", "Paranoia", "Sees", "ATT&CK", "Matches", "Rule"], shown.slice(0, CRS_ROWS).map((r) => ({ cells: [
@@ -102,8 +103,10 @@ function crsRulesCard(data) {
         r.techniques.length
           ? el("span", { title: `${r.confidence} confidence: ${r.rationale}` }, r.techniques.map(technique), ` ${r.confidence}`)
           : el("span", { class: "muted", title: r.rationale }, "none"),
+        r.related.length ? el("div", { class: "muted", title: "Looser links shown on the Coverage tab; not put on alerts" },
+          "also ", r.related.map(technique)) : null,
         r.matches ? el("button", { class: "ghost", "aria-label": `Show requests matched by ${r.id}`, onclick: () => showMatches(r) }, String(r.matches)) : { num: 0 },
-        r.status === "unsupported" ? "—" : data.settings.enabled
+        r.status === "unsupported" ? "—" : data.settings.enabled && can("analyst")
           ? el("button", { class: "ghost", "aria-label": `${r.enabled ? "Disable" : "Enable"} rule ${r.id}`, onclick: () => crsToggle(data, r) }, r.enabled ? "on" : "off")
           : (r.enabled ? "on" : "off")] })), null, null, "No rule matches the filter."));
   };

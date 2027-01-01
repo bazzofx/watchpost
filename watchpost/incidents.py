@@ -5,6 +5,7 @@ import re
 from itertools import chain
 
 from . import assets, attack, correlate, improve, search_rules, sigma, simulate
+from . import attack_links
 from .db import audit, now_iso, row_to_dict, transaction
 from .engine import load_rules
 from .normalize import SEVERITIES
@@ -262,9 +263,11 @@ def update_status(conn, incident_id, actor, status, note=None):
 def coverage(conn):
     hits = {r["rule_id"]: r["count"] for r in conn.execute(
         "SELECT rule_id, COUNT(*) AS count FROM alerts GROUP BY rule_id")}
-    cov = attack.coverage(load_rules(conn, enabled_only=False), hits)
+    rules = load_rules(conn, enabled_only=False)
+    cov = attack.coverage(rules, hits)
     # Imported Sigma rules and promoted searches are proved by their own labeled sample, never by the built-in
     # scenarios.
-    return attack.evidence(cov, improve.cached_noise_lab(conn)["rules"],
-                           {**simulate.SCENARIOS, **sigma.sample_scenarios(conn),
-                            **search_rules.sample_scenarios(conn)})
+    graded = attack.evidence(cov, improve.cached_noise_lab(conn)["rules"],
+                             {**simulate.SCENARIOS, **sigma.sample_scenarios(conn),
+                              **search_rules.sample_scenarios(conn)})
+    return attack_links.add(conn, graded, rules)

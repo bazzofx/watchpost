@@ -119,6 +119,16 @@ function matrixPanel({ cov, list, changes, changeRow, exceptions, suppressionWin
       list.length ? smokeRunner(list.map((s) => s.name), `Smoke test (${list.length})`) : null);
   };
 
+  // Looser links (OWASP CRS, or a rule that can show a sign of it). They never count as covered.
+  const linkName = (k) => k.kind === "crs_rules" ? `CRS ${k.ids.join(", ")}`
+    : k.kind === "crs_categories" ? `All CRS ${k.ids.join(", ")} rules` : k.ids.join(", ");
+  const linkPanel = (t) => [
+    t.priority ? el("p", { class: "muted" }, `Priority: ${t.priority}. To detect it properly Watchpost needs ${t.needs}.`) : null,
+    t.links.length ? el("h3", {}, `Looser links (${t.links.length})`) : null,
+    t.links.length ? el("ul", { class: "cov-links" }, t.links.map((k) => el("li", {},
+      el("code", {}, linkName(k)), ` ${k.confidence} confidence: ${k.note}. `,
+      k.active ? pill("running", "st-ok") : el("span", { class: "muted" }, `Not running: ${k.off_reason}.`)))) : null];
+
   const show = (t) => {
     matrixTech = t.id;
     cells.forEach((b, id) => b.setAttribute("aria-pressed", String(id === t.id)));
@@ -129,6 +139,7 @@ function matrixPanel({ cov, list, changes, changeRow, exceptions, suppressionWin
       el("h3", {}, `Rules (${t.rules.length})`),
       t.rules.length ? el("div", { class: "rd-list" }, t.rules.map((r) => ruleRow(r, r.hits)))
         : el("p", { class: "muted" }, "No rule maps to this technique."),
+      ...linkPanel(t),
       labPanel(t)].filter(Boolean));
   };
 
@@ -142,7 +153,7 @@ function matrixPanel({ cov, list, changes, changeRow, exceptions, suppressionWin
           "aria-label": `${t.id} ${t.name}: ${LEVEL_WORD[t.level]}, ${t.rules.length} rule(s), ${t.hits} alert(s)`,
           onclick: () => { show(t); detail.scrollIntoView({ block: "nearest" }); } },
         el("b", {}, t.id), el("span", {}, t.name.split(": ").pop()),
-        el("small", {}, LEVEL_WORD[t.level], ` · ${t.rules.length} rule(s)`, t.hits ? ` · ${t.hits} alerts` : "", waiting ? ` · ${waiting} pending` : ""));
+        el("small", {}, LEVEL_WORD[t.level], ` · ${t.rules.length} rule(s)`, t.links.length ? ` · ${t.links.length} link(s)` : "", t.hits ? ` · ${t.hits} alerts` : "", waiting ? ` · ${waiting} pending` : ""));
         cells.set(t.id, b);
         return b;
       })));

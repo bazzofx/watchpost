@@ -169,7 +169,7 @@ body:not(.authed) #view:empty { display: none; }
   .tabs button { min-height: 44px; padding: 8px 14px; }
 }
 
-/* Rules-tab search box and its live match count (Coverage + rules > Rules). */
+/* Rules-tab search box and its live match count (Detection rules > Rules). */
 .rules-search .row { align-items: end; }
 .rule-filter-count { margin: 10px 0 0; font-size: 12px; }
 .rules-list .card[hidden] { display: none; }
@@ -692,7 +692,7 @@ fieldset.token-caps { border: 0; margin: 0; padding: 0; min-width: 0; }
 .token-caps legend { padding: 0; line-height: 18px; color: var(--ink-2, var(--muted)); }
 .token-caps > div { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; box-sizing: border-box; min-height: 36px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: rgb(9 11 14); }
 .token-caps label { flex-direction: row; align-items: center; gap: 4px; margin: 0; }
-/* Asset change requests: pending note on the inventory card, before/after diff under Coverage + rules */
+/* Asset change requests: pending note on the inventory card, before/after diff under Detection rules */
 .pending-note { font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
 .diff .before { text-decoration: line-through; color: var(--muted); } .diff .after { font-weight: 600; }
 .diff { min-width: 12em; }
@@ -721,7 +721,7 @@ fieldset.token-caps { border: 0; margin: 0; padding: 0; min-width: 0; }
 .rule-card[open] > summary .rule-name::before { transform: rotate(90deg); }
 .rule-card[open] > summary { margin-bottom: 12px; }
 
-/* Coverage + rules: rule rows and the panel that slides in from the right. */
+/* Detection rules: rule rows and the panel that slides in from the right. */
 .toasts { z-index: 50; }
 .rd-list { display: grid; gap: 8px; }
 .rd-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; white-space: normal; }

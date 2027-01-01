@@ -2,9 +2,21 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: 27 more ATT&CK techniques, linked to OWASP CRS
+
+- Coverage tracks 27 more techniques (58 in all). Looser links show which OWASP CRS rules and built-in rules can
+  show a sign of them, with a confidence. Links are not put on alerts and never count as covered, so the covered
+  share drops. No new detection is added. T1562.001 and T1562.004 are recorded as T1685 and T1686.
+
+## Unreleased: one Detection rules page
+
+- **Detection rules** in the menu replaces **Noise lab** and **Coverage + rules**, with tabs Rules, Coverage, OWASP CRS,
+  Changes, Exceptions and Noise lab. Old links still open the right tab. OWASP CRS moved here from Admin; Security
+  settings moved to **Admin → Access & audit**, so they are now visible to admins only. Refresh the browser.
+
 ## Unreleased: OWASP Core Rule Set detection (off by default)
 
-- **Administration → OWASP CRS** checks web requests against CRS 4.32.0 on their URL, User-Agent and Referer (not
+- **OWASP CRS** checks web requests against CRS 4.32.0 on their URL, User-Agent and Referer (not
   bodies or cookies): 30 request rules in full, 196 partially, 63 not at all. Original CRS IDs, per-server switch,
   paranoia level, per-rule disable through change approval, ATT&CK mapping and a scan of stored events.
 - Eleven `crs_*` alert rules, added the first time CRS is turned on. Existing rules and stored events are unchanged.

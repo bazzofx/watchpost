@@ -10,10 +10,10 @@ person is needed).
 
 **How to access**
 
-Open **Rules & review → Security settings** tab. (In the **Detection** group
-or `#rules`.)
+Open **Admin → Access & audit** and find the **Security settings** card (admins
+only).
 
-## What is on the tab
+## What is on the card
 
 A table of settings, each showing its **key**, a description, its current
 **Value**, the **Allowed** range, and **Last changed** (time and by whom). An
@@ -64,4 +64,4 @@ identifies people. Analyst and admin responses are never masked.
 ## Troubleshooting
 
 - **I changed a setting but it did nothing** — it was probably still a pending
-  change request; approve it under **Rules & review → Change requests**.
+  change request; approve it under **Detection rules → Changes**.

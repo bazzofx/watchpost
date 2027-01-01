@@ -173,7 +173,7 @@ async function alertDetail(id) {
     el("p", {}, a.explanation),
     el("p", { class: "iw-rule-name" }, "Rule: ",
       el("a", { class: "alert-rule-link", href: `#rules/${encodeURIComponent(a.rule_id)}`,
-        title: "Open this rule in Coverage + rules to edit" }, a.rule?.name ?? a.rule_id), ` (v${a.rule_version})`),
+        title: "Open this rule in Detection rules to edit" }, a.rule?.name ?? a.rule_id), ` (v${a.rule_version})`),
     why);
   // The threat banner and "Why this fired" fold away together, leaving the arrow, to give the attack chain room.
   const summaryBody = el("div", { class: "iw-summary-body" }, threatBanner(a), whyPanel);

@@ -16,7 +16,8 @@ inside a precision chart — it lists them.
 
 **How to access**
 
-Click **Noise lab** in the **Detection** group.
+Click **Detection rules** in the **Detection** group, then the **Noise lab** tab
+(or open `#noise`).
 
 ## Interface Overview
 
@@ -55,7 +56,7 @@ Click **Noise lab** in the **Detection** group.
 
 ## How to Use
 
-1. Open **Noise lab** and read the summary strip.
+1. Open **Detection rules → Noise lab** and read the summary strip.
 2. Scan the per-rule verdicts. Note any **Noisy** or **Blind** rule.
 3. Open that rule's card to see which benign scenarios fired and why.
 4. As an analyst/admin, press **Smoke test (N)** to replay the rule's labeled

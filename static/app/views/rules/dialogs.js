@@ -51,7 +51,7 @@ function suppressionWindowDialog(rule) {
   openModal();
 }
 
-function settingDialog(s) {
+function settingDialog(s, redraw) {
   const form = el("form", {},
     el("h2", {}, `Propose: ${s.key}`), el("p", { class: "muted" }, s.description),
     el("label", {}, `New value (${s.min}–${s.max})`, el("input", { name: "value", type: "number", min: s.min, max: s.max, value: s.value, required: true })),
@@ -63,7 +63,7 @@ function settingDialog(s) {
     const f = new FormData(form);
     try {
       await api(`/api/settings/${s.key}/proposals`, { method: "POST", body: { value: Number(f.get("value")), reason: f.get("reason") } });
-      $("#modal").close(); toast("Proposal submitted; an admin must approve it"); rules();
+      $("#modal").close(); toast("Proposal submitted; an admin must approve it"); redraw();
     } catch (e) { $("#setting-error").textContent = e.message; }
   });
   $("#modal-body").replaceChildren(form);
