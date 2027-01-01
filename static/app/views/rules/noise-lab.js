@@ -27,8 +27,27 @@ function tokenList(list) {
   return el("span", { class: "tokens" }, list.map((n) => el("code", {}, n)));
 }
 
+// Line drawings for the Noise lab. `el` builds HTML elements only, so SVG needs its own namespace.
+function noiseSvg(cls, viewBox, paths) {
+  const ns = "http://www.w3.org/2000/svg";
+  const node = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({ class: cls, viewBox, fill: "none", "aria-hidden": "true", focusable: "false" })) node.setAttribute(k, v);
+  for (const [d, tone] of paths) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    if (tone) path.setAttribute("class", tone);
+    node.append(path);
+  }
+  return node;
+}
+
+// Recall or precision: a percentage beside eight bars. A missing score fills none.
 function noiseStat(cls, label, value) {
-  return el("div", { class: `nr-stat ${cls}` }, el("span", {}, label), el("b", {}, value));
+  const filled = value === null || value === undefined ? 0 : Math.round(value * 8);
+  return el("span", { class: `nr-stat ${cls}` }, el("span", {}, label),
+    el("span", { class: "nr-meter" }, el("b", {}, pct(value)),
+      el("span", { class: "nr-bars", "aria-hidden": "true" },
+        Array.from({ length: 8 }, (_, i) => el("i", { class: i < filled ? "on" : null })))));
 }
 
 // Three counts and a pass/fail word. Null when the payload has no strip, so the page still renders.
@@ -49,21 +68,43 @@ function noiseStripFacts(strip) {
   };
 }
 
-function noiseStripStat(label, value, title) {
-  return el("div", { class: "lab-fig", title: title || null }, el("b", {}, value), el("span", {}, label));
+function noiseStripStat(label, value, title, ...extra) {
+  return el("div", { class: "lab-fig", title: title || null }, el("b", {}, value), el("span", {}, label), ...extra);
 }
 
+function noiseBar(part, whole, tone) {
+  const share = whole > 0 ? Math.min(100, Math.round((part / whole) * 100)) : 0;
+  return el("div", { class: `lab-bar ${tone}`, "aria-hidden": "true" }, el("i", { style: { width: `${share}%` } }));
+}
+
+// The summary banner: title, three figures, a signal drawing and what the figures mean.
 function noiseStrip(strip) {
   const facts = noiseStripFacts(strip);
   if (!facts) return null;
   const pass = facts.verdict === "pass";
+  const attacks = strip.attacks || 0;
+  const recall = attacks ? pct(strip.detected_attacks / attacks) : "—";
   return el("div", { id: "noise-strip", class: `lab-strip ${pass ? "lab-pass" : "lab-fail"}`, role: "status" },
-    pill(facts.verdict, pass ? "st-ok" : "st-failing"),
-    noiseStripStat("Scenarios", facts.scenarios, "Scenarios in this run"),
-    noiseStripStat("Detected attacks", facts.detected,
-      facts.missed.length ? `Missed: ${facts.missed.join(", ")}` : "Every labeled attack was detected"),
-    noiseStripStat("False positives", facts.falsePositives,
-      facts.fired.length ? facts.fired.join(", ") : "No benign scenario fired"));
+    el("div", { class: "lab-title" },
+      el("h2", {}, "Noise Lab Summary"),
+      el("p", {}, "Continuous tuning & look-alike testing environment"),
+      pill(facts.verdict, pass ? "st-ok" : "st-failing")),
+    el("div", { class: "lab-figs" },
+      noiseStripStat("Scenarios", facts.scenarios, "Scenarios in this run",
+        el("small", {}, "Total test scenarios run"),
+        noiseSvg("lab-pulse", "0 0 64 36", [["M2 18H10L14 10L18 26L23 6L28 30L33 12L38 22L43 16L47 20H62"]])),
+      noiseStripStat("Detected attacks", facts.detected,
+        facts.missed.length ? `Missed: ${facts.missed.join(", ")}` : "Every labeled attack was detected",
+        el("div", { class: "lab-rate" }, el("b", {}, recall), el("span", {}, "Recall")),
+        noiseBar(strip.detected_attacks, attacks, "lab-bar-ok")),
+      noiseStripStat("False positives", facts.falsePositives,
+        facts.fired.length ? facts.fired.join(", ") : "No benign scenario fired",
+        noiseSvg("lab-warn", "0 0 24 24", [["M12 9v3.75m0 3.75h.008M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"]]),
+        noiseBar(strip.false_positives, strip.scenarios - attacks, "lab-bar-warn"))),
+    noiseSvg("lab-wave", "0 0 220 72", [
+      ["M0 36H220", "axis"],
+      ["M0 36Q14 28 28 36T56 36T84 22T112 48T140 24T168 42T196 34T220 36", "noise"],
+      ["M0 36H36L46 31L54 42L64 25L74 47L84 18L94 56L104 8L114 64L124 14L134 52L144 26L154 44L164 32L174 39L184 36H220", "signal"]]));
 }
 
 // Malicious scenario names each rule is expected to prove. Built once per view from the
@@ -186,28 +227,103 @@ function smokeRunner(names, label) {
 
 const scenarioKind = (s) => (s.malicious ? "Attack" : s.lookalike_of ? "Look-alike" : "Normal activity");
 
+// Rows left open and the toolbar choices, kept across the re-render that follows a smoke test.
+// Null until the first render, which opens the first noisy rule.
+let noiseOpen = null;
+const noiseFilter = { q: "", status: "all", type: "all" };
+const noiseKind = (r) => (!r ? "builtin" : r.sigma ? "sigma" : r.search ? "search" : "builtin");
+const NOISE_KIND_LABELS = { builtin: "Built-in", sigma: "Sigma", search: "Saved search" };
+const noiseTitle = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+
+// One rule: a header row that opens onto its look-alikes, reading and test controls.
+function noiseRow(r, lab) {
+  const fired = r.lookalikes_fired.concat(r.other_benign_fired);
+  const bodyId = `noise-rule-${r.rule_id}`;
+  const open = noiseOpen.has(r.rule_id);
+  const article = el("article", { class: `nr nr-${r.verdict}${open ? " nr-open" : ""}` });
+  const head = el("button", { type: "button", class: "nr-head", "aria-expanded": String(open), "aria-controls": bodyId },
+    noiseSvg("nr-chevron", "0 0 24 24", [["M9 5l7 7-7 7"]]),
+    el("span", { class: "nr-name" }, el("span", { class: "nr-title" }, r.name), ruleId(r.rule_id)),
+    noiseStat("nr-recall", "Recall", r.recall),
+    noiseStat("nr-precision", "Precision", r.precision),
+    el("span", { class: "nr-stat nr-excepted" }, el("span", {}, "Excepted"), el("b", {}, String(r.suppressed))),
+    pill(r.verdict, VERDICT_CLASS[r.verdict] || "st-rejected"));
+  head.addEventListener("click", () => {
+    const now = !noiseOpen.has(r.rule_id);
+    if (now) noiseOpen.add(r.rule_id); else noiseOpen.delete(r.rule_id);
+    article.classList.toggle("nr-open", now);
+    head.setAttribute("aria-expanded", String(now));
+  });
+  article.append(el("h3", {}, head),
+    el("div", { class: "nr-body", id: bodyId }, el("div", { class: "nr-clip" }, el("div", { class: "nr-detail" },
+      el("div", { class: "nr-boxes" },
+        el("div", { class: "nr-field nr-tested" }, el("span", {}, "Look-alikes tested"), tokenList(r.lookalikes_tested)),
+        el("div", { class: "nr-field nr-fired" }, el("span", {}, "Benign scenarios that fired"), tokenList(fired))),
+      el("p", { class: "nr-read" }, r.summary),
+      r.rule_id === "data_exfil_volume" ? el("p", { class: "muted" }, "This rule uses flat thresholds, so the nightly backup fires here until a tuning exception for the backup server is approved; only then is that one principal compared with its own history.") : null,
+      el("div", { class: "nr-test" }, noiseSmokeButton(r, lab), noiseRepro(r, lab))))));
+  return article;
+}
+
+// The rule rows under their toolbar: a text search and filters on verdict and rule type.
+function noiseRules(lab, list) {
+  if (noiseOpen === null) noiseOpen = new Set(lab.rules.filter((r) => r.verdict === "noisy").slice(0, 1).map((r) => r.rule_id));
+  const byId = new Map(list.map((r) => [r.id, r]));
+  const rows = lab.rules.map((r) => ({
+    node: noiseRow(r, lab), verdict: r.verdict, type: noiseKind(byId.get(r.rule_id)),
+    text: [r.name, r.rule_id, r.verdict, ...r.lookalikes_tested, ...r.lookalikes_fired, ...r.other_benign_fired].join(" ").toLowerCase(),
+  }));
+  const count = el("span", { class: "nr-count", role: "status" });
+  const empty = el("div", { class: "nr-empty", hidden: true }, el("b", {}, "No rules match your current filters"),
+    el("span", {}, "Clear the search or set Status and Type to All."));
+  const apply = () => {
+    const needle = noiseFilter.q.trim().toLowerCase();
+    let shown = 0;
+    for (const row of rows) {
+      const match = (noiseFilter.status === "all" || row.verdict === noiseFilter.status)
+        && (noiseFilter.type === "all" || row.type === noiseFilter.type)
+        && (!needle || row.text.includes(needle));
+      row.node.hidden = !match;
+      if (match) shown += 1;
+    }
+    empty.hidden = shown > 0;
+    count.textContent = `Showing ${shown} of ${rows.length} rules`;
+  };
+  const picker = (key, label, values, text) => {
+    if (!values.includes(noiseFilter[key])) noiseFilter[key] = "all";
+    const select = el("select", { "aria-label": `Filter by ${label.toLowerCase()}`, onchange: (ev) => { noiseFilter[key] = ev.target.value; apply(); } },
+      el("option", { value: "all" }, `${label}: All`),
+      values.map((v) => el("option", { value: v }, `${label}: ${text(v)}`)));
+    select.value = noiseFilter[key];
+    return select;
+  };
+  // Noisy and Quiet are always offered; other verdicts only when a rule has one.
+  const verdicts = [...new Set(["noisy", "quiet", ...rows.map((r) => r.verdict)])];
+  const search = el("input", { type: "search", class: "nr-search", maxlength: 200, autocomplete: "off", spellcheck: "false",
+    placeholder: "Search rules, tags, or look-alikes…", "aria-label": "Search rules, tags, or look-alikes",
+    oninput: (ev) => { noiseFilter.q = ev.target.value; apply(); } });
+  search.value = noiseFilter.q;
+  const panel = el("section", { class: "noise-panel" },
+    el("div", { class: "nr-toolbar" }, el("h2", {}, "Rules against their look-alikes"),
+      el("div", { class: "nr-filters" }, search,
+        picker("status", "Status", verdicts, noiseTitle),
+        picker("type", "Type", [...new Set(rows.map((r) => r.type))], (v) => NOISE_KIND_LABELS[v]),
+        count)),
+    el("div", { class: "noise-rules" }, rows.map((r) => r.node)),
+    empty);
+  apply();
+  return panel;
+}
+
 // The Noise lab tab of Detection rules.
-function noiseLab(lab) {
-  const rules = lab.rules.map((r) => el("article", { class: "nr" },
-    el("h3", {}, r.name),
-    ruleId(r.rule_id),
-    el("div", { class: "nr-field nr-tested" }, el("span", {}, "Look-alikes tested"), tokenList(r.lookalikes_tested)),
-    el("div", { class: "nr-field nr-fired" }, el("span", {}, "Benign scenarios that fired"), tokenList(r.lookalikes_fired.concat(r.other_benign_fired))),
-    noiseStat("nr-recall", "Recall", pct(r.recall)),
-    noiseStat("nr-precision", "Precision", pct(r.precision)),
-    noiseStat("nr-excepted", "Excepted", String(r.suppressed)),
-    pill(r.verdict, VERDICT_CLASS[r.verdict] || "st-rejected"),
-    el("p", { class: "nr-read" }, r.summary),
-    el("div", { class: "nr-test" }, noiseSmokeButton(r, lab), noiseRepro(r, lab))));
+function noiseLab(lab, list) {
   const linked = lab.scenarios.filter((s) => (s.attack || []).length).length;
+  const banner = noiseStrip(lab.strip);
+  banner?.append(el("p", { class: "lab-caption", title: `Scenario seed ${lab.seed}` },
+    `Each rule runs against the attacks and ${lab.summary.lookalikes} benign look-alikes in isolation. ${lab.summary.noisy} of ${lab.summary.rules} rules fire on benign activity. Recall measures attacks caught. Precision measures the share of detections that are attacks. This run uses current rules and approved exceptions.`));
   return [
-    noiseStrip(lab.strip),
-    el("div", { class: "card" },
-      el("h2", {}, "Where the rules get noisy"),
-      el("p", {}, `Each rule runs against the attacks and ${lab.summary.lookalikes} benign look-alikes in isolation. ${lab.summary.noisy} of ${lab.summary.rules} rules fire on benign activity.`),
-      el("p", { class: "muted" }, "Recall measures attacks caught. Precision measures the share of detections that are attacks. This run uses current rules and approved exceptions (seed ", lab.seed, "). data_exfil_volume uses flat thresholds, so the nightly backup fires here until a tuning exception for the backup server is approved; only then is that one principal compared with its own history.")),
-    el("div", { class: "card" }, el("h2", {}, "Rules against their look-alikes"),
-      el("div", { class: "noise-rules" }, rules)),
+    banner,
+    noiseRules(lab, list),
     el("div", { class: "card", id: "noise-scenarios" }, el("h2", {}, "Scenarios and MITRE ATT&CK"),
       el("p", {}, `${linked} of ${lab.scenarios.length} scenarios are linked to a technique. An attack shows its technique; a look-alike shows the one it resembles.`),
       table(["Scenario", "Kind", "ATT&CK", "Smoke test", "Written for", "What happens"], lab.scenarios.map((s) => ({ cells: [

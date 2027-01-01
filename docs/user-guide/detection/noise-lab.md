@@ -21,21 +21,22 @@ Click **Detection rules** in the **Detection** group, then the **Noise lab** tab
 
 ## Interface Overview
 
-- **Summary strip** — a **pass** / **fail** pill, plus **Scenarios**,
-  **Detected attacks** (`X of Y`) and **False positives** counts.
-- **"Where the rules get noisy"** — a paragraph summarising how many of the
-  rules fire on benign activity. It explains that each rule is run *in
-  isolation* against its attacks and look-alikes, using current parameters and
-  approved exceptions.
-- **"Rules against their look-alikes"** — one card per rule:
+- **Noise Lab Summary** — a **pass** / **fail** pill and three figures:
+  **Scenarios**, **Detected attacks** (`X of Y`, with the recall) and
+  **False positives** (the bar is the share of benign scenarios that fired).
+  The text underneath says how many rules fire on benign activity and what
+  recall and precision mean.
+- **"Rules against their look-alikes"** — one row per rule, with **Recall**,
+  **Precision**, **Excepted** (suppressed) count and a verdict: **Quiet**,
+  **Noisy**, **Blind**, **Disabled** or **Untested**. The coloured left edge
+  matches the verdict. Click a row to open it; the first noisy rule starts open.
+  An open row shows:
   - **Look-alikes tested** and **Benign scenarios that fired**.
-  - **Recall** and **Precision** percentages, and **Excepted** (suppressed)
-    count.
-  - A verdict pill: **Quiet**, **Noisy**, **Blind**, **Disabled** or
-    **Untested**.
   - A short **summary** sentence.
   - **Smoke test (N)** (analyst/admin) replays the rule's labeled scenarios and
     reports the results; **How to reproduce** shows the exact replay command.
+- **Search and filters** — search by rule name, id, verdict or scenario name;
+  filter by **Status** (verdict) and **Type** (built-in, Sigma or saved search).
 - **"Scenarios and MITRE ATT&CK"** — every scenario with its kind, its ATT&CK
   techniques (each links to the technique panel), the rule it was written for,
   what happens, and its own **Smoke test** button. A look-alike lists the
@@ -56,9 +57,9 @@ Click **Detection rules** in the **Detection** group, then the **Noise lab** tab
 
 ## How to Use
 
-1. Open **Detection rules → Noise lab** and read the summary strip.
+1. Open **Detection rules → Noise lab** and read the summary.
 2. Scan the per-rule verdicts. Note any **Noisy** or **Blind** rule.
-3. Open that rule's card to see which benign scenarios fired and why.
+3. Open that rule's row to see which benign scenarios fired and why.
 4. As an analyst/admin, press **Smoke test (N)** to replay the rule's labeled
    scenarios and confirm the on-screen figures on your own data.
 

@@ -198,7 +198,7 @@ async function rules(focus) {
     { id: "crs", label: "OWASP CRS", content: crsPanel },
     { id: "changes", label: `Changes (${pending.length})`, content: changesCard },
     { id: "exceptions", label: `Exceptions (${activeExceptions + activeWindows})`, content: el("div", {}, exceptionsCard, windowsCard) },
-    { id: "noise", label: "Noise lab", content: el("div", { class: "noise-view" }, noiseLab(lab), evalsCard) },
+    { id: "noise", label: "Noise lab", content: el("div", { class: "noise-view" }, noiseLab(lab, list), evalsCard) },
   ];
   render(
     el("div", { class: "page-head rules-head" }, el("h1", {}, "Detection rules"),

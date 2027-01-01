@@ -2,6 +2,14 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: redesigned Noise lab
+
+- The **Noise lab** tab of **Detection rules** has a summary banner and one collapsible row per rule with recall and
+  precision meters.
+- Rules can be searched and filtered by **Status** and **Type**.
+- The section tabs of **Detection rules** are underlined.
+- Restart Watchpost, then refresh the browser.
+
 ## Unreleased: suggestion normalization
 
 - **Suggestion normalization** on an endpoint's Connections Whitelist suggests subnets for single addresses, shows
