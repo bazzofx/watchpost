@@ -51,6 +51,7 @@ missed**. Commands run with `docker exec` are always recorded.
 | Turn one rule off or on | **Turn off** or **Turn on** beside it. An admin gets the approval box at once; turning a rule off asks you to accept what will go undetected. An analyst's click waits under **Changes** for an admin |
 | Turn every rule off | **Turn all off** (admin). Turning the collection on again enables every rule that is on by default, including ones you had switched off singly |
 | Change a rule's settings or add an exception | Click the rule name to open it on the **Rules** tab |
+| Check that a rule fires | **Smoke test** under the rule (analyst or admin), once the collection is on |
 | Test a rule on stored events | **Noise Lab**, the **Runtime detection** or **Docker detection** card |
 
 The page waits for the Noise Lab before it redraws, so a switch can take a few seconds to show.
@@ -67,6 +68,10 @@ To check for a missed detection, type the numbers of events that should match. E
 
 The **Scenarios and MITRE ATT&CK** list in the Noise Lab has an attack and a look-alike for each rule once its
 collection is on. **Smoke test** replays one as synthetic events and raises real alerts in this instance.
+
+The **Smoke test** button under each rule on the **Runtime** and **Dockers** tabs replays that rule's attack and
+look-alike. Other rules may alert on the same events. A rule that is switched off raises nothing, and events already
+replayed today are not stored twice, so a second click reports no new alert.
 
 ## Reading an alert
 

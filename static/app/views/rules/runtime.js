@@ -129,6 +129,13 @@ function runtimePanel(runtime, list, pending) {
     return el("button", { type: "button", class: "ghost", "aria-label": `Turn ${rule.enabled ? "off" : "on"} ${rule.name}`, onclick: () => runtimeSwitch(rule) },
       rule.enabled ? "Turn off" : "Turn on");
   };
+  // Replays the rule's attack and look-alike as synthetic events. A rule that is not applied raises nothing.
+  const smoke = (rule) => {
+    if (!runtime.enabled || !rule.added) return null;
+    const node = smokeRunner([`${rule.id}_attack`, `${rule.id}_lookalike`], "Smoke test");
+    node.querySelector("button").setAttribute("aria-label", `Smoke test ${rule.name}`);
+    return node;
+  };
   return el("div", { class: "card" },
     el("h2", {}, `${kind.label} `, pill(runtime.enabled ? "on" : "off", runtime.enabled ? "st-ok" : "st-rejected")),
     el("p", {}, el("strong", {}, `${applied} of ${runtime.rules.length} rules applied`), ` to ${kind.telemetry} as they are uploaded. `,
@@ -145,7 +152,8 @@ function runtimePanel(runtime, list, pending) {
       return { cells: [
         el("div", { class: "runtime-name" }, row ? el("a", { href: `#matrix/${rule.id}` }, rule.name) : el("b", {}, rule.name),
           el("div", { class: "muted" }, rule.description),
-          el("div", { class: "muted" }, `ATT&CK ${rule.techniques.map((t) => t.id).join(", ")} · needs ${NEEDS[rule.needs] || rule.needs}${rule.default ? "" : " · off by default (noisy)"}`)),
+          el("div", { class: "muted" }, `ATT&CK ${rule.techniques.map((t) => t.id).join(", ")} · needs ${NEEDS[rule.needs] || rule.needs}${rule.default ? "" : " · off by default (noisy)"}`),
+          smoke(rule)),
         el("div", { class: "runtime-applied" }, pill(on ? "applied" : "off", on ? "st-ok" : "st-rejected"), control(rule)),
         sev(rule.severity),
         { num: row?.performance?.total ?? 0 }] };
