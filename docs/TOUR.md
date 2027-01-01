@@ -108,7 +108,7 @@ This view proves detections are pure functions with visible parameters, and that
 
 ## 3:35 Noise lab
 
-Click **Detection rules**, then the **Noise lab** tab. The strip at the top is pass only when every labeled attack was detected and no benign scenario fired. Otherwise it is fail, with the miss list and the benign scenarios that fired.
+Click **Noise Lab** in the menu. The strip at the top is pass only when every labeled attack was detected and no benign scenario fired. Otherwise it is fail, with the miss list and the benign scenarios that fired.
 
 Each rule card is that rule run alone against its attacks and its benign look-alikes, using current parameters and approved exceptions. **Quiet** means it catches its attack and stays silent on its look-alikes. **Noisy** means it catches the attack and also fires on benign activity. **Blind** means it misses a labeled attack. **Disabled** means it is not running. **Untested** means no look-alike has been written, or the rule is an imported Sigma rule or a promoted search (those are proved by their own labeled sample, not by this lab).
 

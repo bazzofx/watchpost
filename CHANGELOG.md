@@ -2,6 +2,27 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: Noise Lab has its own page
+
+- **Noise Lab** is a menu entry under **Detection**, below **Detection rules**, and opens at `#noise`. It is no longer a
+  tab of **Detection rules**. The evaluation history moved with it.
+- Old `#matrix/noise` links open the new page.
+- Restart Watchpost, then refresh the browser.
+
+## Unreleased: extra rules per paranoia level
+
+- Above paranoia level 1, each OWASP CRS category rule shows a yellow **+number**: the extra CRS rules it runs
+  compared with level 1.
+- The counts are kept in a new database table, `owasp_paranoia_lookup_difference`.
+- Restart Watchpost, then refresh the browser.
+
+## Unreleased: noise lab tests for OWASP CRS
+
+- With OWASP CRS turned on, each of the 11 CRS rules has a labeled attack and a benign look-alike in the noise lab,
+  with a **Smoke test** button. They were **Untested** before.
+- A CRS rule that matches another category's attack is not counted as a false positive.
+- Restart Watchpost, then refresh the browser.
+
 ## Unreleased: redesigned Noise lab
 
 - The **Noise lab** tab of **Detection rules** has a summary banner and one collapsible row per rule with recall and

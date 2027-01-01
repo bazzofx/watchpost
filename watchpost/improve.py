@@ -14,6 +14,8 @@ from datetime import datetime, time, timedelta, timezone
 from . import assets as assets_mod
 from . import attack
 from . import backtest as backtest_mod
+from . import crs
+from . import crs_detect
 from . import grouping
 from . import rules as rules_mod
 from . import search_rules
@@ -67,7 +69,22 @@ def list_settings(conn):
 
 # --- Evaluation against labeled synthetic scenarios -----------------------------------
 
-def evaluate(rule_params, seed=7, suppressions=()):
+def lab_specs(rule_ids):
+    """The labeled scenarios for a set of rules: the built-in ones, and those of each OWASP CRS rule present."""
+    return {**simulate.SCENARIOS,
+            **{n: s for n, s in simulate.CRS_SCENARIOS.items() if crs_detect.rule_id(s["crs"]) in rule_ids}}
+
+
+def _crs_matched(events, paranoia):
+    """Check the events with the CRS engine, as ingest does, so the category rules can read the matches."""
+    for event in events:
+        for match in crs.evaluate(event, paranoia):
+            event.setdefault("crs", {}).setdefault(match.category, []).append(
+                {"id": match.id, "score": match.score, "field": match.field, "matched": match.matched,
+                 "msg": match.msg})
+
+
+def evaluate(rule_params, seed=7, suppressions=(), paranoia=1):
     """Run each labeled scenario in isolation against the given {rule_id: params}.
 
     Returns per-rule true positives, false negatives, and false positives, plus which benign
@@ -76,7 +93,8 @@ def evaluate(rule_params, seed=7, suppressions=()):
     engine does. For data_exfil_volume an exception drops nothing; it turns on that principal's baseline.
     """
     now = utcnow()
-    scenarios = simulate.build(list(simulate.SCENARIOS), seed=seed, now=now)
+    specs = lab_specs(rule_params)
+    scenarios = simulate.build(list(specs), seed=seed, now=now)
     # Events dated before the scenario day are history context, as in the engine's rescan.
     day_start = iso(datetime.combine(simulate.demo_day(now), time.min, tzinfo=timezone.utc))
     # The silence rule judges each scenario as of the end of its day: events arrive at their timestamps there.
@@ -90,9 +108,15 @@ def evaluate(rule_params, seed=7, suppressions=()):
         for e in raw_events:
             events.append({"id": next_id, **e})
             next_id += 1
-        expected = simulate.SCENARIOS[name]["expected"]
-        lookalike_of = simulate.SCENARIOS[name].get("lookalike_of")
+        expected = specs[name]["expected"]
+        lookalike_of = specs[name].get("lookalike_of")
+        crs_case = "crs" in specs[name]
+        if crs_case:
+            _crs_matched(events, paranoia)
         for rule_id, params in rule_params.items():
+            # CRS rules read matches that only their own scenarios carry; the other rules are not written for those.
+            if crs_detect.is_crs(rule_id) != crs_case:
+                continue
             run_params = rules_mod.exception_params(rule_id, params, suppressions)
             if rule_id == sources_mod.RULE_ID:
                 run_params = {**run_params, "now": day_end}
@@ -118,8 +142,9 @@ def evaluate(rule_params, seed=7, suppressions=()):
                     r["fn"] += 1
                     r["missed"].append(name)
                 extra = len(findings) - len(hit)
-            elif sampled_family(rule_id) and simulate.SCENARIOS[name]["malicious"]:
-                extra = 0  # the built-in labels say nothing about an imported or promoted rule firing on an attack
+            elif (sampled_family(rule_id) or crs_case) and specs[name]["malicious"]:
+                # The labels say nothing about an imported or promoted rule, or another CRS category, firing on an attack.
+                extra = 0
             else:
                 extra = len(findings)
             if extra:
@@ -1088,14 +1113,17 @@ def _scenario_attack(spec, mapped):
     An attack lists what its events show. A benign look-alike lists what the rule it imitates maps to,
     which says what it resembles and proves nothing: coverage counts malicious scenarios only.
     """
-    ids = spec.get("techniques") or mapped.get(spec.get("lookalike_of")) or spec.get("resembles") or []
+    # A CRS attack shows what its category rule maps to; cross-site scripting and others map to nothing.
+    ids = spec.get("techniques") or mapped.get(spec.get("lookalike_of") or ("crs" in spec and next(iter(spec["expected"]), None))) or spec.get("resembles") or []
     return list({t["id"]: t for t in attack.techniques(*ids)}.values())
 
 
 def noise_lab(conn):
     """Each rule against the benign look-alikes, with the current params and active exceptions."""
-    results = evaluate(current_params(conn, include_disabled=True), suppressions=active_suppressions(conn))
-    benign = {n for n, s in simulate.SCENARIOS.items() if not s["malicious"]}
+    params = current_params(conn, include_disabled=True)
+    specs = lab_specs(params)
+    results = evaluate(params, suppressions=active_suppressions(conn), paranoia=crs_detect.load_settings(conn)["paranoia"])
+    benign = {n for n, s in specs.items() if not s["malicious"]}
     rows = []
     for rule in load_rules(conn, enabled_only=False):
         r = results["rules"][rule["id"]]
@@ -1128,14 +1156,14 @@ def noise_lab(conn):
     scenarios = [{"name": n, "malicious": s["malicious"], "description": s["description"],
                   "lookalike_of": s.get("lookalike_of"), "expected_rules": list(s["expected"]),
                   "attack": _scenario_attack(s, mapped)}
-                 for n, s in simulate.SCENARIOS.items()]
+                 for n, s in specs.items()]
     return {
         "seed": results["seed"],
         "rules": rows,
         "scenarios": scenarios,
         "strip": lab_strip(rows, scenarios),
         "summary": {"rules": len(rows), "noisy": sum(r["verdict"] == "noisy" for r in rows),
-                    "lookalikes": sum("lookalike_of" in s for s in simulate.SCENARIOS.values())},
+                    "lookalikes": sum("lookalike_of" in s for s in specs.values())},
     }
 
 
@@ -1150,7 +1178,8 @@ def cached_noise_lab(conn):
     """
     key = (tuple((r["id"], r["version"], bool(r["enabled"]), json.dumps(r["params"], sort_keys=True))
                  for r in load_rules(conn, enabled_only=False)),
-           tuple(sorted(active_suppressions(conn))), simulate.demo_day(utcnow()))
+           tuple(sorted(active_suppressions(conn))), simulate.demo_day(utcnow()),
+           crs_detect.load_settings(conn)["paranoia"])
     if key not in _NOISE_LAB_CACHE:
         result = noise_lab(conn)
         _NOISE_LAB_CACHE.clear()

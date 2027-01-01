@@ -118,8 +118,8 @@ function route() {
     raw = `matrix${raw.slice(8) || "/coverage"}`;
     history.replaceState(null, "", `#${raw}`);
   }
-  if (raw === "noise") {  // the Noise lab is a tab of Detection rules
-    raw = "matrix/noise";
+  if (raw === "matrix/noise") {  // the Noise Lab was a tab of Detection rules
+    raw = "noise";
     history.replaceState(null, "", `#${raw}`);
   }
   showConsole();
@@ -152,7 +152,7 @@ function route() {
   render(loading);
   const views = { dashboard: socDashboard, graph: () => id === "incident" ? openGraph(null, Number(rest[0])) : openGraph(id), incidents: () => id ? incidentDetail(Number(id)) : incidentList(),
     alerts: () => (id ? alertDetail(Number(id)) : alerts()), events, overview, ingest,
-    behaviours: behaviourList, agent: agentPage, matrix: () => rules(id), health,
+    behaviours: behaviourList, agent: agentPage, matrix: () => rules(id), noise: noisePage, health,
     endpoints: () => (id ? endpointDetail(decodeURIComponent([id, ...rest].join("/"))) : endpointList()), admin, account, hunt: () => huntView(huntQueryFromHash([id, ...rest].join("/"))),
     entity: () => entityDetail(id, decodeURIComponent(rest.join("/"))) };
   const load = views[view] || socDashboard;

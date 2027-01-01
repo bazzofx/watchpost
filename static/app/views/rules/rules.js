@@ -9,11 +9,17 @@ function ruleLabMark(rule, labRules) {
   return { verdict, summary: typeof row.summary === "string" ? row.summary : "" };
 }
 
+// How many CRS rules the configured paranoia level adds to a category rule, over level 1.
+function paranoiaExtra(extra) {
+  return extra ? el("span", { class: "paranoia-extra", title: `${extra} more CRS rules than at paranoia level 1` }, `+${extra}`) : null;
+}
+const PARANOIA_NOTE = "A yellow +number is how many extra CRS rules the current paranoia level adds, compared with paranoia level 1.";
+
 // ---------- rules ----------
 // The open tab of the Detection rules view, remembered across same-view re-renders (a rule action
 // reloads the whole view, and we do not want the tab to jump back to Rules each time).
 let rulesActiveTab = "rules";
-const RULE_TABS = ["rules", "coverage", "crs", "changes", "exceptions", "noise"];
+const RULE_TABS = ["coverage", "rules", "crs", "changes", "exceptions"];
 
 // Rules whose card is expanded in the Rules tab; cards start collapsed and stay as left across re-renders.
 const openRules = new Set();
@@ -64,7 +70,7 @@ async function rules(focus) {
   const ruleCards = list.map((r) => {
     const card = el("details", { class: "card rule-card", id: `rule-${r.id}`, open: openRules.has(r.id), "data-search-text": searchTextOf(r) },
       el("summary", { class: "row rule-head", style: { justifyContent: "space-between" } },
-        el("div", { class: "row rule-name" }, el("h2", {}, r.name), ruleLabPill(ruleLabMark(r, lab.rules))),
+        el("div", { class: "row rule-name" }, el("h2", {}, r.name), paranoiaExtra(r.paranoia_extra), ruleLabPill(ruleLabMark(r, lab.rules))),
         el("span", {}, sev(r.severity), " ", r.enabled ? pill("enabled", "st-ok") : pill("disabled", "st-rejected"))),
       ...ruleAbout(r),
       el("div", { class: "grid" }, ruleDefinition(r), ruleFeedback(r)),
@@ -144,10 +150,6 @@ async function rules(focus) {
       x.ended_at ? el("span", { title: `Ended by ${x.ended_by} at ${fmtTime(x.ended_at)}` }, pill("ended", "st-rejected"))
         : pill(x.state, x.state === "active" ? "st-ok" : x.state === "upcoming" ? "st-degraded" : "st-rejected"),
       ["active", "upcoming"].includes(x.state) && can("admin") ? el("button", { class: "danger", onclick: () => confirm(`End the suppression window for ${x.rule_id}?`) && guarded(async () => { await api(`/api/rule-suppression-windows/${x.id}/end`, { method: "POST" }); toast("Suppression window ended"); rules(); }) }, "End") : ""] }))));
-  const evalsCard = el("div", { class: "card" }, el("h2", {}, "Evaluation history"),
-    table(["When", "Trigger", "By", "Summary"], evals.map((e) => ({ cells: [fmtTime(e.created_at), e.trigger, e.created_by,
-      Object.entries(e.results.rules).map(([id, r]) => `${id}: TP ${r.tp} FN ${r.fn} FP ${r.fp}`).join(" · ")] }))));
-
   // Rules-tab search: the input filters the rule cards in place (matching name, id, description or technique),
   // and the Search button is the explicit trigger. Cards are toggled with the same [hidden] rule as the tab
   // panels, so the rest of the page is untouched and there is no refetch.
@@ -193,12 +195,12 @@ async function rules(focus) {
     });
   };
   const sections = [
-    { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, rulesSearch, rulesList) },
     { id: "coverage", label: "Coverage", content: matrix.content },
+    { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, rulesSearch,
+      list.some((r) => r.paranoia_extra) ? el("p", { class: "muted" }, PARANOIA_NOTE) : null, rulesList) },
     { id: "crs", label: "OWASP CRS", content: crsPanel },
     { id: "changes", label: `Changes (${pending.length})`, content: changesCard },
     { id: "exceptions", label: `Exceptions (${activeExceptions + activeWindows})`, content: el("div", {}, exceptionsCard, windowsCard) },
-    { id: "noise", label: "Noise lab", content: el("div", { class: "noise-view" }, noiseLab(lab, list), evalsCard) },
   ];
   render(
     el("div", { class: "page-head rules-head" }, el("h1", {}, "Detection rules"),

@@ -117,6 +117,7 @@ def save_settings(conn, actor, data):
             " updated_by = excluded.updated_by", (SETTINGS_KEY, json.dumps(settings), now_iso(), actor))
         if settings["enabled"]:
             _seed_rules(conn, actor)
+        paranoia_lookup(conn)
         audit(conn, actor, "crs_settings", SETTINGS_KEY, settings)
     return settings
 
@@ -138,6 +139,42 @@ def _seed_rules(conn, actor):
         conn.execute(
             "INSERT INTO rule_history(rule_id, version, enabled, params, changed_at, changed_by, note)"
             " VALUES (?,?,?,?,?,?,?)", (rule_id(category), 1, 1, params, now, actor, "OWASP CRS turned on"))
+
+
+def paranoia_lookup(conn):
+    """{category: {paranoia level: (rules, extra over level 1)}}, from owasp_paranoia_lookup_difference.
+
+    The table is filled here, and again when the bundled CRS version changes. It counts the rules that can run,
+    including any turned off by a change request.
+    """
+    version = crs_seclang.version(crs_seclang.RULES_DIR)
+    rows = conn.execute("SELECT category, paranoia, rules, extra FROM owasp_paranoia_lookup_difference"
+                        " WHERE crs_version = ?", (version,)).fetchall()
+    if len(rows) != len(CATEGORIES) * 4:
+        levels = {category: [] for category in CATEGORIES}
+        for rule in crs.engine().rules:
+            if rule.detects and rule.status != "unsupported" and rule.category in levels:
+                levels[rule.category].append(rule.paranoia)
+        rows = []
+        for category, found in levels.items():
+            base = sum(level <= 1 for level in found)
+            for paranoia in range(1, 5):
+                total = sum(level <= paranoia for level in found)
+                rows.append((category, paranoia, total, total - base))
+        with transaction(conn):
+            conn.execute("DELETE FROM owasp_paranoia_lookup_difference")
+            conn.executemany("INSERT INTO owasp_paranoia_lookup_difference(category, paranoia, rules, extra,"
+                             " crs_version) VALUES (?,?,?,?,?)", [(*row, version) for row in rows])
+    out = {}
+    for category, paranoia, total, extra in rows:
+        out.setdefault(category, {})[paranoia] = (total, extra)
+    return out
+
+
+def extra_rules(conn):
+    """{alert rule id: how many more CRS rules it runs at the configured level than at level 1}."""
+    level = load_settings(conn)["paranoia"]
+    return {rule_id(category): levels[level][1] for category, levels in paranoia_lookup(conn).items()}
 
 
 def disabled_ids(conn):
@@ -342,6 +379,7 @@ def overview(conn):
                       "reason": rule.reason, "techniques": mapped, "confidence": confidence, "rationale": why,
                       "related": for_crs_rule(rule.id, rule.category),
                       "enabled": rule.id not in disabled, "matches": counts.get(rule.id, 0)})
+    extra = extra_rules(conn)
     since = iso(parse_iso(now_iso()) - timedelta(days=1))
     skipped = conn.execute("SELECT COALESCE(SUM(crs_skipped), 0) FROM ingest_batches WHERE created_at >= ?",
                            (since,)).fetchone()[0]
@@ -352,7 +390,8 @@ def overview(conn):
     return {"settings": settings, "version": engine.version, "source": SOURCE_URL,
             "rules_url": RULES_URL.format(version=engine.version), "skipped_24h": skipped,
             "servers": sorted(servers | set(settings["off_for"])),
-            "categories": [{"category": name, "label": values[0], "rule_id": rule_id(name), "severity": values[1]}
+            "categories": [{"category": name, "label": values[0], "rule_id": rule_id(name), "severity": values[1],
+                            "extra": extra[rule_id(name)]}
                            for name, values in CATEGORIES.items()],
             "rules": rules}
 

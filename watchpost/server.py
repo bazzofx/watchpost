@@ -709,7 +709,7 @@ def demo_simulate(req):
     """Replay one labeled attack scenario into the local store (synthetic, loopback only by design)."""
     data = body_json(req)
     name, seed = data.get("scenario"), data.get("seed", 7)
-    if name not in simulate.SCENARIOS:
+    if name not in simulate.SCENARIOS and name not in simulate.CRS_SCENARIOS:
         raise ApiError(400, f"scenario must be one of {', '.join(simulate.SCENARIOS)}")
     seed = _seed(seed)
     events = simulate.build([name], seed=seed)[name]
@@ -1464,7 +1464,9 @@ def rules(req):
     perf = improve.rule_performance(req.conn)
     latest, _eval_omitted = improve.list_evaluations(req.conn, limit=1)
     evaluation = latest[0]["results"]["rules"] if latest else {}
+    extra = crs_detect.extra_rules(req.conn) if any(crs_detect.is_crs(r["id"]) for r in shown) else {}
     return [{**r, "performance": perf.get(r["id"]), "evaluation": evaluation.get(r["id"]),
+             **({"paranoia_extra": extra[r["id"]]} if r["id"] in extra else {}),
              **({"sigma": _sigma_detail(req.conn, r)} if sigma.is_sigma(r["id"]) else {}),
              **({"search": _search_detail(req.conn, r)} if search_rules.is_search(r["id"]) else {})}
             for r in shown]

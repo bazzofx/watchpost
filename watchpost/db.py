@@ -151,6 +151,15 @@ CREATE TABLE IF NOT EXISTS crs_counts (
     PRIMARY KEY (crs_id, source, src_ip, minute)
 );
 CREATE INDEX IF NOT EXISTS idx_crs_counts_minute ON crs_counts(minute);
+-- How many CRS rules each category runs at each paranoia level, and how many more than at level 1.
+CREATE TABLE IF NOT EXISTS owasp_paranoia_lookup_difference (
+    category TEXT NOT NULL,
+    paranoia INTEGER NOT NULL,
+    rules INTEGER NOT NULL,
+    extra INTEGER NOT NULL,
+    crs_version TEXT NOT NULL,
+    PRIMARY KEY (category, paranoia)
+);
 
 CREATE TABLE IF NOT EXISTS rules (
     id TEXT PRIMARY KEY,

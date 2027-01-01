@@ -39,6 +39,21 @@ class CrsIngestTest(unittest.TestCase):
     def count(self, sql, *args):
         return self.conn.execute(sql, args).fetchone()[0]
 
+    def test_paranoia_lookup_counts_the_extra_rules_over_level_1(self):
+        self.on()
+        self.assertEqual(self.count("SELECT COUNT(*) FROM owasp_paranoia_lookup_difference"), 44)
+        self.assertEqual(crs_detect.extra_rules(self.conn)["crs_xss"], 0)
+        self.on(paranoia=2)
+        self.assertEqual(crs_detect.extra_rules(self.conn)["crs_xss"], 6)
+        shown = {c["rule_id"]: c["extra"] for c in crs_detect.overview(self.conn)["categories"]}
+        self.assertEqual((shown["crs_sqli"], shown["crs_session"]), (30, 0))
+
+    def test_paranoia_lookup_is_rebuilt_for_another_crs_version(self):
+        self.on()
+        self.conn.execute("UPDATE owasp_paranoia_lookup_difference SET crs_version = 'old', extra = 99")
+        self.assertEqual(crs_detect.paranoia_lookup(self.conn)["xss"][2], (31, 6))
+        self.assertEqual(self.count("SELECT COUNT(*) FROM owasp_paranoia_lookup_difference WHERE crs_version = 'old'"), 0)
+
     def crs_alerts(self):
         return [r[0] for r in self.conn.execute("SELECT rule_id FROM alerts WHERE rule_id LIKE 'crs%' ORDER BY rule_id")]
 

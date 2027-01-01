@@ -17,9 +17,9 @@ view shows both sides — the current rules and the pending changes.
 **How to access**
 
 Click **Detection rules** in the **Detection** group, or open `#matrix`. The view
-has tabs: **Rules**, **Coverage**, **OWASP CRS**, **Changes**, **Exceptions**
-(tuning exceptions and suppression windows), and **Noise lab** (with the
-evaluation history below it).
+has tabs: **Coverage**, **Rules**, **OWASP CRS**, **Changes**, **Exceptions**
+(tuning exceptions and suppression windows). The [Noise Lab](noise-lab.md) has its own page, which also
+holds the evaluation history.
 
 ## Detection rules at a glance
 
@@ -119,6 +119,7 @@ a new value; an admin approves it. See
 
 ## Evaluation history
 
+Shown at the bottom of the [Noise Lab](noise-lab.md) page.
 Records every evaluation run: when it ran, its trigger, who ran it, and the
 per-rule summary (`TP / FN / FP`).
 

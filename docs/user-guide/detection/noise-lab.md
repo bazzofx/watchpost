@@ -16,11 +16,11 @@ inside a precision chart — it lists them.
 
 **How to access**
 
-Click **Detection rules** in the **Detection** group, then the **Noise lab** tab
-(or open `#noise`).
+Click **Noise Lab** in the **Detection** group (or open `#noise`).
 
 ## Interface Overview
 
+- **Evaluation history** — at the bottom of the page, one row per stored scenario evaluation.
 - **Noise Lab Summary** — a **pass** / **fail** pill and three figures:
   **Scenarios**, **Detected attacks** (`X of Y`, with the recall) and
   **False positives** (the bar is the share of benign scenarios that fired).
@@ -36,7 +36,7 @@ Click **Detection rules** in the **Detection** group, then the **Noise lab** tab
   - **Smoke test (N)** (analyst/admin) replays the rule's labeled scenarios and
     reports the results; **How to reproduce** shows the exact replay command.
 - **Search and filters** — search by rule name, id, verdict or scenario name;
-  filter by **Status** (verdict) and **Type** (built-in, Sigma or saved search).
+  filter by **Status** (verdict) and **Type** (built-in, OWASP CRS, Sigma or saved search).
 - **"Scenarios and MITRE ATT&CK"** — every scenario with its kind, its ATT&CK
   techniques (each links to the technique panel), the rule it was written for,
   what happens, and its own **Smoke test** button. A look-alike lists the
@@ -44,6 +44,16 @@ Click **Detection rules** in the **Detection** group, then the **Noise lab** tab
 - The technique panel on the Coverage matrix lists the same scenarios and has a
   **Smoke test (N)** button that replays them all.
 - A smoke test stores synthetic events and can raise alerts in this instance.
+
+## OWASP CRS rules
+
+Once [OWASP CRS](owasp-crs.md) is turned on, each of its category rules (`crs_sqli`, `crs_xss` and the rest) has
+two scenarios of its own: `<rule>_attack` and `<rule>_lookalike`. They check the URL and User-Agent with the CRS
+engine, at the paranoia level set for CRS. CRS rules are tested against these scenarios only, and matching another
+category's attack is not counted against them. A **Quiet** result says the rule ignored that one look-alike, not
+that it will ignore your traffic.
+
+A smoke test raises alerts only while CRS is turned on.
 
 ## Verdict meanings
 
@@ -57,7 +67,7 @@ Click **Detection rules** in the **Detection** group, then the **Noise lab** tab
 
 ## How to Use
 
-1. Open **Detection rules → Noise lab** and read the summary.
+1. Open **Noise Lab** and read the summary.
 2. Scan the per-rule verdicts. Note any **Noisy** or **Blind** rule.
 3. Open that rule's row to see which benign scenarios fired and why.
 4. As an analyst/admin, press **Smoke test (N)** to replay the rule's labeled

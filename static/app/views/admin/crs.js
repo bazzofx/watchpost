@@ -44,6 +44,10 @@ function crsCards(data) {
       } }, settings.enabled ? "Turn off" : "Turn on"),
       el("label", {}, "Paranoia level", paranoia),
       can("admin") ? scanButton : null),
+    ...(data.categories.some((c) => c.extra) ? [
+      el("ul", { class: "paranoia-list", "aria-label": "Alert rules at this paranoia level" }, data.categories.map((c) =>
+        el("li", {}, el("code", {}, c.rule_id), " ", paranoiaExtra(c.extra)))),
+      el("p", { class: "muted" }, PARANOIA_NOTE)] : []),
     scanOut,
     data.skipped_24h ? el("p", {}, pill("attention", "st-degraded"), ` ${data.skipped_24h} requests uploaded in the last 24 hours were stored but not checked (time limit or error). Scan stored events to check them.`) : null);
 

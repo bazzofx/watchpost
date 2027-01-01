@@ -177,7 +177,7 @@ function noiseSmokeButton(rule, lab) {
       }
       toast("Smoke test replayed its scenarios");
       refreshBanner();
-      rules();
+      noisePage();
     } catch (e) {
       out.append(el("p", { class: "error", role: "alert" }, e.message));
       button.disabled = !can("analyst");
@@ -231,8 +231,8 @@ const scenarioKind = (s) => (s.malicious ? "Attack" : s.lookalike_of ? "Look-ali
 // Null until the first render, which opens the first noisy rule.
 let noiseOpen = null;
 const noiseFilter = { q: "", status: "all", type: "all" };
-const noiseKind = (r) => (!r ? "builtin" : r.sigma ? "sigma" : r.search ? "search" : "builtin");
-const NOISE_KIND_LABELS = { builtin: "Built-in", sigma: "Sigma", search: "Saved search" };
+const noiseKind = (r) => (!r ? "builtin" : r.id.startsWith("crs_") ? "crs" : r.sigma ? "sigma" : r.search ? "search" : "builtin");
+const NOISE_KIND_LABELS = { builtin: "Built-in", crs: "OWASP CRS", sigma: "Sigma", search: "Saved search" };
 const noiseTitle = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 
 // One rule: a header row that opens onto its look-alikes, reading and test controls.
@@ -315,7 +315,7 @@ function noiseRules(lab, list) {
   return panel;
 }
 
-// The Noise lab tab of Detection rules.
+// The body of the Noise Lab page.
 function noiseLab(lab, list) {
   const linked = lab.scenarios.filter((s) => (s.attack || []).length).length;
   const banner = noiseStrip(lab.strip);
@@ -331,4 +331,20 @@ function noiseLab(lab, list) {
         s.lookalike_of ? el("code", {}, s.lookalike_of) : tokenList(s.expected_rules || []),
         s.description] })))),
   ];
+}
+
+function evaluationCard(evals) {
+  return el("div", { class: "card" }, el("h2", {}, "Evaluation history"),
+    table(["When", "Trigger", "By", "Summary"], evals.map((e) => ({ cells: [fmtTime(e.created_at), e.trigger, e.created_by,
+      Object.entries(e.results.rules).map(([id, r]) => `${id}: TP ${r.tp} FN ${r.fn} FP ${r.fp}`).join(" · ")] }))));
+}
+
+async function noisePage() {
+  // The Noise Lab page. A smoke test calls this to reload it.
+  const result = await readView("noise", () => Promise.all([api("/api/noise-lab"), api("/api/rules"), api("/api/evaluations")]));
+  if (!result) return;
+  const [lab, list, evals] = result;
+  render(
+    el("div", { class: "page-head" }, el("h1", {}, "Noise Lab")),
+    el("div", { class: "noise-view" }, noiseLab(lab, list), evaluationCard(evals)));
 }
