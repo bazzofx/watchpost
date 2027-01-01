@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 LOGS = ["events", "ingest_batches", "detection_runs", "alert_events", "error_log", "process_patterns",
-        "suppression_stats"]
+        "suppression_stats", "crs_matches", "crs_counts"]
 ALERTS = ["alerts", "alert_notes", "alert_activity", "alert_group_keys", "incidents", "incident_alerts",
           "playbook_runs", "playbook_steps", "playbook_outbox",
           "agent_findings", "agent_runs"]
@@ -109,8 +109,11 @@ def main():
                 conn.execute("ROLLBACK")
             print("Failed. Nothing was cleared.")
             raise
-        conn.execute("VACUUM")
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        try:
+            conn.execute("VACUUM")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.OperationalError as exc:  # another connection is busy; the rows are already gone
+            print(f"The file was not shrunk: {exc}")
     print(f"Cleared {sum(removed.values())} rows; {len(keep)} other tables unchanged, plus one new audit log entry.")
     print(f"File size: {backup.stat().st_size:,} -> {path.stat().st_size:,} bytes")
 

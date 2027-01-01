@@ -2,6 +2,36 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: new investigation graph layout
+
+- The Graph page has a new layout: a header with search, fit, expand and shared-connection buttons, the
+  map on a grid, a toolbar (**Pause animation**, **Reset**, **Replay capture**) and an inspector with **Filters &
+  Legend**, **Shared entities**, the selected evidence and recent alerts.
+- The side rail and status strip are unchanged.
+- Filter by incident, entity type and severity. **Alert range** moves between the latest and older pages of alerts.
+- **Replay capture** animates the newest alert on the map again. It adds no data.
+- Refresh the browser.
+
+## Unreleased: Teal colour theme
+
+- **Admin → UI → Colour theme** switches the console between **Jet black** (the default) and **Teal**, which uses
+  the Graph page's colours. It applies to every user, and the change is in the audit log.
+- Restart Watchpost, then refresh the browser.
+
+## Unreleased: clear logs from the Admin page
+
+- **Admin → System → Clear logs** runs `scripts/clear_logs.py --yes` while Watchpost keeps running. It saves a
+  backup of the database first and keeps users, tokens, settings, rules and the audit log.
+- Restart Watchpost, then refresh the browser.
+
+## Unreleased: faster first dashboard load
+
+- The Noise Lab result behind ATT&CK coverage is now computed in the background at startup and after a rule or
+  exception change. Before, the first dashboard opened after a restart waited seconds for it, and its other calls too.
+- API answers of 1 KB or more are gzipped for clients that accept it.
+- The Health tile in the status strip keeps its size while it loads, so the page no longer jumps.
+- Restart Watchpost, then refresh the browser.
+
 ## Unreleased: runtime and Docker detection
 
 - 86 Falco-inspired rules, covering 85 of the 96 upstream rules: 59 on Linux auditd events and 27 on Docker activity.

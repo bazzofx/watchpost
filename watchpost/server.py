@@ -1,5 +1,6 @@
 """HTTP API and static UI server (standard library only)."""
 
+import gzip
 import hmac
 import ipaddress
 import json
@@ -7,19 +8,22 @@ import queue
 import mimetypes
 import re
 import sqlite3
+import subprocess
+import sys
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
 from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, agent_remarks, briefing, aggcache, aggregation, agent_bundle, agent_process, crs_detect, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
-               live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
+               live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream, theme,
                threat_intel, triage)
 from . import backtest as backtest_mod
 from . import rules as rules_mod
 from . import runtime_rules
 from .ratelimit import TokenBucketLimiter
 from .config import Config
+from .warmer import NoiseLabWarmer
 from .db import audit, connect, init_schema, now_iso, row_to_dict, utcnow, verify_chain
 from .diagnostics import configure_logging, log, record_error
 from .health import STATIC_DIR, HealthSnapshot, run_health_checks
@@ -116,6 +120,9 @@ class Download:
     def __init__(self, body, content_type, filename, data=None, render=None):
         self.body, self.content_type, self.filename = body, content_type, filename
         self.data, self.render = data, render
+
+
+GZIP_MIN_BYTES = 1024
 
 
 class App:
@@ -1243,6 +1250,29 @@ def retention_thaw(req, day):
     return retention.thaw(req.conn, req.app.retention_policy, day, req.user["username"])
 
 
+# Clear logs --------------------------------------------------------------------------------
+CLEAR_LOGS_SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "clear_logs.py"
+
+
+@route("POST", "/api/logs/clear", role="admin")
+def logs_clear(req):
+    """Run scripts/clear_logs.py --yes: back up the database, then empty logs, alerts and incidents."""
+    # --port 0 skips the script's "stop Watchpost first" check: this server is the one asking. The script
+    # still backs up first and clears inside one transaction.
+    done = subprocess.run(
+        [sys.executable, "-X", "utf8", str(CLEAR_LOGS_SCRIPT), "--yes", "--port", "0",
+         "--app", str(CLEAR_LOGS_SCRIPT.parent.parent), "--db", str(req.app.config.db_path)],
+        capture_output=True, encoding="utf-8", errors="replace", timeout=600)
+    if done.returncode:
+        log.error("clear_logs.py failed: %s", done.stderr.strip())
+        reason = (done.stderr.strip().splitlines() or ["no error message"])[-1]
+        raise ApiError(500, f"clearing the logs failed: {reason}")
+    aggcache.clear_all()
+    audit(req.conn, req.user["username"], "logs_clear_requested", None, None)
+    # The last part of the script's output: the backup path, the row count and the file size.
+    return {"summary": done.stdout[done.stdout.index("Backup: "):].strip().splitlines()}
+
+
 # Response playbooks ---------------------------------------------------------------------
 @route("GET", "/api/playbooks")
 def playbook_catalogue(req):
@@ -1947,6 +1977,22 @@ def token_remove(req, token_id):
     return {"ok": True}
 
 
+@route("GET", "/api/theme", role="public")
+def theme_view(req):
+    # Public so the sign-in page is drawn in the chosen theme too. It holds only the theme's name.
+    return {"theme": theme.get_theme(req.conn)}
+
+
+@route("GET", "/api/theme/settings", role="admin")
+def theme_settings(req):
+    return theme.overview(req.conn)
+
+
+@route("POST", "/api/theme/settings", role="admin")
+def theme_save(req):
+    return theme.save_theme(req.conn, body_json(req), req.user["username"])
+
+
 @route("GET", "/api/live-feed/settings", role="admin")
 def live_feed_settings(req):
     return live_feed.overview(req.conn)
@@ -2152,6 +2198,19 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             self.close_connection = True
 
+    def _send_api(self, result, headers):
+        """A successful API answer, gzipped when it is large enough to gain and the client accepts it.
+
+        Small answers stay plain: that includes the sign-in ones, which carry the CSRF token.
+        """
+        body = result if isinstance(result, bytes) else json.dumps(result, default=str).encode()
+        if len(body) >= GZIP_MIN_BYTES:
+            headers["Vary"] = "Accept-Encoding"
+            if static_assets.accepts_gzip(self.headers.get("Accept-Encoding", "")):
+                headers["Content-Encoding"] = "gzip"
+                body = gzip.compress(body, compresslevel=5, mtime=0)
+        self._send(self.status, body, extra_headers=headers)
+
     def _content_length(self):
         """The single Content-Length as an int, or an error string.
 
@@ -2312,12 +2371,12 @@ class Handler(BaseHTTPRequestHandler):
             # counts: neither contains identity fields.
             if self.masker is not None and fn not in (dashboard_investigation, live_feed_view):
                 result = graph.mask_snapshot(result, self.masker) if fn is investigation_graph else self.masker.mask(result)
-            self._send(self.status, result, extra_headers=headers)
+            self._send_api(result, headers)
         except ApiError as exc:
             self._send_error(exc.status, str(exc))
         except (auth.AuthError, queries.QueryError, improve.ChangeError, assets.AssetError,
                 sources.WindowError, masking.Unavailable, agent_bundle.AgentError,
-                live_feed.LiveFeedError, endpoints.EndpointError, agent_api.AgentApiError) as exc:
+                live_feed.LiveFeedError, theme.ThemeError, endpoints.EndpointError, agent_api.AgentApiError) as exc:
             self._send_error(getattr(exc, "status", 400), str(exc))
         except OverflowError:
             # A path id or JSON integer past SQLite's signed 64-bit range. Not a Health incident.
@@ -2512,11 +2571,13 @@ def main(before_serve=None):
     if host not in ("127.0.0.1", "localhost", "::1"):
         log.warning("Bound to %s: reachable beyond this machine. Set SIEM_SECURE_COOKIES=1 behind HTTPS.", host)
     service = before_serve(app) if before_serve else None
+    warmer = NoiseLabWarmer(app.conn).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        warmer.stop()
         if service is not None:
             service.stop()
         app.storyline.stop()

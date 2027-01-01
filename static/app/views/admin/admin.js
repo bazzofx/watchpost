@@ -60,10 +60,10 @@ async function admin() {
   if (viewerRedirect()) return;
   if (!can("admin")) return render(el("p", {}, "Admins only."), el("p", {}, el("a", { href: "#dashboard" }, "← Dashboard")));
   const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"), api("/api/users"), api("/api/settings"),
-    ...["/api/agents", "/api/live-feed/settings"].map((path) =>
+    ...["/api/agents", "/api/live-feed/settings", "/api/theme/settings"].map((path) =>
       api(path).catch((e) => { if (e.status === 404) return null; throw e; }))]));  // 404: the server was not restarted after an update
   if (!result) return;
-  const [tokens, audit, inventory, chain, sessions, kept, intel, users, settings, agents, feed] = result;
+  const [tokens, audit, inventory, chain, sessions, kept, intel, users, settings, agents, feed, theme] = result;
   const tokenOut = el("div");
   const tokenExpired = (t) => Boolean(t.expires_at) && new Date(t.expires_at) <= new Date();
   const tokenForm = el("form", { class: "row token-form" },
@@ -127,10 +127,11 @@ async function admin() {
           sessionsTable(sessions, "/api/sessions", admin, true), resetForm),
         el("div", { class: "card" }, el("h2", {}, "Audit log"), chainBadge(chain),
           table(["When", "Actor", "Action", "Target", "Detail"], audit.map((a) => ({ cells: [fmtTime(a.created_at), a.actor, a.action, a.target ?? "", el("code", {}, a.detail ?? "")] }))))] },
-      ...(feed ? [{ id: "ui", label: "UI", content: [liveFeedCard(feed)] }] : []),
+      ...(feed || theme ? [{ id: "ui", label: "UI", content: [theme ? themeCard(theme) : null, feed ? liveFeedCard(feed) : null].filter(Boolean) }] : []),
       { id: "system", label: "System", content: [
         storyCard(),
         retentionCard(kept),
+        clearLogsCard(),
         el("div", { class: "card" }, el("h2", {}, "Demo data"),
           el("p", {}, "Loads office activity and attack scenarios dated on the latest weekday. Filter by source ", el("code", {}, "demo:*"), "."),
           el("button", { onclick: () => guarded(async () => {
@@ -151,6 +152,32 @@ async function admin() {
   );
 }
 
+// Runs scripts/clear_logs.py on the server.
+function clearLogsCard() {
+  const out = el("div");
+  const button = el("button", { class: "danger", onclick: () => {
+    if (!confirm("Clear all logs, alerts and incidents? A backup of the database is saved on the server first. Users, tokens, settings, rules and the audit log are kept.")) return;
+    button.disabled = true;
+    out.replaceChildren(el("p", { class: "muted" }, "Clearing…"));
+    guarded(async () => {
+      try {
+        const r = await api("/api/logs/clear", { method: "POST", body: {} });
+        out.replaceChildren(...r.summary.map((line) => el("p", {}, line)));
+        toast("Logs cleared");
+        refreshBanner();
+      } catch (e) {
+        out.replaceChildren();
+        throw e;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  } }, "Clear logs");
+  return el("div", { class: "card" }, el("h2", {}, "Clear logs"),
+    el("p", { class: "muted" }, "Deletes the collected events, alerts, incidents, agent findings and error log. A backup of the database is saved next to it first. Users, tokens, settings, rules and the audit log are kept."),
+    button, out);
+}
+
 // Changes to these are proposals an admin approves under Detection rules, Changes.
 function securitySettingsCard(settings) {
   return el("div", { class: "card" }, el("h2", {}, "Security settings"),
@@ -158,6 +185,26 @@ function securitySettingsCard(settings) {
       el("span", {}, el("code", {}, s.key), el("div", { class: "muted" }, s.description)), s.value, `${s.min}–${s.max}`,
       `${fmtTime(s.updated_at)} by ${s.updated_by ?? "—"}`,
       el("button", { class: "ghost", onclick: () => settingDialog(s, admin) }, "Propose…")] }))));
+}
+
+// The console's colour theme, for every user.
+function themeCard(current) {
+  const card = el("div", { class: "card", id: "theme-card" });
+  const pick = el("select", { name: "theme" }, ...current.themes.map((t) => el("option", { value: t.id }, t.name)));
+  pick.value = current.theme;
+  const form = el("form", { class: "row" }, el("label", {}, "Colour theme", pick), el("button", { type: "submit" }, "Save"));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    guarded(async () => {
+      const next = await api("/api/theme/settings", { method: "POST", body: { theme: pick.value } });
+      globalThis.WPTheme?.(next.theme);
+      card.replaceWith(themeCard(next));
+      toast("Theme saved");
+    });
+  });
+  card.append(el("h2", {}, "Colour theme"),
+    el("p", { class: "muted" }, "Applies to every user. Others see it the next time they load the console."), form);
+  return card;
 }
 
 // The dashboard globe: whether it turns, HQ's place, and the streams of log traffic that flow to it.

@@ -1,147 +1,219 @@
-// All stars with a bright core are API nodes, including stars in the outer clusters.
-const tau = Math.PI * 2;
-const palette = [191, 36, 271, 150, 332, 219];
-const entity = n => n.type !== "alert" && n.type !== "incident";
+// The investigation graph drawn as spider webs: one web per incident with its hub in the
+// middle, evidence pinned to the silk and shared entities joined by glowing strands.
+import { drawSpider } from "./graph-spider.js";
+
+const TAU = Math.PI * 2;
+const SEVERITY = { critical: "#ff8374", high: "#ffc57c", medium: "#52e9d4", low: "#4fe7d2", info: "#4fe7d2" };
+const NODE = {
+  alert: { color: "#ff8d7c", radius: 10, fill: "#6a2b27" },
+  host: { color: "#b6ddda", radius: 11 },
+  user: { color: "#81eede", radius: 9 },
+  src_ip: { color: "#81eede", radius: 8 },
+};
+const RANK = { critical: 5, high: 4, medium: 3, low: 2, info: 1 };
+const LOOSE_COLOR = "#8fb0ab";
+const BASE = 183;            // web radius the silk and widths were drawn for
+const CAPTURE_MS = 3300;
+const SPIDERS = [{ phase: 14.1, level: .86, scale: .88 }, { phase: 6.05, level: .77, scale: .87 }, { phase: 1.95, level: .79, scale: .86 }];
+
 const incident = g => g.root.type === "incident";
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return x - Math.floor(x); };
+const clip = (text, size) => text.length > size ? text.slice(0, size - 1) + "…" : text;
+const heading = n => n.type === "alert" ? `ALRT-${n.ref ?? n.id}` : n.type === "src_ip" ? "ip" : n.type;
+const detailLine = n => clip(String(n.label ?? n.caption ?? ""), n.type === "alert" ? 24 : 22);
+const overlap = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
-function randomSource(seed) {
-  let state = seed >>> 0;
-  return () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
+// A point on a web's silk: one of sixteen spokes, slightly irregular, at a fraction of the radius.
+function webPoint(web, i, level, x = 0, y = 0, rx = web.rx, ry = web.ry) {
+  const a = i * TAU / 16 - Math.PI / 2 + Math.sin(web.ref * 1.3 + i * 1.9) * .035;
+  const r = .92 + .13 * rand(web.ref * 9 + i);
+  return { x: x + Math.cos(a) * rx * level * r, y: y + Math.sin(a) * ry * level * r };
 }
 
-const discTilt = body => body.satellite ? .9 * Math.sin(body.seed) : .18 + .23 * Math.sin(body.seed);
-
-// Both the dust and the stars follow this inclined disc.
-function spiral(body, f, arm, offset = 0) {
-  const a = body.seed + arm * tau / body.arms + f * (body.arms === 3 ? 4.9 : 3.5) + offset;
-  const x = f * Math.cos(a), y = f * Math.sin(a) * .66;
-  const tilt = discTilt(body);
-  return [x * Math.cos(tilt) + y * Math.sin(tilt), y * Math.cos(tilt) - x * Math.sin(tilt)];
+function line(c, a, b, color, width) {
+  c.strokeStyle = color; c.lineWidth = width;
+  c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
 }
 
-// Turn the disc in its own plane: each star keeps to its ellipse and the outline never moves.
-export function discTurn(tilt, angle) {
-  const c = Math.cos(tilt), s = Math.sin(tilt), k = Math.cos(angle), q = Math.sin(angle);
-  const a = k * c - q * s / .66, b = -k * s - q * c / .66;
-  const d = .66 * q * c + k * s, e = k * c - .66 * q * s;
-  return [a * c + d * s, b * c + e * s, d * c - a * s, e * c - b * s];
+function curve(c, a, mid, b) {
+  c.beginPath(); c.moveTo(a.x, a.y); c.quadraticCurveTo(mid.x, mid.y, b.x, b.y);
 }
 
-// Keep grain positions in the disc's coordinate system. Only project visible
-// grains, batching each light level into one fill at the current screen scale.
-function spiralDust(body, budget) {
-  const bands = [[], [], []], rand = randomSource(body.seed + 29);
-  const jitter = () => rand() + rand() + rand() - 1.5;
-  for (let i = 0; i < budget; i++) {
-    const t = rand(), f = rand() ** .78;
-    let [x, y] = spiral(body, f, i % body.arms, jitter() * (.22 + f * .18));
-    if (t > .72 && t < .86 && body.sites.length) {
-      const site = body.sites[i % body.sites.length];
-      x = site[0] + jitter() * .095; y = site[1] + jitter() * .073;
-    } else if (t >= .86) {
-      const extent = t < .94 ? .19 : .82;
-      x = jitter() * extent; y = jitter() * extent * .72;
-    } else {
-      x += jitter() * .033; y += jitter() * .025;
-    }
-    const light = rand();
-    bands[light < .65 ? 0 : light < .93 ? 1 : 2].push(x, y);
+function dot(c, x, y, radius, color, glow, blur) {
+  c.shadowColor = glow; c.shadowBlur = blur; c.fillStyle = color;
+  c.beginPath(); c.arc(x, y, radius, 0, TAU); c.fill(); c.shadowBlur = 0;
+}
+
+// The silk itself, centred on the origin at radius BASE. shadow converts blur to device pixels.
+function paintWeb(c, web, ry, shadow, boost) {
+  const shape = { ref: web.ref, rx: BASE, ry };
+  const at = (i, level) => webPoint(shape, i, level);
+  const dark = c.createRadialGradient(0, 0, 36, 0, 0, BASE * 1.15);
+  dark.addColorStop(0, "#000000b8"); dark.addColorStop(.65, "#0d202023"); dark.addColorStop(1, "#00000000");
+  c.fillStyle = dark; c.beginPath(); c.ellipse(0, 0, BASE * 1.15, ry * 1.17, 0, 0, TAU); c.fill();
+  const glow = c.createRadialGradient(0, 0, 33, 0, 0, 100);
+  for (const [stop, alpha] of [[0, "00"], [.19, "38"], [.43, "1e"], [.76, "08"], [1, "00"]]) glow.addColorStop(stop, web.color + alpha);
+  c.fillStyle = glow; c.beginPath(); c.arc(0, 0, 106, 0, TAU); c.fill();
+  c.lineCap = "round"; c.lineJoin = "round";
+  for (let i = 0; i < 16; i++) {
+    const a = at(i, .25), b = at(i, 1.07);
+    line(c, { x: a.x + 1, y: a.y + 3 }, { x: b.x + 1, y: b.y + 3 }, "#000b", 2.3 * boost);
+    c.shadowColor = "#b9e8e07a"; c.shadowBlur = 2 * shadow;
+    line(c, a, b, `rgba(190,223,221,${.49 + rand(i + web.ref) * .25})`, .94 * boost);
+    c.shadowBlur = 0;
+    line(c, b, at(i, 1.10 + rand(i * 5 + web.ref) * .08), "#b6d4d08c", .74 * boost);
+    if (i % 2 === 0) line(c, at(i, .31), at(i, 1.01), "#ddf7ec42", .4 * boost);
   }
-  return bands;
-}
-
-function drawDust(ctx, body, x, y, scale, width, height, zoom) {
-  if (x + scale * 1.4 < 0 || x - scale * 1.4 > width ||
-      y + scale * 1.4 < 0 || y - scale * 1.4 > height) return;
-  const [a, b, c, d] = body.turn;
-  const grain = clamp(body.radius / 130, .95, 1.35) * Math.min(1.8, Math.sqrt(zoom));
-  body.dust.forEach((points, level) => {
-    const r = (.48 + level * .26) * grain;
-    ctx.fillStyle = `hsl(${body.hue} 62% ${58 + level * 14}% / ${.42 + level * .22})`;
-    ctx.beginPath();
-    for (let i = 0; i < points.length; i += 2) {
-      const u = points[i], v = points[i + 1];
-      const px = x + (a * u + b * v) * scale, py = y + (c * u + d * v) * scale;
-      if (px < -r || px > width + r || py < -r || py > height + r) continue;
-      ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, tau);
+  const ring = (i, level) => {
+    const p = at(i, level), q = at((i + 1) % 16, level), sag = .105 + rand(web.ref + i * 3) * .065;
+    curve(c, p, { x: (p.x + q.x) / 2 * (1 - sag), y: (p.y + q.y) / 2 * (1 - sag) }, q);
+  };
+  const levels = [.28, .34, .41, .49, .58, .68, .79, .89, .99];
+  levels.forEach((level, k) => {
+    for (let i = 0; i < 16; i++) {
+      ring(i, level);
+      c.strokeStyle = "#0009"; c.lineWidth = 2.1 * boost; c.shadowColor = "#000"; c.shadowBlur = 3 * shadow; c.stroke(); c.shadowBlur = 0;
+      ring(i, level);
+      c.strokeStyle = `rgba(169,205,200,${.34 + rand(i * 7 + k * 11 + web.ref) * .31 + (k === 8 ? .10 : 0)})`;
+      c.lineWidth = (k === 8 ? 1.08 : .85) * boost; c.stroke();
+      if (k >= 7 && rand(i * 42 + web.ref) > .25) { ring(i, level - .035); c.strokeStyle = "#b1d4c650"; c.lineWidth = .6 * boost; c.stroke(); }
     }
-    ctx.fill();
   });
+  for (let i = 0; i < 16; i += 2) {
+    const p = at(i, .75 + rand(i + web.ref) * .25);
+    dot(c, p.x, p.y, 1.9 * boost, "#c9fff0", "#9dfff4", 7 * shadow);
+  }
 }
 
-// Small systems have room for an asymmetric composition. For a crowded map,
-// recursively divide the available area by star count and reserve a title row.
-function arrange(bodies, width, height) {
-  if (!bodies.length) return;
-  const portrait = height > width;
-  if (bodies.length <= 5) {
-    const anchors = portrait ? [[.46,.45],[.72,.80],[.82,.15],[.17,.77],[.17,.11]]
-      : [[.40,.54],[.78,.30],[.16,.22],[.77,.77],[.16,.81]];
-    if (bodies.length === 1) anchors[0] = [.5,.51];
-    let unit = Math.min(width, height) * .072;
-    for (const [i, b] of bodies.entries()) {
-      const [fx, fy] = anchors[i];
-      b.x = width * fx; b.y = height * fy;
-      const room = Math.min(b.x - 7, width - b.x - 7, (b.y - 32) / .79, (height - b.y - 24) / .79);
-      unit = Math.min(unit, room / b.weight);
-      for (let j = 0; j < i; j++) {
-        const a = bodies[j];
-        const distance = Math.hypot(a.x - b.x, (a.y - b.y) / .79);
-        unit = Math.min(unit, (distance - 12) / (a.weight + b.weight));
+function traceShape(c, type, x, y, r) {
+  c.beginPath();
+  if (type === "alert") {
+    c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath();
+  } else if (type === "src_ip") c.rect(x - r * .77, y - r * .77, r * 1.54, r * 1.54);
+  else if (type === "host") {
+    for (let i = 0; i < 6; i++) {
+      const a = i * TAU / 6 + Math.PI / 6;
+      c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    c.closePath();
+  } else c.arc(x, y, r, 0, TAU);
+}
+
+function hazard(c, x, y, color, r) {
+  c.save(); c.translate(x, y); c.lineJoin = "round"; c.lineCap = "round";
+  c.shadowColor = color; c.shadowBlur = 10; c.strokeStyle = color; c.lineWidth = 2.6;
+  c.beginPath(); c.moveTo(0, -r); c.lineTo(r * .9, r * .65); c.lineTo(-r * .9, r * .65); c.closePath(); c.stroke();
+  c.shadowBlur = 0;
+  c.beginPath(); c.moveTo(0, -r * .37); c.lineTo(0, r * .05); c.stroke();
+  c.fillStyle = color; c.beginPath(); c.arc(0, r * .36, 1.25, 0, TAU); c.fill();
+  c.restore();
+}
+
+// The incident disc, drawn at radius 48 and scaled to its web.
+function paintHub(c, web, x, y, k, selected) {
+  const r = 48, color = web.color, root = web.group.root;
+  c.save(); c.translate(x, y); c.scale(k, k);
+  const halo = c.createRadialGradient(0, 0, r * .75, 0, 0, r * 1.75);
+  for (const [stop, alpha] of [[0, "17"], [.29, "37"], [.55, "13"], [1, "00"]]) halo.addColorStop(stop, color + alpha);
+  c.fillStyle = halo; c.beginPath(); c.arc(0, 0, r * 1.75, 0, TAU); c.fill();
+  c.shadowColor = color; c.shadowBlur = 17; c.strokeStyle = color + "e0"; c.lineWidth = 1.4; c.fillStyle = "#101416";
+  c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.stroke(); c.shadowBlur = 0;
+  c.lineWidth = .6; c.strokeStyle = color + "55"; c.beginPath(); c.arc(0, 0, r + 10, 0, TAU); c.stroke();
+  const inner = c.createRadialGradient(-12, -10, 2, 0, 0, r);
+  inner.addColorStop(0, color + "11"); inner.addColorStop(1, "#050a0cd9");
+  c.fillStyle = inner; c.beginPath(); c.arc(0, 0, r - 1, 0, TAU); c.fill();
+  c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillStyle = "#fff";
+  if (k >= .72) {
+    // A long title ("Initial Access → Credential Access") takes two lines instead of being cut off.
+    const fits = text => c.measureText(text).width <= 94;
+    const clipped = text => { while (text.length > 4 && !fits(text)) text = text.slice(0, -2).trimEnd() + "…"; return text; };
+    const title = String(root.label || "");
+    c.font = "11px Arial";
+    let lines = [title];
+    if (c.measureText(title).width > 96) {
+      const words = title.split(" ");
+      let n = words.length;
+      while (n > 1 && !fits(words.slice(0, n).join(" "))) n--;
+      lines = [words.slice(0, n).join(" "), words.slice(n).join(" ")].filter(Boolean);
+    }
+    const lift = lines.length > 1 ? 5 : 0;
+    hazard(c, 0, -22 - lift, color, 12);
+    c.fillStyle = "#fff"; c.font = "bold 13.5px Arial"; c.fillText("INCIDENT " + root.ref, 0, 8 - lift);
+    c.font = "11px Arial"; c.fillStyle = "#d3dedd";
+    lines.forEach((line, i) => c.fillText(lines.length > 1 ? clipped(line) : line, 0, 24 - lift + i * 13));
+  } else {
+    // A small web keeps the number readable and drops the title.
+    hazard(c, 0, -15, color, 14);
+    c.fillStyle = "#fff"; c.font = "bold 24px Arial"; c.fillText("#" + root.ref, 0, 22);
+  }
+  if (selected) { c.strokeStyle = "#e7fff8"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, r + 4, 0, TAU); c.stroke(); }
+  c.restore();
+}
+
+// Evidence is placed once per layout. Each node takes the free seat on its web that is
+// farthest from its neighbours; those that matter most also reserve room for a label box.
+function seat(web, members, owners, witnesses, width, height, taken) {
+  const u = web.u, lu = web.lu;
+  const weight = n => (owners.get(n)?.size > 1 ? 1000 : 0) + (n.type === "alert" ? 100 + (RANK[n.severity] || 0) * 10 : 0) +
+    Math.min(99, (witnesses.get(n)?.length || 0));
+  const order = [...members].sort((a, b) => weight(b) - weight(a) || a.id - b.id);
+  const limit = Math.max(3, Math.round(8 * u * u));
+  const angles = [-78, 36, 145, -32, -142, 100, 178, -6, 62, -112, 122, -55, 12, 160, -165, 80, -95, 22, 135, -20, -125, 50, 170, -45];
+  const seats = [];
+  for (const level of [.74, .96, .55, .86, 1.1, .64]) {
+    angles.forEach((deg, i) => {
+      const a = (deg + Math.sin(web.ref * 2.3 + i) * 5) * Math.PI / 180;
+      seats.push({ dx: Math.cos(a) * web.rx * level, dy: Math.sin(a) * web.ry * level, level });
+    });
+  }
+  const placed = [];
+  let labels = 0;
+  const left = web.cellX - 14, right = web.cellX + web.cellW + 14;
+  for (const n of order) {
+    const radius = (NODE[n.type]?.radius || 8) * u;
+    const boxW = (Math.max(heading(n).length * 6.6, detailLine(n).length * 5.9) + 16) * lu, boxH = 36 * lu;
+    let choice = null;
+    const search = labelled => {
+      let best = -Infinity;
+      for (const s of seats) {
+        const x = web.cx + s.dx, y = web.cy + s.dy, r = labelled ? radius : radius * .6;
+        if (x < r + 2 || x > width - r - 2 || y < r + 2 || y > height - r - 2) continue;
+        const icon = [x - r - 2, y - r - 2, x + r + 2, y + r + 2];
+        if (Math.hypot(s.dx, s.dy) < web.hub + r + 4 || taken.some(b => overlap(icon, b))) continue;
+        const spread = Math.min(120 * u, ...placed.map(p => Math.hypot(p.dx - s.dx, p.dy - s.dy)));
+        const score = spread - Math.abs(s.level - .76) * 220 * u;
+        if (score <= best) continue;
+        if (!labelled) { best = score; choice = { ...s, icon }; continue; }
+        for (const side of [1, -1]) {
+          const bx = side > 0 ? x + r + 4 * lu : x - r - 5 * lu - boxW;
+          const box = [bx, y - boxH / 2, bx + boxW, y + boxH / 2];
+          if (box[0] < Math.max(3, left) || box[2] > Math.min(width - 3, right) || box[1] < 3 || box[3] > height - 26) continue;
+          const hubX = clamp(web.cx, box[0], box[2]), hubY = clamp(web.cy, box[1], box[3]);
+          if (Math.hypot(hubX - web.cx, hubY - web.cy) < web.hub + 3 || taken.some(b => overlap(box, b))) continue;
+          best = score; choice = { ...s, icon, box, side };
+          break;
+        }
       }
+    };
+    if (labels < limit) search(true);
+    if (!choice) search(false);
+    // A crowded web still shows every node: fall back to a spiral of small seats.
+    if (!choice) {
+      const a = placed.length * 2.39996, level = .45 + .65 * ((placed.length * .618) % 1);
+      choice = { dx: Math.cos(a) * web.rx * level, dy: Math.sin(a) * web.ry * level };
     }
-    for (const b of bodies) b.radius = Math.max(2, unit * b.weight);
-    return;
-  }
-  function divide(items, x, y, w, h) {
-    if (items.length === 1) {
-      const b = items[0], head = Math.min(32, h * .35);
-      b.x = x + w / 2; b.y = y + (h + head) / 2;
-      b.titleY = y + 14; b.cellWidth = w;
-      b.radius = Math.max(2, Math.min(w * .44, (h - head) * .54));
-      b.x += Math.sin(b.seed) * Math.max(0, w / 2 - b.radius - 5) * .55;
-      b.y += Math.cos(b.seed) * Math.max(0, (h - head) / 2 - b.radius * .8 - 5) * .4;
-      return;
-    }
-    const area = b => b.weight ** 1.6;
-    const total = items.reduce((sum, b) => sum + area(b), 0);
-    let i = 1, sum = area(items[0]);
-    while (i < items.length - 1 && sum + area(items[i]) / 2 < total / 2) sum += area(items[i++]);
-    const f = sum / total;
-    if (w > h * 1.15) {
-      divide(items.slice(0,i), x,y,w*f,h); divide(items.slice(i), x+w*f,y,w*(1-f),h);
-    } else {
-      divide(items.slice(0,i), x,y,w,h*f); divide(items.slice(i), x,y+h*f,w,h*(1-f));
-    }
-  }
-  divide(bodies, 6, 6, width - 12, height - 32);
-}
-
-function drawNode(ctx, n, loose) {
-  const { px: x, py: y, r } = n;
-  ctx.fillStyle = loose ? "#a2b3c0" : n.color;
-  ctx.beginPath();
-  if (n.type === "src_ip") ctx.rect(x - r * .8, y - r * .8, r * 1.6, r * 1.6);
-  else if (n.type === "alert" || n.type === "host") {
-    const sides = n.type === "alert" ? 4 : 6;
-    for (let i = 0; i < sides; i++) {
-      const a = i * tau / sides - tau / 4;
-      ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-    }
-    ctx.closePath();
-  } else ctx.arc(x, y, r, 0, tau);
-  ctx.fill();
-  if (n.type === "incident") {
-    ctx.beginPath(); ctx.arc(x, y, r + 2, 0, tau);
-    ctx.strokeStyle = `hsl(${n.hue} 55% 73%)`;
-    ctx.lineWidth = 1; ctx.stroke();
+    if (choice.box) { labels++; taken.push(choice.box); }
+    if (choice.icon) taken.push(choice.icon);
+    placed.push(choice);
+    web.sites.set(n, { dx: choice.dx, dy: choice.dy, side: choice.side || 1, labelled: !!choice.box });
   }
 }
 
 export function createSpaceMap(groups, edges) {
   const owners = new Map(), witnesses = new Map();
-  for (const {type,a,b} of edges) if (type === "evidence") {
+  for (const { type, a, b } of edges) if (type === "evidence") {
     if (!witnesses.has(b)) witnesses.set(b, []);
     witnesses.get(b).push(a);
     if (incident(a.group)) {
@@ -154,218 +226,330 @@ export function createSpaceMap(groups, edges) {
     n.group.members = n.group.members.filter(m => m !== n);
     n.group = homes.values().next().value; n.group.members.push(n);
   }
-  const cases = groups.filter(incident).sort((a,b) => a.root.ref - b.root.ref);
-  const usedHues = [], spacing = Math.min(24, 180 / cases.length);
-  for (const g of cases) {
-    const index = Math.max(0, (g.root.ref ?? g.root.id) - 1);
-    let hue = (palette[index % palette.length] + Math.floor(index / palette.length) * 19) % 360;
-    while (usedHues.some(h => Math.min(Math.abs(h-hue), 360-Math.abs(h-hue)) < spacing)) {
-      hue = (hue + 137) % 360;
-    }
-    usedHues.push(hue); g.hue = hue;
-  }
   const shared = [...owners].filter(([, homes]) => homes.size > 1);
-  let bodies = [], field = [], dust = new Map(), angle = 0, view = "", layouts = 0;
-  const slots = new Map();
+  const sprites = new Map();
+  let webs = [], sites = new Map(), angle = 0, unit = 1;
+
   function place(n, x, y, width, height) {
     n.x = n.pinned ? clamp(n.pinX * width, 0, width) : x;
     n.y = n.pinned ? clamp(n.pinY * height, 0, height) : y;
   }
+
+  // A slow sway: each web and everything on it drifts by a few pixels.
   function turn(next, width, height) {
-    angle = next % tau;
-    // Whole harmonics of the turn, so nothing jumps when the angle wraps. Nearer
-    // discs travel further than distant ones as the viewpoint drifts past them.
-    const sway = Math.min(width, height) * .026;
-    const sx = sway * Math.sin(angle * 2), sy = sway * .6 * Math.sin(angle * 3);
-    for (const b of bodies) {
-      const near = .85 + .4 * (b.seed % 97) / 97;
-      b.vx = b.x + sx * near; b.vy = b.y + sy * near;
-      b.vr = b.radius * (1 + .045 * Math.sin(angle * 2 + b.seed % 7) - .045 * Math.sin(b.seed % 7));
-      place(b.core, b.vx, b.vy, width, height);
-      const [k, l, m, o] = b.turn = discTurn(discTilt(b), b.satellite ? angle * 2 : angle);
-      b.members.forEach((n, i) => {
-        const [u, v] = b.sites[i];
-        place(n, b.vx + (k * u + l * v) * b.vr, b.vy + (m * u + o * v) * b.vr, width, height);
-      });
+    angle = next % TAU;
+    const sway = Math.min(width, height) * .007;
+    for (const web of webs) {
+      const near = .85 + .3 * rand(web.ref);
+      web.sx = sway * near * Math.sin(angle * 2);
+      web.sy = sway * .6 * near * Math.sin(angle * 3);
+      if (web.hubbed) place(web.group.root, web.cx + web.sx, web.cy + web.sy, width, height);
+      for (const [n, s] of web.sites) place(n, web.cx + s.dx + web.sx, web.cy + s.dy + web.sy, width, height);
     }
-    for (const n of field) place(n, n.homeX + sx * .7, n.homeY + sy * .7, width, height);
   }
+
   function layout(active, width, height) {
     if (!width || !height) return;
-    bodies = []; field = []; layouts++;
-    const loose = [], seen = new Set(active.flatMap(g => g.shown));
-    const satelliteSlots = Math.max(0, 5 - active.filter(incident).length);
-    const bodyFor = (g, core, members, count, satellite) => {
-      const seed = satellite ? (Math.imul(core.id + 1, 2654435761) >>> 0) % 104729 : g.seed;
-      const hue = g.hue + (satellite ? Math.sin(seed) * 13 : 0);
-      const weight = (satellite ? .60 : 1) * Math.sqrt(3 + count);
-      const b = { g, core, members, seed, hue, satellite, weight, arms: satellite ? 1 + core.id % 2 : g.alerts <= 3 ? 2 : 3 };
-      bodies.push(b);
-    };
-    for (const g of active) {
+    webs = []; sites = new Map();
+    const loose = [];
+    for (const g of [...active].sort((a, b) => (a.root.ref ?? a.root.id) - (b.root.ref ?? b.root.id))) {
       if (!incident(g)) { loose.push(...g.shown); continue; }
-      g.alerts = g.shown.filter(n => n.type === "alert").length;
-      g.entities = [...owners].filter(([n, homes]) => seen.has(n) && homes.has(g)).length;
-      const main = new Set(g.shown.filter(n => n !== g.root));
-      // Resolve the brightest outer knots into real entity/alert neighborhoods.
-      const candidates = [...main].filter(n => entity(n) && witnesses.has(n))
-        .sort((a,b) => witnesses.get(b).length - witnesses.get(a).length || a.id - b.id);
-      let satellites = 0;
-      for (const n of candidates) {
-        if (satellites >= Math.min(satelliteSlots, 3, Math.floor(g.alerts / 9))) break;
-        const stars = witnesses.get(n).filter(a => main.has(a)).slice(0, 2 + satellites);
-        if (stars.length < 2) continue;
-        main.delete(n); stars.forEach(a => main.delete(a));
-        bodyFor(g, n, stars, stars.length, true); satellites++;
-      }
-      bodyFor(g, g.root, [...main], g.alerts + g.entities, false);
+      const hubbed = g.shown.includes(g.root);
+      webs.push({ group: g, ref: g.root.ref ?? g.root.id, color: SEVERITY[g.root.severity] || SEVERITY.info,
+        hubbed, members: g.shown.filter(n => n !== g.root), sites: new Map(), sx: 0, sy: 0 });
     }
-    bodies.sort((a,b) => b.weight - a.weight || a.seed - b.seed);
-    arrange(bodies, width, height);
-    const nextDust = new Map();
-    const totalWeight = bodies.reduce((s,b) => s + b.weight, 0);
-    for (const b of bodies) {
-      if (!b.satellite) { b.g.x = b.x; b.g.y = b.y; }
-      b.core.hue = b.hue; b.core.depth = b.satellite ? .86 : 1;
-      const rand = randomSource(b.seed);
-      for (let j = b.members.length - 1; j > 0; j--) {
-        const k = Math.floor(rand() * (j + 1));
-        [b.members[j], b.members[k]] = [b.members[k], b.members[j]];
-      }
-      b.sites = b.members.map((n,j) => {
-        const f = Math.sqrt((Math.floor(j / b.arms) + .52 + rand() * .24) / Math.ceil(b.members.length / b.arms)) * .95;
-        const site = spiral(b, f, j % b.arms, (rand() - .5) * .26);
-        n.hue = b.hue; n.depth = b.satellite ? .74 : 1;
-        return site;
-      });
-      const budget = Math.ceil(Math.min(12000 * b.weight / totalWeight, b.radius * b.radius * .64));
-      const key = [b.core.id, Math.round(b.radius), budget, ...b.members.map(n => n.id)].join("/");
-      b.dust = dust.get(key) || spiralDust(b, budget); nextDust.set(key, b.dust);
+    if (loose.length) webs.push({ group: null, ref: 0, color: LOOSE_COLOR, hubbed: false, members: loose, sites: new Map(), sx: 0, sy: 0 });
+    const count = webs.length;
+    if (!count) return;
+    let cols = 1, size = 0;
+    for (let c = 1; c <= count; c++) {
+      const s = Math.min(width / c, height / Math.ceil(count / c) * 1.05);
+      if (s > size) { size = s; cols = c; }
     }
-    dust = nextDust;
-    // Best of a few seeded sites keeps unassigned stars apart and outside the discs.
-    for (const n of loose) {
-      const rand = randomSource(n.id * 701 + 47);
-      let best = -Infinity, x, y;
-      for (let i = 0; i < 30; i++) {
-        const px = 12 + rand() * (width - 24), py = 16 + rand() * (height - 48);
-        const clearance = Math.min(...bodies.map(b => Math.hypot(px-b.x,(py-b.y)/.76) - b.radius - 20),
-          ...field.map(m => Math.hypot(px-m.homeX,py-m.homeY)), 70);
-        if (clearance > best) { best = clearance; x = px; y = py; }
-      }
-      n.homeX = x; n.homeY = y; n.hue = 210; n.depth = .84; field.push(n);
+    const rows = Math.ceil(count / cols), cellW = width / cols, cellH = height / rows;
+    const taken = [];
+    webs.forEach((web, i) => {
+      const row = Math.floor(i / cols), inRow = row === rows - 1 ? count - row * cols : cols;
+      web.cellX = (width - inRow * cellW) / 2 + (i % cols) * cellW; web.cellW = cellW;
+      web.cx = web.cellX + cellW / 2; web.cy = row * cellH + cellH / 2;
+      let ry = Math.min(cellH * .46, 330), rx = Math.min(cellW * .445, ry * 1.3);
+      ry = Math.min(ry, rx * 1.25);
+      web.rx = rx; web.ry = ry;
+      web.u = clamp(Math.min(rx, ry) / 177, .5, 1.2);
+      web.lu = clamp(web.u, .82, 1.1);
+      web.hub = web.hubbed ? 48 * web.u : 0;
+      if (web.hubbed) taken.push([web.cx - web.hub, web.cy - web.hub, web.cx + web.hub, web.cy + web.hub]);
+    });
+    unit = webs.reduce((sum, w) => sum + w.u, 0) / count;
+    for (const web of webs) {
+      seat(web, web.members, owners, witnesses, width, height, taken);
+      for (const [n, s] of web.sites) sites.set(n, { ...s, web });
+      if (web.hubbed) sites.set(web.group.root, { dx: 0, dy: 0, web, hub: true });
     }
     turn(angle, width, height);
   }
 
-  function draw(ctx, {active, visible, links, selected, neighborhood, width, height, zoom, cx, cy, focus}) {
+  // Webs are costly to stroke, so each is rendered once per size and then copied.
+  function drawWeb(ctx, web, x, y, zoom, dpr) {
+    const k = web.rx * zoom / BASE, ry = BASE * web.ry / web.rx;
+    // A lone, large web keeps fine threads; a tiny one gets enough weight to stay visible.
+    const base = web.rx / BASE, boost = base > 1.15 ? 1.15 / base : Math.max(1, .75 / k);
+    if (typeof document === "undefined") {
+      ctx.save(); ctx.translate(x, y); ctx.scale(k, k); paintWeb(ctx, web, ry, 1, boost); ctx.restore();
+      return;
+    }
+    const cap = 2048 / (BASE * 2.6);
+    // Supersampled like the silk it copies: fine threads stay crisp on 1x screens.
+    const scale = Math.min(cap, 2 ** (Math.round(Math.log2(k * Math.max(2, dpr)) * 4) / 4));
+    const halfW = BASE * 1.3, halfH = Math.max(ry * 1.3, 108);
+    const key = [web.ref, web.color, ry.toFixed(1), scale, boost.toFixed(2)].join("/");
+    let sprite = sprites.get(key);
+    if (!sprite) {
+      if (sprites.size >= 40) sprites.delete(sprites.keys().next().value);
+      sprite = document.createElement("canvas");
+      sprite.width = Math.ceil(halfW * 2 * scale); sprite.height = Math.ceil(halfH * 2 * scale);
+      const g = sprite.getContext("2d");
+      g.setTransform(scale, 0, 0, scale, halfW * scale, halfH * scale);
+      paintWeb(g, web, ry, scale / 2, boost);
+      sprites.set(key, sprite);
+    }
+    ctx.drawImage(sprite, x - halfW * k, y - halfH * k, sprite.width / scale * k, sprite.height / scale * k);
+  }
+
+  function draw(ctx, { active, visible, links = [], selected, neighborhood, width, height, zoom, cx, cy, focus = 1,
+    time = 0, spiders = true, bridges = true, capture = null }) {
     const X = x => width / 2 + (x - cx) * zoom, Y = y => height / 2 + (y - cy) * zoom;
-    const seen = new Set(visible), pairs = new Set();
-    ctx.save();
-    for (const [n, homes] of shared) {
-      if (!seen.has(n)) continue;
-      const present = [...homes].filter(g => active.includes(g));
-      for (let i = 0; i < present.length; i++) for (const b of present.slice(i+1)) {
-        const a = present[i], key = [a.seed,b.seed].sort().join("/");
-        if (pairs.has(key)) continue;
-        pairs.add(key);
-        const ax = X(a.root.x), ay = Y(a.root.y), bx = X(b.root.x), by = Y(b.root.y);
-        ctx.beginPath(); ctx.moveTo(ax,ay);
-        ctx.quadraticCurveTo((ax+bx)/2 + (by-ay)*.18, (ay+by)/2 - (bx-ax)*.18, bx,by);
-        ctx.strokeStyle = shared.length > 4 ? "#adc6d952" : "#adc6d982"; ctx.lineWidth = 1; ctx.stroke();
-      }
-    }
-    for (const b of bodies) {
-      ctx.globalAlpha = (b.satellite ? .77 : 1) * (selected ? 1 - .55 * focus : 1);
-      drawDust(ctx, b, X(b.vx), Y(b.vy), b.vr * zoom, width, height, zoom);
-    }
+    const z = zoom <= 2 ? zoom : 2 * Math.sqrt(zoom / 2); // furniture grows more slowly than the map
+    const dpr = ctx.getTransform?.().a || 1;
+    const seen = new Set(visible);
+    const age = capture ? time - capture.start : -1;
+    const hauled = capture && age >= 0 && age < CAPTURE_MS && seen.has(capture.node) ? capture.node : null;
+    const fade = (lit, low) => selected && !lit ? 1 - low * focus : 1;
+    const webLit = web => [...(neighborhood || [])].some(n => n && sites.get(n)?.web === web);
+    const webAlpha = new Map(webs.map(web => [web, fade(selected && webLit(web), .78)]));
+    const webAt = web => ({ x: X(web.cx + web.sx), y: Y(web.cy + web.sy) });
+    const onScreen = web => {
+      const p = webAt(web), mx = web.rx * 1.3 * zoom, my = web.ry * 1.35 * zoom;
+      return p.x + mx > 0 && p.x - mx < width && p.y + my > 0 && p.y - my < height;
+    };
+
     for (const n of visible) {
       n.px = X(n.x); n.py = Y(n.y);
-      const base = n.type === "incident" ? 4.8 : entity(n) ? 2.3 + Math.min(1.8, Math.sqrt(witnesses.get(n)?.length || 0) * .36) : 2.5;
-      n.r = base * n.depth * clamp(Math.min(width,height) / 565, .90, 1.7) * Math.min(1.7, Math.sqrt(zoom));
+      const s = sites.get(n);
+      n.r = !s ? 5 : s.hub ? s.web.hub * z : (NODE[n.type]?.radius || 8) * s.web.u * z * (s.labelled ? 1 : .6);
+    }
+    ctx.save();
+    ctx.textBaseline = "alphabetic"; ctx.lineCap = "round"; ctx.lineJoin = "round";
+
+    for (const web of webs) {
+      if (!onScreen(web)) continue;
+      const p = webAt(web);
+      ctx.globalAlpha = webAlpha.get(web);
+      drawWeb(ctx, web, p.x, p.y, zoom, dpr);
+      if (!web.group) {
+        ctx.fillStyle = "#9fbab6"; ctx.textAlign = "center"; ctx.font = `bold ${Math.max(9, 11 * web.lu * z)}px Arial`;
+        ctx.fillText("UNASSIGNED", p.x, p.y + 4);
+      }
+    }
+
+    const strands = [];
+    if (bridges !== false) {
+      // Alerts that happened close together are tied with a quiet thread.
+      for (const { type, a, b } of links) {
+        if (type !== "correlation" || !seen.has(a) || !seen.has(b)) continue;
+        ctx.globalAlpha = fade(a === selected || b === selected, .75);
+        curve(ctx, { x: a.px, y: a.py }, { x: (a.px + b.px) / 2 + (b.py - a.py) * .16, y: (a.py + b.py) / 2 - (b.px - a.px) * .16 }, { x: b.px, y: b.py });
+        ctx.strokeStyle = "#94d2c885"; ctx.lineWidth = .95 * z; ctx.shadowColor = "#71e8dc"; ctx.shadowBlur = 3; ctx.stroke(); ctx.shadowBlur = 0;
+      }
+      for (const [n, homes] of shared) {
+        const own = sites.get(n);
+        if (!seen.has(n) || !own || n === hauled) continue;
+        for (const web of webs) {
+          if (web === own.web || !web.group || !homes.has(web.group)) continue;
+          const centre = webAt(web), toward = Math.atan2(n.py - centre.y, n.px - centre.x);
+          const anchor = { x: centre.x + Math.cos(toward) * web.rx * .72 * zoom, y: centre.y + Math.sin(toward) * web.ry * .72 * zoom };
+          const from = { x: n.px, y: n.py };
+          const bend = (rand(n.id + web.ref) - .5) * .42;
+          const mid = { x: (from.x + anchor.x) / 2 + (anchor.y - from.y) * bend, y: (from.y + anchor.y) / 2 - (anchor.x - from.x) * bend };
+          const high = selected === n;
+          ctx.globalAlpha = fade(high || neighborhood?.has(n), .78);
+          ctx.shadowColor = "#4dffde"; ctx.shadowBlur = high ? 12 : 7;
+          curve(ctx, from, mid, anchor);
+          ctx.strokeStyle = high ? "#d9fff5" : "#52d9ce"; ctx.lineWidth = (high ? 2.5 : 1.7) * z; ctx.stroke();
+          ctx.shadowBlur = 0; ctx.strokeStyle = "#d9fff081"; ctx.lineWidth = .55 * z; ctx.stroke();
+          // From the junction the strand runs on to the alerts that saw this entity there.
+          for (const witness of (witnesses.get(n) || []).filter(a => a.group === web.group && seen.has(a)).slice(0, 3)) {
+            curve(ctx, anchor, { x: (anchor.x + witness.px) / 2 + (rand(witness.id) - .5) * 30 * z, y: (anchor.y + witness.py) / 2 + 12 * z }, { x: witness.px, y: witness.py });
+            ctx.strokeStyle = "#83ead5ab"; ctx.lineWidth = .95 * z; ctx.shadowBlur = 3; ctx.stroke(); ctx.shadowBlur = 0;
+          }
+          dot(ctx, from.x, from.y, 2.7 * z, "#d5fff3", "#6afff0", 12);
+          dot(ctx, anchor.x, anchor.y, 2.7 * z, "#d5fff3", "#6afff0", 12);
+          strands.push({ from, mid, anchor, alpha: ctx.globalAlpha });
+        }
+      }
+    }
+
+    // Each piece of evidence hangs from its hub; unassigned evidence hangs from its alert.
+    for (const n of visible) {
+      const s = sites.get(n);
+      if (!s || s.hub || n === hauled || !s.web.hubbed) continue;
+      ctx.globalAlpha = fade(neighborhood?.has(n), .85);
+      line(ctx, { x: s.web.group.root.px, y: s.web.group.root.py }, { x: n.px, y: n.py },
+        s.labelled ? "#daeceab0" : "#98d6c769", (s.labelled ? 1.1 : .65) * z);
+    }
+    for (const { type, a, b } of links) {
+      if (type !== "evidence" || !seen.has(a) || !seen.has(b) || sites.get(a)?.web.group) continue;
+      if (sites.get(b)?.web !== sites.get(a)?.web) continue;
+      ctx.globalAlpha = fade(a === selected || b === selected, .8);
+      line(ctx, { x: a.px, y: a.py }, { x: b.px, y: b.py }, "#98d6c769", .8 * z);
     }
     if (selected) {
       ctx.globalAlpha = focus; ctx.strokeStyle = "#d1e9f79c"; ctx.lineWidth = .95; ctx.beginPath();
-      for (const {a,b} of links) if (a === selected || b === selected) {
-        ctx.moveTo(a.px,a.py); ctx.lineTo(b.px,b.py);
+      for (const { a, b } of links) if ((a === selected || b === selected) && seen.has(a) && seen.has(b)) {
+        ctx.moveTo(a.px, a.py); ctx.lineTo(b.px, b.py);
       }
       ctx.stroke();
     }
-    for (const n of visible) {
-      const loose = !incident(n.group), lit = selected && neighborhood.has(n);
-      ctx.globalAlpha = selected && !lit ? 1 - .78 * focus : loose && !lit ? .59 : 1;
-      if (n.px < -16 || n.px > width + 16 || n.py < -16 || n.py > height + 16) continue;
-      drawNode(ctx, n, loose);
-      if (n.pinned || n === selected || owners.get(n)?.size > 1) {
-        ctx.beginPath(); ctx.arc(n.px,n.py,n.r+4,0,tau);
-        ctx.strokeStyle = n === selected ? "#d0f3ff" : "#b1a6d5"; ctx.stroke();
+
+    if (time && bridges !== false) strands.forEach(({ from, mid, anchor, alpha }, i) => {
+      const t = (time * .00011 + i * .26) % 1, q = 1 - t;
+      ctx.globalAlpha = alpha;
+      dot(ctx, q * q * from.x + 2 * q * t * mid.x + t * t * anchor.x, q * q * from.y + 2 * q * t * mid.y + t * t * anchor.y,
+        2.4 * z, "#c4fff4", "#79ffec", 12);
+    });
+
+    // Label boxes first claim their places, so that a late one never covers an early one.
+    const boxes = [], rects = [];
+    const evidence = visible.filter(n => sites.has(n) && !sites.get(n).hub && n !== hauled);
+    const priority = n => n === selected ? 3 : neighborhood?.has(n) ? 2 : sites.get(n).labelled ? 1 : 0;
+    const chosen = new Map();
+    for (const n of [...evidence].sort((a, b) => priority(b) - priority(a))) {
+      const s = sites.get(n), rank = priority(n);
+      if (!rank && zoom < 1.6) continue;
+      if (n.px < -8 || n.px > width + 8 || n.py < -8 || n.py > height + 8) continue;
+      const f = s.web.lu * z;
+      ctx.font = `bold ${11.5 * f}px Arial`;
+      const first = ctx.measureText(heading(n)).width;
+      ctx.font = `${11 * f}px Arial`;
+      const w = Math.max(first, ctx.measureText(detailLine(n)).width) + 14 * f, h = 36 * f;
+      const radius = (NODE[n.type]?.radius || 8) * s.web.u * z;
+      for (const side of [s.side, -s.side]) {
+        const x = side > 0 ? n.px + radius + 4 * f : n.px - radius - 5 * f - w;
+        const rect = [x, n.py - h / 2, x + w, n.py + h / 2];
+        const covered = rects.some(r => overlap(rect, r)) || webs.some(web => {
+          if (!web.hubbed) return false;
+          const hx = web.group.root.px, hy = web.group.root.py;
+          return Math.hypot(clamp(hx, rect[0], rect[2]) - hx, clamp(hy, rect[1], rect[3]) - hy) < web.hub * z;
+        });
+        if (n !== selected && (covered || rect[0] < 1 || rect[2] > width - 1)) continue;
+        rects.push(rect); chosen.set(n, { x, y: rect[1], w, h, f, radius });
+        break;
       }
     }
+
+    for (const n of [...evidence].sort((a, b) => chosen.has(a) - chosen.has(b) || (a === selected) - (b === selected))) {
+      if (n.px < -200 || n.px > width + 200 || n.py < -40 || n.py > height + 40) continue;
+      const box = chosen.get(n), style = NODE[n.type] || NODE.user;
+      const color = sites.get(n).web.group ? style.color : LOOSE_COLOR;
+      const active = n === selected;
+      ctx.globalAlpha = fade(neighborhood?.has(n), .8);
+      if (box) {
+        const { x, y, w, h, f } = box;
+        ctx.fillStyle = "#0b1415ee"; ctx.strokeStyle = active ? color + "a0" : "#263d3c91"; ctx.lineWidth = .8;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, w, h, 4 * f); else ctx.rect(x, y, w, h);
+        ctx.fill(); ctx.stroke();
+        ctx.textAlign = "left"; ctx.fillStyle = "#f3f6f5"; ctx.font = `bold ${11.5 * f}px Arial`;
+        ctx.fillText(heading(n), x + 7 * f, y + 13 * f);
+        ctx.fillStyle = "#e5eae8"; ctx.font = `${11 * f}px Arial`;
+        ctx.fillText(detailLine(n), x + 7 * f, y + 27 * f);
+        boxes.push([x + w / 2, y + 13 * f, w], [x + w / 2, y + 27 * f, w]);
+      }
+      const radius = box ? box.radius : n.r;
+      if (box) n.r = radius;
+      ctx.shadowColor = color; ctx.shadowBlur = active ? 18 : box ? 7 : 4;
+      ctx.fillStyle = style.fill || "#0d2223"; ctx.strokeStyle = color; ctx.lineWidth = (active ? 2.4 : box ? 1.8 : 1.3) * z;
+      traceShape(ctx, n.type, n.px, n.py, radius); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
+      if (active) { ctx.strokeStyle = "#f1fff4ad"; ctx.lineWidth = .65; traceShape(ctx, n.type, n.px, n.py, radius + 3 * z); ctx.stroke(); }
+      if (n.pinned) { ctx.strokeStyle = "#d5fff3"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(n.px, n.py, radius + 5, 0, TAU); ctx.stroke(); }
+    }
+
+    for (const web of webs) {
+      const root = web.group?.root;
+      if (!web.hubbed || root === hauled) continue;
+      const reach = web.hub * z * 1.8;
+      if (root.px + reach < 0 || root.px - reach > width || root.py + reach < 0 || root.py - reach > height) continue;
+      ctx.globalAlpha = fade(neighborhood?.has(root) || webLit(web), .75);
+      paintHub(ctx, web, root.px, root.py, web.u * z, root === selected);
+    }
+
+    if (spiders !== false && webs.length) drawSpiders(ctx, { time, zoom, z, selected, seen, webAt, webAlpha });
     ctx.globalAlpha = 1;
-    ctx.font = (width > 1500 ? 13 : 11) + "px ui-monospace, Menlo, monospace";
-    // Titles choose a spot when the view changes and keep it while the discs turn beneath them.
-    const nextView = [layouts, width, height, zoom, cx, cy].join("/");
-    if (view !== nextView) { view = nextView; slots.clear(); }
-    const boxes = [], compact = width * height * zoom * zoom / Math.max(1,bodies.length) < 21000;
-    function label(title, subtitle, x, y, radius, color, side = false, titleY) {
-      const limit = Math.min(width - 20, 320);
-      if (ctx.measureText(title).width > limit) {
-        let prefix = "";
-        for (const char of title) {
-          if (ctx.measureText(prefix + char + "…").width > limit) break;
-          prefix += char;
-        }
-        title = prefix + "…";
-      }
-      const w = Math.max(ctx.measureText(title).width, ctx.measureText(subtitle).width) + 6;
-      const left = clamp(side ? x + radius + 6 : x - w/2, 5, width - w - 5);
-      const above = titleY ?? y - radius * .68 - (subtitle ? 18 : 7);
-      const below = y + radius * .76 + 14;
-      const rows = subtitle ? 2 : 1;
-      const slot = [selected?.id, side, title].join("/"), kept = slots.get(slot);
-      if (kept === null) return false;
-      const options = side ? [y-5, y+14] : [above, above - 12, above - 24, below, below + 18];
-      for (const [i, base] of options.entries()) {
-        if (kept !== undefined && i !== kept) continue;
-        const top = base - 12, bottom = base + (rows-1)*16 + 3;
-        if (kept === undefined && (top < 3 || bottom > height-26 || boxes.some(([mx,my,mw]) =>
-          left < mx+mw/2+3 && left+w > mx-mw/2-3 && base < my+16 && base+(rows-1)*16 > my-16))) continue;
-        if (kept === undefined && visible.some(n => n.px+n.r+2 > left && n.px-n.r-2 < left+w && n.py+n.r > top && n.py-n.r < bottom)) continue;
-        for (const [i,line] of [title,subtitle].slice(0,rows).entries()) {
-          const baseline = base + i*16;
-          const textX = side ? left + 3 : left + (w - ctx.measureText(line).width) / 2;
-          ctx.lineWidth = 3; ctx.strokeStyle = "#071018"; ctx.strokeText(line,textX,baseline);
-          ctx.fillStyle = i ? "#acbac5" : color; ctx.fillText(line,textX,baseline);
-          boxes.push([left+w/2,baseline,w]);
-        }
-        slots.set(slot, i);
-        return true;
-      }
-      slots.set(slot, null);
-      return false;
-    }
-    for (const b of bodies) {
-      if (b.satellite) continue;
-      const x = X(b.vx), y = Y(b.vy), r = b.radius * zoom, g = b.g;
-      if (x+r < 0 || x-r > width || y+r < 0 || y-r > height) continue;
-      const count = `${g.alerts} alert${g.alerts === 1 ? "" : "s"} · ${g.entities} entit${g.entities === 1 ? "y" : "ies"}`;
-      const ink = `hsl(${g.hue} 84% 77%)`;
-      const title = g.root.caption.toUpperCase();
-      const titleY = b.titleY == null ? undefined : Y(b.titleY + b.vy - b.y);
-      if (!compact && label(title,count,x,y,r,ink)) continue;
-      const short = compact && ctx.measureText(title).width + 12 > (b.cellWidth || width) * zoom;
-      label(short ? "#" + g.root.ref : title,"",x,y,r,ink,false,titleY);
-    }
-    for (const b of bodies) if (b.satellite && (!selected || neighborhood.has(b.core))) {
-      if (X(b.vx) >= 0 && X(b.vx) <= width) label(b.core.caption,"", X(b.vx),Y(b.vy),b.radius*zoom, "#a7c1cb");
-    }
-    if (selected || zoom > 1.4) for (const n of visible) {
-      if (!entity(n) || selected && !neighborhood.has(n) || bodies.some(b => b.core === n)) continue;
-      if (n.px < 3 || n.px > width-3) continue;
-      label(n.caption,"",n.px,n.py,n.r,"#d5e5ec",true);
-    }
+    if (hauled) drawCapture(ctx, hauled, age, { time, zoom, z, width, height, webAt, spiders });
     ctx.canvas.dataset.labels = JSON.stringify(boxes);
     ctx.restore();
   }
+
+  function drawSpiders(ctx, { time, zoom, z, selected, seen, webAt, webAlpha }) {
+    const hubs = webs.filter(w => w.group), pool = hubs.length ? hubs : webs, n = pool.length;
+    const picks = n >= 6 ? [0, 4, 5] : [0, Math.max(0, n - 2), n - 1];
+    const walkers = SPIDERS.map((v, i) => {
+      const web = pool[picks[i]], centre = webAt(web);
+      const index = v.phase + Math.sin(time * .00021 + web.ref) * .65 + (time * .000045) % 16;
+      const a = Math.floor(index) % 16, t = index - Math.floor(index);
+      const at = j => webPoint(web, j, v.level, centre.x, centre.y, web.rx * zoom, web.ry * zoom);
+      const p = at(a), q = at((a + 1) % 16);
+      return { web, x: lerp(p.x, q.x, t), y: lerp(p.y, q.y, t), angle: Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2,
+        size: 134 * v.scale * clamp(web.u, .55, 1.15) * z };
+    });
+    // The warm thread: a nearby spider holds the chosen evidence, or the worst alert on its web.
+    let prey = selected && seen.has(selected) && sites.get(selected) && !sites.get(selected).hub ? selected : null;
+    let holder = prey && walkers.find(w => w.web === sites.get(prey).web);
+    if (!prey) {
+      holder = walkers[2];
+      prey = [...holder.web.sites.keys()].find(m => seen.has(m) && m.type === "alert" && m.severity === "critical");
+    }
+    if (prey && holder) {
+      const from = { x: holder.x, y: holder.y }, to = { x: prey.px, y: prey.py };
+      ctx.globalAlpha = webAlpha.get(holder.web);
+      curve(ctx, from, { x: (from.x + to.x) / 2, y: Math.max(from.y, to.y) + 40 * z }, to);
+      ctx.shadowColor = "#ffa760"; ctx.shadowBlur = 10; ctx.strokeStyle = "#ffbf86"; ctx.lineWidth = 2 * z; ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = "#ffe0ad"; ctx.lineWidth = .7 * z; ctx.stroke();
+    }
+    for (const w of walkers) {
+      ctx.globalAlpha = webAlpha.get(w.web);
+      drawSpider(ctx, w.x, w.y, w.angle, time ? time * .005 + w.web.ref : null, w.size);
+    }
+  }
+
+  // A spider goes out on a thread and hauls a newly seen node into its place.
+  function drawCapture(ctx, node, age, { time, zoom, z, width, height, webAt, spiders }) {
+    const web = sites.get(node)?.web;
+    if (!web) return;
+    const centre = webAt(web), i = (node.id * 5 + 3) % 16;
+    const outside = webPoint(web, i, 1.46, centre.x, centre.y, web.rx * zoom, web.ry * zoom);
+    const from = { x: clamp(outside.x, 12, width - 12), y: clamp(outside.y, 15, height - 15) };
+    const t = clamp(age / 1700, 0, 1), ease = 1 - (1 - t) * (1 - t);
+    const x = lerp(from.x, node.px, ease), y = lerp(from.y, node.py, ease);
+    const start = { x: centre.x - web.rx * .23 * zoom, y: centre.y - web.ry * .45 * zoom };
+    const f = clamp((age - 700) / 1800, 0, 1);
+    const spider = { x: lerp(start.x, x, f * .86), y: lerp(start.y, y, f * .86) };
+    ctx.save();
+    curve(ctx, spider, { x: (spider.x + x) / 2, y: (spider.y + y) / 2 + 30 * z }, { x, y });
+    ctx.strokeStyle = "#ffc48d"; ctx.lineWidth = 2.2 * z; ctx.shadowColor = "#ff995b"; ctx.shadowBlur = 12; ctx.stroke();
+    ctx.shadowBlur = 0; ctx.strokeStyle = "#ffe5a5"; ctx.lineWidth = .6 * z; ctx.stroke();
+    ctx.shadowColor = "#ff7767"; ctx.shadowBlur = 12; ctx.strokeStyle = "#ffab85"; ctx.fillStyle = "#702d26"; ctx.lineWidth = 2 * z;
+    traceShape(ctx, node.type === "incident" ? "alert" : node.type, x, y, 10 * z); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
+    const flip = x > width - 150;
+    ctx.textAlign = flip ? "right" : "left"; ctx.fillStyle = "#fff2e4"; ctx.font = `bold ${12 * z}px Arial`;
+    const kind = node.type === "src_ip" ? "IP" : node.type.toUpperCase();
+    ctx.fillText(age < 1700 ? `INCOMING ${kind}` : "CAPTURING", x + (flip ? -14 : 14) * z, y - 8 * z);
+    ctx.font = `${11 * z}px Arial`;
+    ctx.fillText(clip(String(node.caption ?? node.label ?? ""), 28), x + (flip ? -14 : 14) * z, y + 7 * z);
+    if (spiders !== false) drawSpider(ctx, spider.x, spider.y, Math.atan2(y - spider.y, x - spider.x) + Math.PI / 2,
+      time * .008, 100 * clamp(unit, .55, 1.15) * z);
+    ctx.restore();
+  }
+
   return { shared, owners, layout, turn, draw, get angle() { return angle; } };
 }

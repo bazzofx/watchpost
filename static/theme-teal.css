@@ -1,0 +1,74 @@
+/* Teal theme: the investigation graph's palette across the whole console. An admin picks it under Admin > UI.
+   Loads after theme.css and changes colours only; every rule needs html[data-theme="teal"]. Below the variables
+   the prefix sits in :where(), so a rule is only as strong as the theme.css rule it recolours. */
+html[data-theme="teal"] {
+  --bg: #080e0f; --bg-2: #0b1112; --panel: #101718; --panel-2: #172021; --raise: #1b2526;
+  --ink: #f2f5f4; --ink-2: #cbd5d2; --muted: #90a3a1;
+  --line: #273435; --line-2: #2c393b; --line-3: #415052;
+  --accent: #70e4cc; --accent-ink: #041210; --accent-rgb: 112 228 204;
+  --crit: #ff7b6e; --high: #ffb95c; --warn: #ffb95c; --ok: #70dac0; --bad: #ff7b6e;
+  --crit-rgb: 255 123 110; --high-rgb: 255 185 92; --ok-rgb: 112 218 192;
+  --space: #080e0f; --glass: #101718; --glass-border: #2c393b; --glass-top: #374446;
+  --card: linear-gradient(140deg, #101718, #0d1415);
+  --grid: linear-gradient(rgb(76 120 99 / .055) 1px, transparent 1px),
+          linear-gradient(90deg, rgb(76 120 99 / .055) 1px, transparent 1px);
+}
+html[data-theme="teal"] body::before, html[data-theme="teal"] body.authed::before {
+  background: radial-gradient(1100px 420px at 62% -8%, rgb(35 80 68 / .22), transparent 70%), var(--grid);
+  background-size: auto, 40px 40px, 40px 40px; }
+
+/* ---------- surfaces and controls that theme.css paints with fixed colours ---------- */
+:where(html[data-theme="teal"]) .bcard, :where(html[data-theme="teal"]) .rules-list .card .card { background: #0c1213; }
+:where(html[data-theme="teal"]) :is(input, select, textarea) { background-color: #0c1314; }
+:where(html[data-theme="teal"]) button, :where(html[data-theme="teal"]) button.ghost, :where(html[data-theme="teal"]) a.button,
+:where(html[data-theme="teal"]) .view-save summary { background: #162021; border-color: #374244; }
+:where(html[data-theme="teal"]) button:hover, :where(html[data-theme="teal"]) :is(button.ghost, a.button, .view-save summary):hover { background: #233334; border-color: #76b8b1; }
+:where(html[data-theme="teal"]) button:not([class]):not(nav button):not(.tabbar button):not(.tabs button):not(.range-pick button):not(th button),
+:where(html[data-theme="teal"]) .login form button[type="submit"]:enabled {
+  background: #17443b; border-color: #36776c; color: #aef5df; }
+:where(html[data-theme="teal"]) button:not([class]):not(nav button):not(.tabbar button):not(.tabs button):not(.range-pick button):not(th button):hover,
+:where(html[data-theme="teal"]) .login form button[type="submit"]:enabled:hover { background: #1f5a4e; }
+:where(html[data-theme="teal"]) button.danger { background: rgb(var(--crit-rgb) / .12); border-color: rgb(var(--crit-rgb) / .45); color: #f7ac9d; }
+:where(html[data-theme="teal"]) :is(button:disabled, button:disabled:hover) { background: #0f1617; border-color: var(--line); color: var(--muted); }
+:where(html[data-theme="teal"]) .tabs button { background: transparent; border-color: transparent; }
+:where(html[data-theme="teal"]) :is(.tabs button.active, a.hunt-example.active) { background: #192f2d; border-color: #3e706d; }
+:where(html[data-theme="teal"]) .range-pick button[aria-pressed="true"] { background: #192f2d; border-color: #3e706d; color: var(--accent); }
+
+/* ---------- navigation ---------- */
+:where(html[data-theme="teal"]) nav button { background: transparent; border-color: transparent; }
+:where(html[data-theme="teal"]) nav button:hover { background: #142022; border-color: transparent; }
+:where(html[data-theme="teal"]) body.authed nav button.active { background: linear-gradient(90deg, #163b37, #19423f); border-color: #235955; color: #fff; }
+:where(html[data-theme="teal"]) body.authed nav button.active svg { stroke: #92ffe8; }
+
+@media (min-width: 761px) {
+  :where(html[data-theme="teal"]) body.authed .rail { background: #0b1112; }
+  :where(html[data-theme="teal"]) body.authed .rail .brand .logo { background: #132120; border-color: #395b56; stroke: #65e5c8; }
+  :where(html[data-theme="teal"]) body.authed .strip { background: rgb(11 17 18 / .96); }
+  :where(html[data-theme="teal"]) body.authed .strip :is(.tile, .clock) { background: #101718; }
+  :where(html[data-theme="teal"]) body.authed .strip .tile:has(#k-open) { border-color: rgb(var(--high-rgb) / .45); }
+}
+
+/* ---------- pages that carry their own blue ---------- */
+html[data-theme="teal"] body[data-view="matrix"] #view > .tabs-wrap > .tabs button.active {
+  border-bottom-color: var(--accent); box-shadow: 0 6px 8px -6px rgb(var(--accent-rgb) / .8); }
+html[data-theme="teal"] body[data-view="noise"] .noise-view { --nl-cyan: var(--accent); }
+html[data-theme="teal"] body[data-view="noise"] .noise-view .nw-pill[aria-pressed="true"],
+html[data-theme="teal"] body[data-view="noise"] .noise-view .nw-signatures a {
+  border-color: rgb(var(--accent-rgb) / .42); background: rgb(var(--accent-rgb) / .12); }
+html[data-theme="teal"] body[data-view="noise"] .noise-view .nw-signatures a { color: #aef5df; }
+/* Alerts: "medium" stays blue, a severity colour; the totals and the range picker take the accent. */
+html[data-theme="teal"] body[data-view="alerts"] { --blue: var(--accent); }
+html[data-theme="teal"] body .key-total { background: var(--accent); }
+html[data-theme="teal"] body .k-total .kpi-icon { color: var(--accent); }
+html[data-theme="teal"] body .range-pick button[aria-pressed="true"] { background: #192f2d; color: var(--accent); }
+/* Incident and alert workbench. */
+html[data-theme="teal"] body.authed .iw { --iw-sky: var(--accent); }
+html[data-theme="teal"] body.authed .iw :is(button.iw-tool.iw-primary, .iw-buttons button.iw-primary, .pill.st-open) {
+  border-color: rgb(var(--accent-rgb) / .4); background: rgb(var(--accent-rgb) / .15); color: #aef5df; }
+html[data-theme="teal"] body.authed .iw :is(.iw-side .kv dd a, .iw-side .iw-mitre h3, .iw-hl > a:hover, button.iw-link-btn, .iw-playbook > a) {
+  color: var(--accent); }
+html[data-theme="teal"] body.authed .iw .iw-why { border-left-color: var(--accent); }
+html[data-theme="teal"] body.authed .iw .iw-box.iw-tech rect { fill: #132120; stroke: var(--accent); }
+html[data-theme="teal"] body.authed .iw .iw-dot circle { fill: var(--accent); }
+html[data-theme="teal"] body.authed .iw { --iw-side: #0c1213; --iw-panel: #101718; --iw-head: #0b1112; --iw-line: #273435; background: var(--bg); }
+html[data-theme="teal"] body.authed .iw .iw-side > section.iw-mitre { background: #122321; }

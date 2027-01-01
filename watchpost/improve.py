@@ -8,6 +8,7 @@ person approves it.
 import copy
 import hashlib
 import json
+import threading
 from collections import Counter
 from datetime import datetime, time, timedelta, timezone
 
@@ -1200,6 +1201,9 @@ def runtime_overview(conn, collection="host"):
 _NOISE_LAB_CACHE = {}  # {key: result}; one entry, replaced when rules, exceptions, or the demo day change
 
 
+_NOISE_LAB_LOCK = threading.Lock()
+
+
 def cached_noise_lab(conn):
     """noise_lab(), reused while the inputs that decide it stay the same.
 
@@ -1210,8 +1214,9 @@ def cached_noise_lab(conn):
                  for r in load_rules(conn, enabled_only=False)),
            tuple(sorted(active_suppressions(conn))), simulate.demo_day(utcnow()),
            crs_detect.load_settings(conn)["paranoia"])
-    if key not in _NOISE_LAB_CACHE:
-        result = noise_lab(conn)
-        _NOISE_LAB_CACHE.clear()
-        _NOISE_LAB_CACHE[key] = result
-    return _NOISE_LAB_CACHE[key]
+    with _NOISE_LAB_LOCK:  # the warm-up and a request arriving during it must not both compute
+        if key not in _NOISE_LAB_CACHE:
+            result = noise_lab(conn)
+            _NOISE_LAB_CACHE.clear()
+            _NOISE_LAB_CACHE[key] = result
+        return _NOISE_LAB_CACHE[key]

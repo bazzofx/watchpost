@@ -556,10 +556,13 @@ const Live = {
     applyStripTile($("#k-inc"), stripIncidentTile(this.incidents));
     $("#k-epm").textContent = fmtN(this.rollingEpm());
     this.renderSpark();
+    // Before the first answer the checks every server has show without a state. An empty tile would grow when
+    // they arrive, wrap the status strip and push the page down.
+    const labels = { storage: "store", ingestion: "ingest", detection: "detect", dependencies: "deps" };
     const checks = Object.entries(this.health);
-    $("#k-health").replaceChildren(...(checks.length ? checks.map(([name, s]) =>
-      el("span", { class: `hc st-${s}`, title: `${name}: ${s}` }, el("i"), { storage: "store", ingestion: "ingest", detection: "detect", dependencies: "deps" }[name] || name,
-        el("span", { class: "sr-only" }, ` ${s}`))) : [el("span", { class: "muted" }, "…")]));
+    $("#k-health").replaceChildren(...(checks.length ? checks : [...Object.keys(labels), "storyline", "retention"].map((name) => [name, ""])).map(([name, s]) =>
+      el("span", { class: s ? `hc st-${s}` : "hc", title: s ? `${name}: ${s}` : `${name}: loading` }, el("i"), labels[name] || name,
+        el("span", { class: "sr-only" }, ` ${s || "loading"}`))));
   },
 
   async pollStory() {

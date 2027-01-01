@@ -21,27 +21,40 @@ for that incident.
 
 ## Interface Overview
 
-- **Nodes** — incidents appear as rings, alerts as diamonds, and entities
-  (hosts, accounts, source IPs) as other shapes. Node shape and color encode
-  their kind.
-- **Links (arcs)** — a gold arc between two alerts usually means their evidence
-  shared a host, account or source IP within 30 minutes in the same incident.
-- **Filters & legend** — on the phone the **Filters & legend** control exposes
-  the type and severity filters and the legend. Use it to show only, say, high
-  severity findings and the entities in their evidence.
-- **Interaction** — hover or hold a node to highlight its neighbours and read
-  its details. With the canvas focused, the arrow keys move and inspect nodes.
-  Pan and zoom to inspect a cluster; the camera keeps outer incidents reachable.
+- **Header** - the search box finds a node by name, title, number or rule. The
+  buttons beside it fit the graph, expand it over the console (press **Esc** to
+  return) and show or hide the shared-evidence connections. **Alert range**
+  switches between the latest alerts and older ones.
+- **Map** - each incident is drawn as a web with the incident at its hub, and
+  its alerts and entities pinned to it. Glowing strands join evidence shared
+  between incidents. The line at the bottom left shows whether the animation is
+  running and how many nodes and links are on screen.
+- **Toolbar** - **Pause animation** holds the map still. **Reset** clears the
+  filters, search, pins and camera. **Replay capture** animates the newest
+  alert on the map again; it is a replay of stored data and adds nothing.
+- **Filters & Legend** - filter by incident, entity type and severity. Each
+  legend entry shows a count; click one to hide or show that type.
+- **Shared entities** - entities that appear in more than one incident. Click
+  one to centre it.
+- **Selected evidence** - the details of the node under the pointer or the one
+  you clicked: type, value, rule, techniques, the incidents it is seen in and
+  what it connects to. **Investigate** opens it, an incident tag centres that
+  incident, and **x** clears the selection. On a phone or touch screen these
+  details appear on the map instead.
+- **Activity** - the most recent alerts of the page you are viewing. Click one
+  to centre it.
 
 ## How to Use
 
 1. Open **Graph**.
-2. Optionally open **Filters & legend** and set a severity (for example
-   **High**) to reduce visual noise.
-3. Hover over a node to see its details and highlight its neighbours.
-4. Click or tap an **incident ring** to open the incident case.
-5. Click an alert node to open the alert; follow its evidence entities to their
-   entity pages.
+2. Optionally set **Severity** (for example **High**) or pick one incident in
+   **Filters & Legend** to reduce visual noise.
+3. Hover over a node to read it and highlight its neighbours, or click it to
+   keep it selected.
+4. Press **Investigate** to open the incident case, alert or entity page.
+5. Drag a node to pin it, drag the background to pan and scroll to zoom. With
+   the map focused, the arrow keys move between nodes, **Enter** opens one and
+   **Space** pins it.
 
 ## Understanding the Results
 

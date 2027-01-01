@@ -23,6 +23,12 @@ Open **Admin** in the **Administration** group of the side rail.
 > [`../../LIVE_INGEST.md`](../../LIVE_INGEST.md). The summaries below describe
 > what the UI actually shows.
 
+## Colour theme
+
+Open the **UI** tab, pick **Jet black (default)** or **Teal** under **Colour theme**, and press **Save**. Teal
+uses the Graph page's colours across the console. The choice applies to every user and to the sign-in page; others
+see it the next time they load the console.
+
 ## Demo data
 
 - Find the **Demo data** card.

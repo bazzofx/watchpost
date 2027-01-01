@@ -20,6 +20,14 @@ It uses only the Python standard library (3.10+). The local sample demo runs off
 
 The sections from here through What's new in 2.0 are release history. A technique id, rule count, or coverage count in those sections is the figure from that release. Today's catalog ids, defaults, and evidence grades are in [Detection rules](#detection-rules) and [ATT&CK coverage](#attck-coverage).
 
+## Clear logs
+
+**Admin → System → Clear logs** (admins only) runs `scripts/clear_logs.py --yes`. It saves a backup of the database beside it, then deletes the collected events, alerts, incidents, agent findings and error log. Users, tokens, settings, rules and the audit log are kept, and the audit log records who asked. Retention archive files are not touched. Backups are not removed automatically.
+
+## Colour theme
+
+**Admin → UI → Colour theme** (admins only) picks **Jet black** (the default) or **Teal**, the Graph page's colours, for every user and the sign-in page. Others see a change the next time they load the console. It changes colours only: layout and the dashboard globe stay as they are. It is audited as `theme_updated`.
+
 ## What's new in 5.0
 
 5.0 collects PRs #21 to #34: rule backtesting, triage metrics, TOTP and session management, rule export/import with ECS mapping, a Sigma subset import, log source health, hunt aggregations, saved searches as detections, and viewer data masking. See [CHANGELOG.md](../CHANGELOG.md) for the full list, including the security fixes found by automated review.
@@ -1029,6 +1037,14 @@ What these numbers do and do not say:
 - **Paging totals are exact.** `total` is a `COUNT(*)` with the same filters; with these indexes it stayed in the
   low milliseconds except for text search, so it is not capped. `offset` on event search and hunt stops at 10000.
   A larger skip would make SQLite visit every skipped row. Newer events are walked with `since_id`.
+
+### First load and response size
+
+- **Noise Lab warm-up.** ATT&CK coverage needs the Noise Lab result, which takes seconds to compute. A background
+  thread (`watchpost/warmer.py`) computes it at startup and checks every 5 s whether a rule, exception, paranoia
+  level or demo day has changed it. A page opened while it is computing is still slower than usual.
+- **Compression.** Successful API answers of 1 KB or more are gzipped (`Vary: Accept-Encoding`) when the client
+  accepts it. Smaller answers, errors, downloads and the event stream are sent as they are.
 
 ## What is real vs. synthetic vs. future
 

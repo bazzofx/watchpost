@@ -124,6 +124,7 @@ Setup and rsyslog configuration: [LIVE_INGEST.md](LIVE_INGEST.md).
 | `POST /api/detection/run` | analyst | Full rescan; processes any backlog |
 | `GET /api/demo/scenarios` | viewer | Labeled synthetic scenarios |
 | `POST /api/demo/load` | admin | `{seed?, force?}`: loads every scenario (409 if already loaded) |
+| `POST /api/logs/clear` | admin | Runs `scripts/clear_logs.py --yes`: backs up the database next to it, then empties events, ingest batches, detection runs, the error log, alerts, incidents, playbook runs and agent findings. Returns `{summary: [...]}` (backup path, row count, file size). Retention archive files are not touched |
 | `POST /api/demo/simulate` | analyst | `{scenario, seed?}`: replays one scenario into this instance |
 
 ## Search and investigation
@@ -433,6 +434,9 @@ The dashboard also reads `GET /api/incidents`, `GET /api/attack/coverage`, and `
 | `POST /api/endpoints/exceptions/normalize` | admin | `{host, preview: true}` → subnets suggested for single-address exceptions, with what each replaces and the extra addresses it allows. To apply: `{host, merges: [[ids]], reason, acknowledge_true_positive?, remove_replaced?}`; the server works out each subnet and keeps the earliest expiry, all or none. The replaced entries are ended unless `remove_replaced` is false. 409 when the entries changed since the preview |
 | `POST /api/endpoints/exceptions/{id}/revoke` | admin | Ends one exception. The row stays as history |
 | `GET /api/live-feed` | viewer | What the dashboard globe draws: `{enabled, spin_seconds, hq: {name, lat, lon, code}, window_minutes, countries: [{code, name, lat, lon, events, ips, severity, last_id}], countries_omitted, events_unknown}`. `countries` counts events received in the last 60 minutes (at most the newest 50,000) by the country of a public `src_ip`, busiest first, at most 30. It holds no addresses. `events_unknown` counts events from public addresses without a known country. While the Live Feed UI is off, `countries` is empty and nothing is counted |
+| `GET /api/theme` | none | `{theme}`: `default` or `teal`. Public so the sign-in page is drawn in it |
+| `GET /api/theme/settings` | admin | `{theme, themes: [{id, name}]}` |
+| `POST /api/theme/settings` | admin | `{theme}` → the same object. 400 on another key or an unknown theme. Audited as `theme_updated` |
 | `GET /api/live-feed/settings` | admin | `{enabled, hq, spin_seconds, countries: [{code, name}], default_hq, data_date}`. `hq` is a country code, or empty for the demo site. `data_date` is the date of the stored IP-to-country list |
 | `POST /api/live-feed/settings` | admin | `{enabled, hq, spin_seconds?}` → the same object. 400 on another key, a non-boolean `enabled`, a `spin_seconds` that is not a whole number from 0 to 1000 or an unknown country. Display only: rules never read these. Audited as `live_feed_settings_updated` |
 | `GET /api/agents` | admin | Agent installer settings: `{fqdn, port, ip, ca_found, ca_path, check: {status, names}}`. `check` is a TLS connection to this machine's own `port`: `ok`, `wrong_name` (`names` lists the valid ones), `untrusted`, `offline`, or `not_set_up` |

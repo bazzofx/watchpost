@@ -9,6 +9,15 @@ document.addEventListener("submit", (event) => {
 });
 document.querySelector('#login-form button[type="submit"]').disabled = false;
 
+// The colour theme is one server setting (Admin > UI). The last one seen is applied at once, so a reload does
+// not flash the default; the server's answer then wins.
+globalThis.WPTheme = (name) => {
+  document.documentElement.dataset.theme = name;
+  try { localStorage.setItem("wp-theme", name); } catch { /* private browsing: only the early paint is lost */ }
+};
+try { document.documentElement.dataset.theme = localStorage.getItem("wp-theme") || "default"; } catch { /* as above */ }
+fetch("/api/theme").then((r) => r.ok ? r.json() : null).then((r) => r && WPTheme(r.theme)).catch(() => {});
+
 // A server with the public live landing swaps the sign-in card for it; keep the card out of sight
 // while the console decides, so a visitor does not see it flash. Never longer than 2.5 s.
 document.documentElement.classList.add("wp-deciding");
