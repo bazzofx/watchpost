@@ -28,7 +28,7 @@ class AgentApiTests(ServerTestCase):
         self.assertEqual(bot.post("/api/agent/findings/unanalysable", mark, headers=agent)[1], {"marked": False})
         bot.post("/api/agent/findings", {**FINDING, "analysed": False}, headers=agent)
         self.assertEqual(bot.post("/api/agent/findings/unanalysable", mark, headers=agent)[1], {"marked": True})
-        listed = lambda: self.client().get("/api/agent/findings")[1]["findings"]
+        listed = lambda: self.client("analyst").get("/api/agent/findings")[1]["findings"]
         self.assertEqual([f["unanalysable"] for f in listed()], [1])
         bot.post("/api/agent/findings", FINDING, headers=agent)   # posted again with its events
         self.assertEqual([f["unanalysable"] for f in listed()], [0])
@@ -126,7 +126,7 @@ class AgentApiTests(ServerTestCase):
         agent, bot = self.token("soc", ["read", "agent"]), self.client()
         viewer = self.client("viewer")
         self.assertEqual(viewer.get("/api/agent/status")[1],
-                         {"enabled": True, "interval_minutes": 5, "last_run": None, "running": None})
+                         {"enabled": True, "interval_minutes": 5, "last_run": None, "running": None, "queue": None})
         run = {"started_at": "2026-01-01T00:00:00Z", "status": "partial", "error": "Ollama is not running"}
         self.assertEqual(bot.post("/api/agent/runs", run, headers=agent)[0], 201)
         last = viewer.get("/api/agent/status")[1]["last_run"]

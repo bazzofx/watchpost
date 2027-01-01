@@ -478,6 +478,8 @@ capability allows the three POSTs marked below and nothing else; findings are no
 | `POST /api/agent/briefing/restore` | analyst, signed in | `{key}` shows a dismissed item again |
 | `POST /api/agent/chat` | analyst, signed in | `{key, question, history?}` → `{answer, model}`. Watchpost asks Ollama (`SIEM_OLLAMA_URL`, default `http://127.0.0.1:11434`) with the item as data. One question at a time (429) |
 | `POST /api/agent/findings` | token with `agent` | Creates a finding, or updates the one with the same `fingerprint`. A closed finding reopens when it gains event ids. 201 or 200 |
+| `POST /api/agent/findings/unanalysable` | token with `agent` | `{fingerprint}`: marks an unanalysed finding whose events the agent no longer holds. Creates nothing → `{marked}` |
+| `POST /api/agent/queue` | token with `agent` | `{waiting, next_seconds, analysing}`, kept in memory only. `GET /api/agent/status` returns it as `queue` with `next_in`, or null |
 | `POST /api/agent/runs` | token with `agent` | One cycle's status and counters; the newest 500 are kept. Optional `activity` (`[{ts, action, detail}]`, newest 2000 kept) and `memory_hits` (`{memory id: count}`) |
 | `POST /api/agent/observations` | token with `agent` | `{observations}` (at most 50): notebook entries, one per `fingerprint` |
 | `GET /api/agent/observations?status=` | analyst | `{observations, open}` |

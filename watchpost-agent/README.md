@@ -31,8 +31,8 @@ host has 24 hours of history.
 
 ## How it works
 
-Every check (30 s) it pulls new events and runs the detectors. Every cycle (5 min) it handles all candidates at
-or above the finding score; in between, only those at or above the urgent score. A candidate is one
+Every check (30 s) it pulls new events, runs the detectors and asks the model about up to 5 waiting candidates at
+or above the finding score, highest first. There is no limit on calls or tokens. A candidate is one
 investigation: leads sharing events, or the same session or process group within the lookback. The model is
 called when a candidate gains a new *kind* of evidence, not for repeats. It can raise the severity the detectors
 set, never lower it.

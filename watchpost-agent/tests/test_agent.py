@@ -318,12 +318,10 @@ class CycleTests(Base):
         self.cycle()
         self.assertEqual(self.watchpost.findings[-1]["severity"], "high")
 
-    def test_a_quick_pass_takes_only_urgent_candidates(self):
+    def test_a_quick_pass_analyses_what_waits(self):
         self.watchpost.stored = [event(1, operation="File Modified", category="identity", file_path="/etc/passwd")]
         self.cycle(full=False)
-        self.assertEqual(self.watchpost.findings, [])
-        self.cycle()
-        self.assertEqual(len(self.watchpost.findings), 1)
+        self.assertEqual([len(self.model.calls), len(self.watchpost.findings)], [1, 1])
 
     def alert(self, alert_id, evidence, rule="new_account", severity="high"):
         stamp = iso(now())

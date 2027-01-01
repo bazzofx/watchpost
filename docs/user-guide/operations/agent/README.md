@@ -5,6 +5,7 @@ One page per feature. For setup, powers, settings and exceptions see the [Agenti
 | Feature | Where | What it does |
 | --- | --- | --- |
 | [Powers](powers.md) | **Powers** tab | What the agent watches the logs for |
+| [Analysis queue](analysis-queue.md) | **Findings** tab | Every finding goes to the model, a few at a time, with a countdown |
 | [No duplicate alerts](no-duplicate-alerts.md) | the agent | Raises nothing for what already has an alert |
 | [Verdicts](verdicts.md) | **Findings** tab | True positive, false positive or benign, with a reason |
 | [Agent memory](memory.md) | **Memory** tab | What your verdicts taught it |

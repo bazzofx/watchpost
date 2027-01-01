@@ -94,6 +94,24 @@ finding into a real alert, and **+ Add exception** by hand at any stage.
   window for planned silence.
 - `data_exfil_volume` takes its exceptions on the **Rules** page instead.
 
+### Combine addresses into subnets
+
+A script suggests how to shorten a list of whitelisted IPv4 addresses. It only
+prints: nothing in Watchpost changes, and there is no button for it yet.
+
+```
+python scripts/normalize_ips.py ips.txt
+```
+
+`ips.txt` holds the addresses, separated by spaces, commas or new lines.
+Addresses with the same first three numbers become the smallest network that
+holds them all; the rest stay as they are. `--widest 28` splits a group rather
+than suggest a network wider than `/28`.
+
+A network also allows addresses you did not list, and the output counts them.
+Before replacing entries with it, check that they share the rule, port and source
+address, and decide which expiry date the new entry gets.
+
 ## Right-click menu
 
 Right-click a log row (Hunt, Events, an alert's evidence, an endpoint's latest

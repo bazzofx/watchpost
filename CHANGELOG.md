@@ -2,6 +2,14 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: analysis queue
+
+- Every finding is sent to the model, up to 5 a check, most severe first. The limits on model calls an hour and
+  tokens a day are gone, as is **Do not wait at score**.
+- The **Findings** tab shows how many findings wait and a countdown to the next run.
+- A finding whose events are gone is not sent to the model and reads *cannot be analysed*.
+- Restart Watchpost and the agent, then refresh the browser.
+
 ## Unreleased: Skip rules tab
 
 - A **Skip rules** tab on the **Agent** page shows what is dropped before the model: a diagram, totals, every rule

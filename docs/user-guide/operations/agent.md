@@ -125,9 +125,10 @@ Leads that share events, or the same session or process group within the lookbac
 score is the highest power score plus 10 for each additional power, up to 100. From the score: 90 and
 above is critical, 75 high, 50 medium, below that low. The model can raise that severity but never lower it.
 
-Every 30 seconds the agent pulls new events and runs the ticked powers. A full cycle, every 5 minutes, handles
-every candidate at or above the finding score (50). In between, only those at or above the urgent score (80)
-are handled. The model is asked again only when a finding gains a new kind of evidence, not for repeats.
+Every 30 seconds the agent pulls new events, runs the ticked powers and asks the model about up to 5 waiting
+findings at or above the finding score (50), most severe first ([analysis queue](agent/analysis-queue.md)). A
+full cycle, every 5 minutes, also does the window review and notes weak leads. The model is asked again only when
+a finding gains a new kind of evidence, not for repeats.
 
 ## Settings
 
@@ -141,14 +142,13 @@ The agent reads these at its next check; no restart is needed. Changes are audit
 | Include demo (synthetic) data | off | |
 | Run every / Look back over | 5 / 30 minutes | |
 | Check for urgent activity every | 30 seconds | |
-| Raise a finding at score / Do not wait at score | 50 / 80 | |
+| Raise a finding at score | 50 | |
 | Exceptions (all servers) | empty | See below |
 | Ignore known activity | empty | Text in a command or message; start with `host=name` to limit it to one server |
 | Watchpost alerts to investigate | high and above, every rule | Used only while alert investigation is on |
 | Ask the model for a hypothesis | on | Off: findings come from the powers alone |
 | Also review a summary of each window | off | The model also reads notable events no power flagged |
 | Model | `qwen3.5:latest` | Any installed Ollama model |
-| Most calls an hour / Most tokens a day | 12 / 200,000 | |
 
 ### Exceptions
 

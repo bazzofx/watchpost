@@ -2297,6 +2297,7 @@ class Handler(BaseHTTPRequestHandler):
                 "alert_note": "triage", "alert_status": "triage", "alert_assign": "triage",
                 "incident_status": "triage",
                 "agent_finding": "agent", "agent_run": "agent", "agent_alerted": "agent", "agent_observations_save": "agent",
+                "agent_finding_unanalysable": "agent", "agent_queue": "agent",
             }
             capability = "read" if self.command == "GET" else mutation_capabilities.get(fn.__name__ if fn else "")
             if capability is None or capability not in self.user["capabilities"]:
