@@ -1991,3 +1991,12 @@ button.agent-item { background: none; border: 0; padding: 0; min-height: 0; text
 .agent-ask textarea { flex: 1; min-width: 0; resize: none; margin: 0; }
 .agent-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .agent-chips button { font-size: 12px; min-height: 0; padding: 4px 9px; }
+
+/* Runtime detection card in the Noise Lab */
+.runtime-rule { border-top: 1px solid var(--line-3); padding: 8px 0; }
+.runtime-rule summary { cursor: pointer; }
+.runtime-test { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.runtime-test input[type="text"] { flex: 1 1 260px; }
+.runtime-test input[type="number"] { width: 80px; }
+.runtime-name { min-width: 14rem; }
+.runtime-applied { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; white-space: nowrap; }

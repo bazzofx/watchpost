@@ -268,6 +268,6 @@ def coverage(conn):
     # Imported Sigma rules and promoted searches are proved by their own labeled sample, never by the built-in
     # scenarios.
     graded = attack.evidence(cov, improve.cached_noise_lab(conn)["rules"],
-                             {**simulate.SCENARIOS, **sigma.sample_scenarios(conn),
+                             {**simulate.SCENARIOS, **simulate.RUNTIME_SCENARIOS, **sigma.sample_scenarios(conn),
                               **search_rules.sample_scenarios(conn)})
     return attack_links.add(conn, graded, rules)

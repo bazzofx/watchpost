@@ -85,6 +85,19 @@ TECHNIQUES = {
     "T1565": ("Data Manipulation", "Impact"),
 }
 
+# Techniques only the runtime detections (runtime_rules.py) map to. They join the catalog in coverage once a
+# rule that uses one exists, so coverage reads as before while runtime detection has never been turned on.
+EXTRA_TECHNIQUES = {
+    "T1053.003": ("Scheduled Task/Job: Cron", "Persistence"),
+    "T1098": ("Account Manipulation", "Persistence"),
+    "T1098.004": ("Account Manipulation: SSH Authorized Keys", "Persistence"),
+    "T1543.002": ("Create or Modify System Process: Systemd Service", "Persistence"),
+    "T1547.006": ("Boot or Logon Autostart Execution: Kernel Modules and Extensions", "Persistence"),
+    "T1574.006": ("Hijack Execution Flow: Dynamic Linker Hijacking", "Stealth"),
+    "T1556": ("Modify Authentication Process", "Credential Access"),
+    "T1685.006": ("Disable or Modify Tools: Clear Linux or Mac System Logs", "Defense Impairment"),
+}
+
 _TACTIC_ORDER = {name: i for i, (_, name) in enumerate(TACTICS)}
 
 # ATT&CK v19 revoked these. Rules and labeled scenarios still pass the old ids.
@@ -98,7 +111,7 @@ def _canonical(technique_id):
 def technique(technique_id):
     """Return {"id", "name", "tactic"} for a catalog technique. Raises KeyError if unknown."""
     technique_id = _canonical(technique_id)
-    name, tactic = TECHNIQUES[technique_id]
+    name, tactic = TECHNIQUES.get(technique_id) or EXTRA_TECHNIQUES[technique_id]
     return {"id": technique_id, "name": name, "tactic": tactic}
 
 
@@ -162,7 +175,11 @@ def coverage(rules, hits_by_rule):
     one and the catalog supplies the name and tactic. Each rule adds its alerts once per canonical
     id. A missing or unknown id is ignored.
     """
-    by_technique = {t["id"]: {**t, "rules": [], "hits": 0} for t in catalog()}
+    listed = catalog()
+    extra = {i for rule in rules for i in _stored_technique_ids(rule.get("techniques")) if i in EXTRA_TECHNIQUES}
+    if extra:
+        listed = sorted(listed + [technique(i) for i in extra], key=lambda t: (tactic_rank(t["tactic"]), t["id"]))
+    by_technique = {t["id"]: {**t, "rules": [], "hits": 0} for t in listed}
     seen = set()
     for rule in rules:
         rule_id = rule["id"]

@@ -60,6 +60,7 @@ change is recorded in an audit log. It learns nothing on its own.
 | Free-text hunting and saved searches | [Investigate: Hunt](investigate/hunt.md) |
 | Detection rules, tuning and change review | [Detection: Rules & review](detection/rules-and-review.md) |
 | Noise lab (false-positive testing) | [Detection: Noise lab](detection/noise-lab.md) |
+| Runtime detection on Linux servers | [Detection: Runtime detection](detection/runtime-detection.md) |
 | MITRE ATT&CK coverage | [Detection: Coverage](detection/coverage.md) |
 | Importing Sigma rules and promoting saved searches | [Detection: Importing detections](detection/importing-detections.md) |
 | Ingest (upload, replay, batches) | [Operations: Ingest](operations/ingest.md) |
@@ -117,6 +118,7 @@ The recommended learning path for a new user is:
 - [Detection](detection/README.md)
   - [Rules & review](detection/rules-and-review.md)
   - [Noise lab](detection/noise-lab.md)
+  - [Runtime detection](detection/runtime-detection.md)
   - [Coverage](detection/coverage.md)
   - [Importing detections](detection/importing-detections.md)
   - [OWASP Core Rule Set](detection/owasp-crs.md)

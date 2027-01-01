@@ -25,6 +25,11 @@ A finding is a dict with these keys:
 
 `log_source_silent` is the exception. It does not scan the event list. It reads each source's arrival times and the clock. See [REFERENCE.md](REFERENCE.md).
 
+## Runtime rules
+
+Fifteen more rules on auditd events can be turned on under Detection rules, Runtime. They are not counted below. See
+[RUNTIME-DETECTION.md](RUNTIME-DETECTION.md).
+
 ## Built-in rules
 
 There are 27 built-in rules. Seventeen functions are in `watchpost/rules.py`, nine `web_` rules are in `watchpost/web_rules.py`, and `log_source_silent` is in `watchpost/sources.py`. All are registered in `rules.RULE_FUNCTIONS`.

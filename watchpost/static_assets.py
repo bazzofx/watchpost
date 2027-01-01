@@ -12,7 +12,7 @@ CONSOLE_SCRIPTS = (
     "app/views/alerts/detail.js", "app/views/behaviours.js", "app/views/threat-intel.js", "app/views/retention.js", "app/views/playbook.js",
     "app/views/incidents.js", "app/views/entity.js", "app/views/alerts/actions.js", "app/views/search/events.js",
     "app/views/search/hunt.js", "app/views/ingest.js", "app/views/rules/rules.js", "app/views/rules/changes.js",
-    "app/views/rules/sigma.js", "app/views/rules/dialogs.js", "app/views/rules/noise-lab.js",
+    "app/views/rules/sigma.js", "app/views/rules/dialogs.js", "app/views/rules/noise-lab.js", "app/views/rules/runtime.js",
     "app/views/rules/matrix.js", "app/views/health.js", "app/views/agent-banner.js",
     "app/views/agent-health.js", "app/views/agent-learning.js", "app/views/agent-panel.js",
     "app/views/agent.js",

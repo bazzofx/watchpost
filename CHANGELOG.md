@@ -2,6 +2,16 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: runtime detection on Linux auditd events
+
+- Fifteen Falco-inspired rules: service accounts starting shells, tools or sudo; programs run from temporary folders;
+  reverse shell commands; logs removed; security services stopped; changes to SSH keys, cron, systemd, sudoers, PAM,
+  account files and the loader preload; kernel modules loaded from a session.
+- Off until an admin turns it on under **Detection rules**, **Runtime**, which shows which rules are applied and
+  switches single rules off or on through the usual approval. The **Noise Lab** tests them on stored events.
+- Process rules need `install.sh -execve`. See [Runtime detection](docs/RUNTIME-DETECTION.md).
+- Restart Watchpost, then refresh the browser.
+
 ## Unreleased: pause new external host alerts per endpoint
 
 - A globe button next to the bell on each endpoint pauses **Server reached a new external destination** for that

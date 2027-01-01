@@ -16,6 +16,8 @@ from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, ag
                live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream,
                threat_intel, triage)
 from . import backtest as backtest_mod
+from . import rules as rules_mod
+from . import runtime_rules
 from .ratelimit import TokenBucketLimiter
 from .config import Config
 from .db import audit, connect, init_schema, now_iso, row_to_dict, utcnow, verify_chain
@@ -716,13 +718,16 @@ def demo_simulate(req):
     """Replay one labeled attack scenario into the local store (synthetic, loopback only by design)."""
     data = body_json(req)
     name, seed = data.get("scenario"), data.get("seed", 7)
-    if name not in simulate.SCENARIOS and name not in simulate.CRS_SCENARIOS:
+    if not any(name in known for known in (simulate.SCENARIOS, simulate.CRS_SCENARIOS, simulate.RUNTIME_SCENARIOS)):
         raise ApiError(400, f"scenario must be one of {', '.join(simulate.SCENARIOS)}")
     seed = _seed(seed)
     events = simulate.build([name], seed=seed)[name]
-    normalized, rejections = parse_payload(json.dumps(events), "json", f"demo:{name}")
+    fmt, text = "json", None
+    if name in simulate.RUNTIME_SCENARIOS:   # auditd records: the JSON format has no process fields
+        fmt, text = "auditd", "\n".join(e["raw"] for e in events)
+    normalized, rejections = parse_payload(text or json.dumps(events), fmt, f"demo:{name}")
     req.status = 201
-    return engine.ingest(req.conn, normalized, rejections, f"demo:{name}", "json",
+    return engine.ingest(req.conn, normalized, rejections, f"demo:{name}", fmt,
                          req.user["username"], synthetic=True)
 
 
@@ -1474,6 +1479,7 @@ def rules(req):
     extra = crs_detect.extra_rules(req.conn) if any(crs_detect.is_crs(r["id"]) for r in shown) else {}
     return [{**r, "performance": perf.get(r["id"]), "evaluation": evaluation.get(r["id"]),
              **({"paranoia_extra": extra[r["id"]]} if r["id"] in extra else {}),
+             **({"runtime": runtime_rules.describe(r["id"])} if runtime_rules.is_runtime(r["id"]) else {}),
              **({"sigma": _sigma_detail(req.conn, r)} if sigma.is_sigma(r["id"]) else {}),
              **({"search": _search_detail(req.conn, r)} if search_rules.is_search(r["id"]) else {})}
             for r in shown]
@@ -1686,6 +1692,44 @@ def suppression_revoke(req, suppression_id):
 @route("GET", "/api/noise-lab")
 def noise_lab(req):
     return improve.noise_lab(req.conn)
+
+
+@route("GET", "/api/runtime-detection")
+def runtime_overview(req):
+    return improve.runtime_overview(req.conn)
+
+
+@route("POST", "/api/runtime-detection", role="admin")
+def runtime_save(req):
+    data = body_json(req)
+    try:
+        runtime_rules.set_enabled(req.conn, req.user["username"], data.get("enabled"))
+    except ValueError as exc:
+        raise ApiError(400, str(exc))
+    return improve.runtime_overview(req.conn)
+
+
+@route("POST", r"/api/rules/([a-z_]+)/runtime-test", role="analyst")
+def runtime_rule_test(req, rule_id):
+    """What one runtime rule finds in stored auditd events, and why given events did not match. Raises no
+    alert; the counts are written to the audit log as the record of the test."""
+    if not runtime_rules.is_runtime(rule_id):
+        raise ApiError(404, "not a runtime detection rule")
+    data = body_json(req)
+    ids, days = data.get("event_ids", []), data.get("days", 7)
+    if not isinstance(ids, list) or len(ids) > 200 or not all(type(i) is int and 0 < i < 2 ** 63 for i in ids):
+        raise ApiError(400, "event_ids must be a list of at most 200 event numbers")
+    if type(days) is not int or not 1 <= days <= 30:
+        raise ApiError(400, "days must be an integer between 1 and 30")
+    _backtest_quota(req, req.app.backtest_limiter)
+    stored = next((r for r in engine.load_rules(req.conn, enabled_only=False) if r["id"] == rule_id), None)
+    params = stored["params"] if stored else runtime_rules.BY_ID[rule_id]["params"]
+    result = runtime_rules.try_rule(req.conn, rule_id, rules_mod.validate_params(rule_id, params), ids, days)
+    missed = sum(not e["matched"] for e in result["expected"])
+    audit(req.conn, req.user["username"], "runtime_rule_tested", rule_id,
+          {"days": days, "events_read": result["events_read"], "matches": result["matches"],
+           "expected": len(result["expected"]), "missed": missed})
+    return result
 
 
 @route("POST", "/api/rules/suggestions", role="analyst")

@@ -149,7 +149,8 @@ function noiseRepro(rule, lab) {
       el("code", {}, "GET /api/noise-lab"), " (or the Alert queue) to re-check this rule's verdict against fresh events."),
     cmds.length ? el("ul", {}, cmds) : el("p", { class: "muted" }, "No labelled scenario proves this rule (it may be an imported Sigma rule or a promoted saved search)."),
     el("p", { class: "muted" }, "Detection function: ", el("code", {}, `watchpost/rules.py`),
-      el("span", { class: "nr-exception" }, rule.rule_id === "log_source_silent" ? " (watchpost/sources.py)" : ""),
+      el("span", { class: "nr-exception" }, rule.rule_id === "log_source_silent" ? " (watchpost/sources.py)"
+        : rule.rule_id.startsWith("runtime_") ? " (watchpost/runtime_rules.py)" : ""),
       " · verdict logic: ", el("code", {}, "watchpost/improve.py::evaluate & _verdict"),
       " · scenario builders: ", el("code", {}, "watchpost/simulate.py::SCENARIOS")));
 }
@@ -231,8 +232,8 @@ const scenarioKind = (s) => (s.malicious ? "Attack" : s.lookalike_of ? "Look-ali
 // Null until the first render, which opens the first noisy rule.
 let noiseOpen = null;
 const noiseFilter = { q: "", status: "all", type: "all" };
-const noiseKind = (r) => (!r ? "builtin" : r.id.startsWith("crs_") ? "crs" : r.sigma ? "sigma" : r.search ? "search" : "builtin");
-const NOISE_KIND_LABELS = { builtin: "Built-in", crs: "OWASP CRS", sigma: "Sigma", search: "Saved search" };
+const noiseKind = (r) => (!r ? "builtin" : r.id.startsWith("crs_") ? "crs" : r.runtime ? "runtime" : r.sigma ? "sigma" : r.search ? "search" : "builtin");
+const NOISE_KIND_LABELS = { builtin: "Built-in", runtime: "Runtime", crs: "OWASP CRS", sigma: "Sigma", search: "Saved search" };
 const noiseTitle = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 
 // One rule: a header row that opens onto its look-alikes, reading and test controls.
@@ -341,10 +342,11 @@ function evaluationCard(evals) {
 
 async function noisePage() {
   // The Noise Lab page. A smoke test calls this to reload it.
-  const result = await readView("noise", () => Promise.all([api("/api/noise-lab"), api("/api/rules"), api("/api/evaluations")]));
+  const result = await readView("noise", () => Promise.all([api("/api/noise-lab"), api("/api/rules"), api("/api/evaluations"),
+    api("/api/runtime-detection", { allow: [404] })]));
   if (!result) return;
-  const [lab, list, evals] = result;
+  const [lab, list, evals, runtime] = result;
   render(
     el("div", { class: "page-head" }, el("h1", {}, "Noise Lab")),
-    el("div", { class: "noise-view" }, noiseLab(lab, list), evaluationCard(evals)));
+    el("div", { class: "noise-view" }, noiseLab(lab, list), runtimeCard(runtime), evaluationCard(evals)));
 }

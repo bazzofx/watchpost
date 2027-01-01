@@ -18,6 +18,7 @@ from . import crs
 from . import crs_detect
 from . import grouping
 from . import rules as rules_mod
+from . import runtime_rules
 from . import search_rules
 from . import sigma
 from . import simulate
@@ -72,7 +73,8 @@ def list_settings(conn):
 def lab_specs(rule_ids):
     """The labeled scenarios for a set of rules: the built-in ones, and those of each OWASP CRS rule present."""
     return {**simulate.SCENARIOS,
-            **{n: s for n, s in simulate.CRS_SCENARIOS.items() if crs_detect.rule_id(s["crs"]) in rule_ids}}
+            **{n: s for n, s in simulate.CRS_SCENARIOS.items() if crs_detect.rule_id(s["crs"]) in rule_ids},
+            **{n: s for n, s in simulate.RUNTIME_SCENARIOS.items() if s["runtime"] in rule_ids}}
 
 
 def _crs_matched(events, paranoia):
@@ -111,11 +113,12 @@ def evaluate(rule_params, seed=7, suppressions=(), paranoia=1):
         expected = specs[name]["expected"]
         lookalike_of = specs[name].get("lookalike_of")
         crs_case = "crs" in specs[name]
+        runtime_case = "runtime" in specs[name]
         if crs_case:
             _crs_matched(events, paranoia)
         for rule_id, params in rule_params.items():
             # CRS rules read matches that only their own scenarios carry; the other rules are not written for those.
-            if crs_detect.is_crs(rule_id) != crs_case:
+            if crs_detect.is_crs(rule_id) != crs_case or runtime_rules.is_runtime(rule_id) != runtime_case:
                 continue
             run_params = rules_mod.exception_params(rule_id, params, suppressions)
             if rule_id == sources_mod.RULE_ID:
@@ -142,7 +145,7 @@ def evaluate(rule_params, seed=7, suppressions=(), paranoia=1):
                     r["fn"] += 1
                     r["missed"].append(name)
                 extra = len(findings) - len(hit)
-            elif (sampled_family(rule_id) or crs_case) and specs[name]["malicious"]:
+            elif (sampled_family(rule_id) or crs_case or runtime_case) and specs[name]["malicious"]:
                 # The labels say nothing about an imported or promoted rule, or another CRS category, firing on an attack.
                 extra = 0
             else:
@@ -568,10 +571,14 @@ def _ignore_additions(conn, rule_id, before, after, proposer):
     alerts, history = _rule_alerts(conn, rule_id)
     evidence = {}
     for row in conn.execute(
-            "SELECT ae.alert_id, e.src_ip, e.user, e.message FROM alert_events ae"
+            "SELECT ae.alert_id, e.src_ip, e.user, e.message, e.exe, e.cmdline, e.file_path, e.effective_user,"
+            " CASE WHEN e.operation IN ('Service Started','Service Stopped') THEN e.raw END AS unit_raw,"
+            " e.operation FROM alert_events ae"
             " JOIN alerts a ON a.id = ae.alert_id JOIN events e ON e.id = ae.event_id WHERE a.rule_id = ?",
             (rule_id,)):
-        evidence.setdefault(row["alert_id"], []).append(dict(row))
+        event = dict(row)
+        runtime_rules.add_unit(event, event.pop("unit_raw"))
+        evidence.setdefault(row["alert_id"], []).append(event)
     return [{"param": param, "change": change, "value": value, "live_impact": _alert_impact(
                 alerts, history,
                 {i for i, events in evidence.items() if any(rules_mod.covers(param, {entry}, e) for e in events)},
@@ -1121,11 +1128,15 @@ def _scenario_attack(spec, mapped):
 def noise_lab(conn):
     """Each rule against the benign look-alikes, with the current params and active exceptions."""
     params = current_params(conn, include_disabled=True)
+    if not runtime_rules.is_on(conn):   # turned off: its rules are not part of the lab, as before they existed
+        params = {k: v for k, v in params.items() if not runtime_rules.is_runtime(k)}
     specs = lab_specs(params)
     results = evaluate(params, suppressions=active_suppressions(conn), paranoia=crs_detect.load_settings(conn)["paranoia"])
     benign = {n for n, s in specs.items() if not s["malicious"]}
     rows = []
     for rule in load_rules(conn, enabled_only=False):
+        if rule["id"] not in results["rules"]:
+            continue
         r = results["rules"][rule["id"]]
         other = [n for n in r["false_positives"] if n in benign and n not in r["lookalikes_fired"]]
         sample = None
@@ -1165,6 +1176,23 @@ def noise_lab(conn):
         "summary": {"rules": len(rows), "noisy": sum(r["verdict"] == "noisy" for r in rows),
                     "lookalikes": sum("lookalike_of" in s for s in specs.values())},
     }
+
+
+def runtime_overview(conn):
+    """The runtime detection collection: whether it is on, and each rule with what its two synthetic scenarios
+    show for the params it has now (the defaults while it has never been turned on)."""
+    stored = {r["id"]: r for r in load_rules(conn, enabled_only=False) if runtime_rules.is_runtime(r["id"])}
+    rules = [stored.get(r["id"], {**r, "enabled": False}) for r in runtime_rules.RULES]
+    results = evaluate({r["id"]: rules_mod.validate_params(r["id"], r["params"]) for r in rules})["rules"]
+    out = []
+    for rule in rules:
+        r = results[rule["id"]]
+        passed = r["detected"] and not r["missed"] and r["lookalikes"] and not r["false_positives"]
+        out.append({"id": rule["id"], "name": rule["name"], "severity": rule["severity"],
+                    "description": rule["description"], "techniques": rule["techniques"],
+                    "enabled": bool(rule["enabled"]), "added": rule["id"] in stored,
+                    "synthetic_test": "passed" if passed else "failed", **runtime_rules.describe(rule["id"])})
+    return {"enabled": runtime_rules.is_on(conn), "rules": out}
 
 
 _NOISE_LAB_CACHE = {}  # {key: result}; one entry, replaced when rules, exceptions, or the demo day change

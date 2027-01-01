@@ -19,7 +19,7 @@ const PARANOIA_NOTE = "A yellow +number is how many extra CRS rules the current 
 // The open tab of the Detection rules view, remembered across same-view re-renders (a rule action
 // reloads the whole view, and we do not want the tab to jump back to Rules each time).
 let rulesActiveTab = "rules";
-const RULE_TABS = ["coverage", "rules", "crs", "changes", "exceptions"];
+const RULE_TABS = ["coverage", "rules", "runtime", "crs", "changes", "exceptions"];
 
 // Rules whose card is expanded in the Rules tab; cards start collapsed and stay as left across re-renders.
 const openRules = new Set();
@@ -213,10 +213,26 @@ async function rules(focus) {
       }
     });
   };
+  // Loaded when its tab is first opened: the server runs each runtime rule's synthetic test for it.
+  const runtimePanelNode = el("div");
+  let runtimeAsked = false;
+  const loadRuntime = () => {
+    if (runtimeAsked) return;
+    runtimeAsked = true;
+    runtimePanelNode.replaceChildren(el("p", { class: "muted", role: "status" }, "Loading runtime rules…"));
+    guarded(async () => {
+      try {
+        const runtime = await api("/api/runtime-detection", { allow: [404] });
+        runtimePanelNode.replaceChildren(runtime && runtime.rules ? runtimePanel(runtime, list, pending)
+          : el("p", { class: "muted" }, "Restart the server to use runtime detection."));
+      } catch (e) { runtimeAsked = false; throw e; }
+    });
+  };
   const sections = [
     { id: "coverage", label: "Coverage", content: matrix.content },
     { id: "rules", label: `Rules (${list.length})`, content: el("div", {}, rulesSearch,
       list.some((r) => r.paranoia_extra) ? el("p", { class: "muted" }, PARANOIA_NOTE) : null, rulesList) },
+    { id: "runtime", label: "Runtime", content: runtimePanelNode },
     { id: "crs", label: "OWASP CRS", content: crsPanel },
     { id: "changes", label: `Changes (${pending.length})`, content: changesCard },
     { id: "exceptions", label: `Exceptions (${activeExceptions + activeWindows})`, content: el("div", {}, exceptionsCard, windowsCard) },
@@ -226,8 +242,9 @@ async function rules(focus) {
       el("div", { class: "row rules-head-actions" },
         el("button", { type: "button", class: "ghost", "aria-haspopup": "dialog", onclick: howChangesDialog }, "How rules change"),
         el("button", { type: "button", class: "ghost", "aria-haspopup": "dialog", onclick: importExportDialog }, "Export / import"))),
-    tabs(sections, { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; if (id === "crs") loadCrs(); }, label: "Detection rules sections" }));
+    tabs(sections, { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; if (id === "crs") loadCrs(); if (id === "runtime") loadRuntime(); }, label: "Detection rules sections" }));
   if (rulesActiveTab === "crs") loadCrs();
+  if (rulesActiveTab === "runtime") loadRuntime();
   matrix.restore();
   applyRuleFilter();  // a remembered tactic applies to the freshly built cards
   const card = focus && document.getElementById(`rule-${focus}`);  // linked from an alert or a technique's rule list

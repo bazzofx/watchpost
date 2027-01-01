@@ -53,7 +53,7 @@ EGRESS_RULE = "server_egress_new_dest"
 NEVER_LEARNED = (sources_mod.RULE_ID,)
 # These describe an attack that worked or a control that was switched off. Repetition does not make them normal.
 ALWAYS_CHECK = ("success_after_failures", "impossible_geo_login", "privilege_escalation_after_login",
-                "cloud_logging_disabled", "cloud_iam_change_by_new_principal")
+                "cloud_logging_disabled", "cloud_iam_change_by_new_principal", "runtime_reverse_shell")
 
 
 class EndpointError(ValueError):

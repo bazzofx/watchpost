@@ -7,6 +7,7 @@ and test detections.
 | --- | --- |
 | [Rules & review](rules-and-review.md) | Built-in rules, how changes are reviewed, and the change requests queue. |
 | [Noise lab](noise-lab.md) | How the rules perform against benign look-alike scenarios. |
+| [Runtime detection](runtime-detection.md) | Falco-inspired rules on Linux auditd events. |
 | [Coverage](coverage.md) | MITRE ATT&CK technique grading. |
 | [Importing detections](importing-detections.md) | Sigma rules and saved searches promoted to threshold rules. |
 

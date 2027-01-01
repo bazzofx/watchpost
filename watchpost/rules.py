@@ -15,6 +15,7 @@ import re
 from collections import Counter, defaultdict, deque
 
 from . import geo
+from . import runtime_rules
 from . import search_rules
 from . import crs_detect
 from . import sigma
@@ -283,6 +284,7 @@ PARAM_SCHEMA = {
     "internal_cidrs": ("list", 0, 500),
     "ignore_dest": ("list", 0, 500),
     **web_rules.PARAM_SCHEMA,
+    **runtime_rules.PARAM_SCHEMA,
 }
 
 
@@ -350,7 +352,7 @@ def validate_params(rule_id, params):
             return crs_detect.validate_params(params)
         except ValueError as exc:
             raise RuleConfigError(str(exc)) from exc
-    defaults = next((r["params"] for r in DEFAULT_RULES if r["id"] == rule_id), None)
+    defaults = next((r["params"] for r in (*DEFAULT_RULES, *runtime_rules.RULES) if r["id"] == rule_id), None)
     if defaults is None:
         raise RuleConfigError(f"unknown rule {rule_id!r}")
     if not isinstance(params, dict):
@@ -418,7 +420,7 @@ def _epoch(event):
 # and so does the review gate in improve.py, so the gate cannot read an entry differently from the rule.
 HIDING_EDITS = {"ignore_ips": "added", "ignore_users": "added", "sanctioned_services": "added",
                 "privileged_users": "removed", "logging_actions": "removed", "ignore_params": "added",
-                **{name: "removed" for name in web_rules.LIST_PARAMS}}
+                **{name: "removed" for name in web_rules.LIST_PARAMS}, **runtime_rules.HIDING_EDITS}
 
 # SQLite COLLATE NOCASE folds these letters only. User lists and host keys use the same fold.
 _ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
@@ -460,6 +462,8 @@ def covers(param, entries, event):
     """Whether `event` matches any of `entries` (already passed through list_entry) of a list parameter."""
     if param == "ignore_params" or param in web_rules.LIST_PARAMS:
         return web_rules.covers(param, entries, event)
+    if param in runtime_rules.LIST_PARAMS:
+        return runtime_rules.covers(param, entries, event)
     if param == "ignore_ips":
         address = _stored_ip(event.get("src_ip"))
         return address is not None and address in entries
@@ -1212,6 +1216,8 @@ def rule_function(rule_id):
         return search_rules.run
     if crs_detect.is_crs(rule_id):
         return functools.partial(crs_detect.run, rule_id[len(crs_detect.PREFIX):])
+    if runtime_rules.is_runtime(rule_id):  # a runtime detection on auditd events (runtime_rules.py)
+        return runtime_rules.FUNCTIONS[rule_id]
     return RULE_FUNCTIONS.get(rule_id)
 
 

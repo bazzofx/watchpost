@@ -18,6 +18,7 @@ from . import process_learning
 from . import threat_intel
 from . import crs_detect
 from . import rules as rules_mod
+from . import runtime_rules
 from . import sources as sources_mod
 from . import stream
 from .db import audit, iso, now_iso, parse_iso, row_to_dict, transaction
@@ -477,10 +478,13 @@ def scan_events(conn, rules, max_id, start=None, end=None):
     Shared by run_detection and the rule backtest, so a backtest reads what detection reads.
     """
     sql, args = f"SELECT {RULE_EVENT_FIELDS} FROM events WHERE id <= ?", [max_id]
+    runtime = any(runtime_rules.is_runtime(r["id"]) for r in rules)
     if not (start and end):
         events = [dict(r) for r in conn.execute(sql, args)]
         aggregation.add_dropped(conn, events)
         crs_detect.add_matches(conn, events)
+        if runtime:
+            runtime_rules.add_fields(conn, events)
         return events, [], None
     pad = timedelta(seconds=rules_mod.lookback_seconds(rules))
     scan_start = iso(parse_iso(start) - pad)
@@ -488,6 +492,8 @@ def scan_events(conn, rules, max_id, start=None, end=None):
                                             args + [scan_start, iso(parse_iso(end) + pad)])]
     aggregation.add_dropped(conn, events)
     crs_detect.add_matches(conn, events)
+    if runtime:
+        runtime_rules.add_fields(conn, events)
     # Rules that compare with earlier activity also get the span before the scan window, but only
     # the event types they read: a week of every event per batch was most of the ingest time.
     history_events = []
