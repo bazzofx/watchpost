@@ -3,6 +3,8 @@
 An admin saves the name, port and optional address that agents connect to. The Linux bundle is a
 tar.gz with scripts/shipper.py, the CA certificate, the auditd rules (to edit before installing) and an
 install.sh filled in with those values.
+The Verbose Agent bundle holds the same files, with that installer as standard-install.sh, plus the eBPF sensor and
+an install.sh that adds it (deploy/agent-verbose-install.sh).
 It never holds a secret: the API key is asked for during the installation, and only CERTIFICATE
 blocks are copied out of the CA file.
 """
@@ -21,6 +23,7 @@ from .db import audit, now_iso, transaction
 
 DEFAULT_PORT = 8443
 FOLDER = "watchpost-agent"
+VERBOSE_FOLDER = "watchpost-agent-verbose"
 _KEYS = {"fqdn": "agent_server_name", "port": "agent_server_port", "ip": "agent_server_ip"}
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 _FQDN = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
@@ -129,7 +132,7 @@ def _unix_text(path):
     return path.read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
-def linux_bundle(conn, config, actor):
+def linux_bundle(conn, config, actor, verbose=False):
     settings, pem = get_settings(conn), ca_certificate(config)
     if not settings["fqdn"]:
         raise AgentError("save the server name first", 409)
@@ -143,12 +146,18 @@ def linux_bundle(conn, config, actor):
              ("docker_collector.py", _unix_text(RESOURCE_DIR / "scripts" / "docker_collector.py"), 0o755),
              ("ca.pem", pem, 0o644),
              ("99-watchpost.rules", _unix_text(RESOURCE_DIR / "deploy" / "99-watchpost.rules"), 0o644))
+    folder = FOLDER
+    if verbose:
+        folder = VERBOSE_FOLDER
+        files = (("install.sh", _unix_text(RESOURCE_DIR / "deploy" / "agent-verbose-install.sh"), 0o755),
+                 ("standard-install.sh", install, 0o755),
+                 ("verbose_sensor.py", _unix_text(RESOURCE_DIR / "scripts" / "verbose_sensor.py"), 0o755), *files[1:])
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as tar:
         for name, text, mode in files:
             body = text.encode("utf-8")
-            info = tarfile.TarInfo(f"{FOLDER}/{name}")
+            info = tarfile.TarInfo(f"{folder}/{name}")
             info.size, info.mode, info.mtime = len(body), mode, int(time.time())
             tar.addfile(info, io.BytesIO(body))
-    audit(conn, actor, "agent_bundle_downloaded", "linux", {"server": settings["fqdn"]})
+    audit(conn, actor, "agent_bundle_downloaded", "linux-verbose" if verbose else "linux", {"server": settings["fqdn"]})
     return out.getvalue()

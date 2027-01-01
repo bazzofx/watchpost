@@ -2019,6 +2019,12 @@ def agent_linux_installer(req):
                     "application/gzip", "watchpost-agent-linux.tar.gz")
 
 
+@route("GET", "/api/agents/linux-verbose-installer", role="admin")
+def agent_linux_verbose_installer(req):
+    return Download(agent_bundle.linux_bundle(req.conn, req.app.config, req.user["username"], verbose=True),
+                    "application/gzip", "watchpost-agent-verbose-linux.tar.gz")
+
+
 @route("GET", "/api/sessions", role="admin")
 def sessions(req):
     # ?user= folds ASCII case. The signed-in list does not.

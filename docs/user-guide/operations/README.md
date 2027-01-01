@@ -6,6 +6,7 @@ demonstrate it.
 | Guide | What it covers |
 | --- | --- |
 | [Ingest](ingest.md) | Upload log files, replay attack simulations, and review ingestion batches. |
+| [Linux agent: normal or verbose](linux-agent.md) | The two downloads that send a server's logs: differences, install, rollback. |
 | [Endpoints](endpoints.md) | The machines that send logs, learning mode and per-endpoint tuning. |
 | [Agentic SOC](agent.md) | The separate agent, its findings and settings. |
 | [Agentic SOC features](agent/README.md) | Verdicts, memory, briefing, notebook and the rest, one page each. |

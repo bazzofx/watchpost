@@ -14,6 +14,7 @@ rule set is in falco_rules.py.
 """
 
 import functools
+import ipaddress
 import json
 import posixpath
 import re
@@ -397,9 +398,9 @@ BY_ID[PREFIX + "ssh_authorized_keys"]["conditions"][1] = _ssh_watched
 # --- Parameters -------------------------------------------------------------------------------
 
 # Lists where adding an entry makes a rule skip events, and lists where removing one does.
-IGNORE_PARAMS = ("ignore_programs", "ignore_commands", "ignore_paths", "allowed_images")
+IGNORE_PARAMS = ("ignore_programs", "ignore_commands", "ignore_paths", "allowed_images", "allowed_subnets")
 MATCH_PARAMS = ("watch_paths", "programs", "service_accounts", "security_services", "ports", "parents",
-                "capabilities")
+                "capabilities", "api_servers")
 LIST_PARAMS = IGNORE_PARAMS + MATCH_PARAMS
 HIDING_EDITS = {**{name: "added" for name in IGNORE_PARAMS}, **{name: "removed" for name in MATCH_PARAMS}}
 PARAM_SCHEMA = {
@@ -407,6 +408,21 @@ PARAM_SCHEMA = {
     **{name: ("list", 1, 500) for name in MATCH_PARAMS},
     "restart_seconds": ("int", 10, 86400),
 }
+
+
+def _in_networks(address, entries):
+    """Whether an address is in one of the listed addresses or subnets; an unreadable entry matches nothing."""
+    try:
+        address = ipaddress.ip_address(address or "")
+    except ValueError:
+        return False
+    for entry in entries:
+        try:
+            if address in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def covers(param, entries, event):
@@ -419,6 +435,8 @@ def covers(param, entries, event):
         return program(event) in entries
     if param == "service_accounts":
         return any((event.get(f) or "").lower() in entries for f in ("user", "effective_user"))
+    if param in ("api_servers", "allowed_subnets"):
+        return _in_networks(event.get("dest_ip"), entries)
     if param == "ports":
         return str(event.get("dest_port")) in entries
     if param == "parents":
@@ -474,9 +492,12 @@ _FAILED = {
 
 
 def _ours(rule, event):
-    """Host rules read only auditd events, container rules only the Docker collector's."""
+    """Host rules read auditd events, and the sensor's where a rule asks for environment variables; container rules
+    read the Docker collector's and the sensor's."""
     if rule["collection"] == "docker":
         return event.get("category") == "container"
+    if rule["needs"] == "environment":
+        return event.get("category") in ("sensor", "container")
     return bool(event.get("audit_id"))
 
 
@@ -567,13 +588,22 @@ def _run(rule_id, events, params):
 
 _UNIT = re.compile(r"\bunit=([\w@.:\\-]{1,200})")
 _COLUMNS = ", ".join(FIELDS) + (", CASE WHEN operation IN ('Service Started','Service Stopped')"
-                                " OR category = 'container' THEN raw END AS unit_raw")
-_OURS = "(audit_id IS NOT NULL OR category = 'container')"
+                                " OR category IN ('container','sensor') THEN raw END AS unit_raw")
+_OURS = "(audit_id IS NOT NULL OR category IN ('container','sensor'))"
 
 
 def add_unit(event, raw):
     """What only the raw record names: a service record's unit, and a container's settings."""
-    if event.get("category") == "container" or str(event.get("operation")).startswith("Container "):
+    operation = str(event.get("operation"))
+    if event.get("category") == "sensor" or operation == "Process Environment":
+        try:
+            event.update(json.loads(raw or "{}").get("process") or {})
+        except (ValueError, AttributeError):
+            return
+        event["category"] = "sensor"
+        return
+    if event.get("category") == "container" or operation.startswith("Container ") \
+            or operation == "Packet Socket Created":
         try:
             data = json.loads(raw or "{}")
         except ValueError:

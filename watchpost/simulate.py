@@ -1011,8 +1011,11 @@ def _docker_scenario(name, actions):
         start, events = _at(day, 13, 10), []
         for i, (_, kind, box, process) in enumerate(actions):
             stamp = start + timedelta(seconds=20 * i)
+            # No settings at all (None): the sensor saw a program start on the host itself.
+            container = {} if box is None else {"id": f"{i + 1:064x}", "name": "app", "image": "nginx:latest",
+                                                "user": "1000", **box}
             record = {"watchpost_docker": 1, "ts": stamp.timestamp(), "host": "web01", "kind": kind,
-                      "container": {"id": f"{i + 1:064x}", "name": "app", "image": "nginx:latest", "user": "1000", **box}}
+                      "container": container}
             if process:
                 record["process"] = {"pid": 4100 + 10 * i, **process}
             event = docker_events.build_event(record, f"demo:{name}", iso(stamp))
@@ -1154,7 +1157,7 @@ for _n, (_short, (_subject, _bad, _bad_text, _good, _good_text)) in enumerate(_R
 
 for _definition in runtime_rules.falco_rules.RULES:
     _rule = _definition["id"]
-    _builder = _docker_scenario if _definition["collection"] == "docker" else (
+    _builder = _docker_scenario if _definition["samples"][0][0][0] == "docker" else (
         lambda name, actions: _audit_scenario(name, [_sample(a) for a in actions]))
     _attack, _benign = _definition["samples"]
     _techniques = [t["id"] for t in _definition["techniques"]]

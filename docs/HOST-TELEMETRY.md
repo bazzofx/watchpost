@@ -4,10 +4,13 @@ Words used here are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ## Install
 
+These steps use the **normal agent**. The **Verbose Agent** takes the same options and adds an eBPF sensor for what
+auditd does not record: see [Linux agent: normal or verbose](user-guide/operations/linux-agent.md).
+
 Download the agent bundle from the Admin page again, then on the server:
 
 ```bash
-tar xzf watchpost-agent.tar.gz && cd watchpost-agent
+tar xzf watchpost-agent-linux.tar.gz && cd watchpost-agent
 nano 99-watchpost.rules                                    # what to watch
 sudo ./install.sh -auth -web -firewall -kernel -egress -audit
 ```
@@ -50,7 +53,8 @@ Routine executions can be learned and, once approved, dropped before they are st
 ## Runtime and Docker options
 
 `-extended`, `-reads`, `-network` and `-docker` record what the [runtime and Docker rules](user-guide/detection/runtime-detection.md)
-need. Like `-execve`, each is off unless named every time you run `install.sh`.
+need. Like `-execve`, each is off unless named every time you run `install.sh`. Nine further rules need the
+[Verbose Agent](user-guide/operations/linux-agent.md).
 
 ## What is stored
 

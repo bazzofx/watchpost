@@ -51,7 +51,7 @@ function runtimeTester(rule) {
 
 const NEEDS = { execve: "auditd -execve", watch: "audit watches (-audit or -extended)", reads: "audit -reads",
   syscall: "audit -extended", network: "audit -network", container: "the agent's -docker option",
-  "module watch": "audit -audit", "service records": "auditd service records" };
+  "module watch": "audit -audit", environment: "the Verbose Agent", sensor: "the Verbose Agent", "service records": "auditd service records" };
 
 function runtimeRule(rule) {
   const node = el("details", { class: "runtime-rule", open: runtimeOpen.has(rule.id) },

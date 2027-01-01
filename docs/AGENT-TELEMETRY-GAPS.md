@@ -8,8 +8,10 @@ Checked on 2027-01-01 against `deploy/agent-install.sh`, `deploy/99-watchpost.ru
 server. Rule counts come from reading the Falco rule conditions, not from running them.
 
 > **Update 2027-01-01:** most of this is now built: the watches in section 2 are in `99-watchpost.rules`, sections 3.1
-> to 3.4 are the agent options `-extended`, `-reads` and `-network`, and containers are covered by `-docker`. Still open:
-> environment variables, Kubernetes, and system calls inside containers. The rest of this page describes the state
+> to 3.4 are the agent options `-extended`, `-reads` and `-network`, and containers are covered by `-docker`. Open at that point:
+> environment variables, Kubernetes, and system calls inside containers. **Added 2027-01-01** in the Verbose Agent
+> ([how to install](user-guide/operations/linux-agent.md)); its eBPF sensor is not yet tried on a
+> real server. The rest of this page describes the state
 > before that change. Current limits: [Runtime detection](RUNTIME-DETECTION.md).
 
 ## 1. What the agent collects today

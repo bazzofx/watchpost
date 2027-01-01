@@ -77,8 +77,11 @@ machine send its logs automatically.
 
 1. Set the **Fully qualified domain name** of this Watchpost host, an optional
    **Server IP**, and a **TLS port**, then **Save**.
-2. Watchpost checks TLS readiness and shows **Download installer for Linux**
-   when ready. (**Windows** is not available yet.)
+2. Watchpost checks TLS readiness and enables two downloads when ready:
+   **Download installer for Linux** (the normal agent) and **Download Verbose
+   Agent** (the same plus an eBPF sensor). See
+   [Linux agent: normal or verbose](../operations/linux-agent.md). (**Windows**
+   is not available yet.)
 3. On the target machine, unpack the bundle and run `install.sh` with the log
    types you want: `-auth`, `-web`, `-firewall`, `-kernel`, `-egress` (outbound
    connections), `-audit` (auditd host telemetry) and `-execve` (commands).

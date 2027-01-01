@@ -109,6 +109,22 @@ class AgentBundleTests(ServerTestCase):
         self.assertIn("agent_bundle_downloaded", actions)
         self.assertIn("agent_settings_updated", actions)
 
+    def files(self, path):
+        with self.admin.opener.open(self.base + path) as response:
+            with tarfile.open(fileobj=io.BytesIO(response.read()), mode="r:gz") as tar:
+                return {m.name.partition("/")[2]: tar.extractfile(m).read() for m in tar.getmembers()}
+
+    def test_the_verbose_bundle_holds_the_standard_one_unchanged(self):
+        self.assertEqual(self.save()[0], 200)
+        standard = self.files("/api/agents/linux-installer")
+        verbose = self.files("/api/agents/linux-verbose-installer")
+        self.assertEqual(set(verbose), set(standard) | {"standard-install.sh", "verbose_sensor.py"})
+        self.assertEqual(verbose["standard-install.sh"], standard["install.sh"])
+        for name in set(standard) - {"install.sh"}:
+            self.assertEqual(verbose[name], standard[name], name)
+        self.assertIn(b"verbose_sensor.py", verbose["install.sh"])
+        self.assertNotIn(b"\r", verbose["install.sh"] + verbose["verbose_sensor.py"])
+        self.assertIn(self.client("analyst").get("/api/agents/linux-verbose-installer")[0], (401, 403))
 
 if __name__ == "__main__":
     unittest.main()

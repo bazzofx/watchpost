@@ -146,7 +146,8 @@ RULES = []
 
 def _add(rule_id, name, severity, technique_ids, upstream, description, conditions, attack, benign, params=None,
          needs="execve", operations=None, on=True, collection="host", subject=None):
-    ignore = ("ignore_programs", "ignore_commands") if needs in ("execve", "container") else ("ignore_programs",)
+    ignore = ("ignore_programs", "ignore_commands") if needs in ("execve", "container", "environment", "sensor") \
+        else ("ignore_programs",)
     params = {**(params or {})}
     for key in ignore:
         params.setdefault(key, [])
@@ -623,24 +624,121 @@ _inside("container_entrypoint", "Container runtime binary reached from a contain
         [_command(r"/proc/(?:self|1)/(?:exe|fd/)", "the runtime's own files")],
         _exec("sh", "-c", "cp x /proc/self/exe"), _LS)
 
+# ---- The Verbose Agent's sensor: environment variables ----
+_ENV_OPERATIONS = ("Process Environment", "Container Process")
+_PROXY = ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
+
+
+def _variable(names, meaning):
+    def test(e, p):
+        env = e.get("env") or {}
+        found = next((n for n in names if env.get(n)), None)
+        if found:
+            return "env", f"{found}={env[found]}", meaning
+    return _when(f"none of {', '.join(names)} is set", test)
+
+
+def _env_start(*argv, env, **process):
+    """A program start as the sensor records it on the host (no container)."""
+    return ("docker", "sensor_exec", None, {"exe": argv[0], "cmdline": " ".join(argv), "env": env, **process})
+
+
+_add("proxy_environment", "Download or login tool given a proxy", "medium", ["T1090"],
+     ["Program run with disallowed http proxy env"],
+     "A tool that reaches other machines was started with a proxy variable, which sends its traffic elsewhere. "
+     "Off by default: put the proxies your servers really use in `ignore_commands`, or leave it off.",
+     [_op(*_ENV_OPERATIONS), _program("a network tool"), _variable(_PROXY, "a proxy for its traffic")],
+     [_env_start("/usr/bin/curl", "https://example.com/", env={"http_proxy": "http://203.0.113.9:3128"})],
+     [_env_start("/usr/bin/curl", "https://example.com/", env={})],
+     {"programs": ["curl", "wget", "ssh", "scp", "sftp", "git"]}, needs="environment",
+     operations=_ENV_OPERATIONS, on=False)
+_add("env_privilege_escalation", "Privilege program started with GLIBC_TUNABLES", "critical", ["T1068"],
+     ["Potential Local Privilege Escalation via Environment Variables Misuse"],
+     "A program that runs as root was started with GLIBC_TUNABLES set, the way the Looney Tunables flaw is used.",
+     [_op(*_ENV_OPERATIONS), _program("a program that runs as root"),
+      _variable(("GLIBC_TUNABLES",), "a loader setting handed to a privileged program"), _NOT_ROOT],
+     [_env_start("/usr/bin/su", "--help", env={"GLIBC_TUNABLES": "glibc.tune.tunables=x"}, user="uid:1000")],
+     [_env_start("/usr/bin/su", "--help", env={}, user="uid:1000")],
+     {"programs": ["su", "sudo", "pkexec", "passwd", "mount", "umount", "newgrp", "chsh", "chfn", "gpasswd"]},
+     needs="environment", operations=_ENV_OPERATIONS)
+
+
+# ---- The Verbose Agent's sensor: inside containers ----
+def _sensor(rule_id, name, severity, technique_ids, upstream, description, operation, conditions, attack, benign,
+            params=None, on=True):
+    _add(rule_id, name, severity, technique_ids, upstream, description, [_op(operation), *conditions], [attack],
+         [benign], params, needs="sensor", operations=(operation,), on=on, collection="docker")
+
+
+def _seen(kind, box=None, **process):
+    return ("docker", kind, box or {}, {"exe": "/usr/bin/python3", **process})
+
+
+def _connects(address, port, **process):
+    return _seen("sensor_connect", dest_ip=address, dest_port=port, **process)
+
+
+_POD = _when("not a Kubernetes pod", lambda e, p: ("namespace", e.get("namespace") or "?", "a Kubernetes pod")
+             if e.get("k8s") else None)
+_sensor("container_drift_create", "Executable file created in a container", "medium", ["T1105"],
+        ["Container Drift Detected (open+create)"], "A new file that can be run appeared after the container started.",
+        "Container File Created",
+        [_when("a temporary package file", lambda e, p: ("file_path", e["file_path"], "a new executable file")
+               if e.get("file_path") and not e["file_path"].startswith(("/var/lib/dpkg/", "/var/lib/rpm/")) else None)],
+        _seen("sensor_file", file_path="/tmp/x", mode=0o755),
+        _seen("sensor_file", file_path="/var/lib/dpkg/tmp.ci/postinst", mode=0o755))
+_sensor("container_packet_socket", "Packet socket created in a container", "high", ["T1040"],
+        ["Packet socket created in container"], "A raw packet socket can read and forge the network's traffic.",
+        "Packet Socket Created", [], _seen("sensor_packet"), _connects("10.0.0.5", 443))
+_sensor("container_stream_redirect", "Shell streams sent to the network in a container", "critical", ["T1059.004"],
+        ["Redirect STDOUT/STDIN to Network Connection in Container"],
+        "Input or output was pointed at a network connection, which is how a reverse shell works.",
+        "Container Stream Redirected", [_ADDRESS],
+        _seen("sensor_redirect", exe="/usr/bin/bash", dest_ip="203.0.113.9", dest_port=4444, fd=0),
+        _seen("sensor_redirect", exe="/usr/bin/bash", dest_ip="127.0.0.1", dest_port=4444, fd=0))
+
+
+# ---- The Verbose Agent's sensor: Kubernetes ----
+_sensor("k8s_api_contact", "Kubernetes API contacted from a pod", "medium", ["T1613"],
+        ["Contact K8S API Server From Container"],
+        "A program in a pod connected to the cluster's API. Put the programs that should in `ignore_programs`, and "
+        "your API address in `api_servers`.", "Container Connect",
+        [_POD, _when("not the API server", lambda e, p: ("dest_ip", e["dest_ip"], "the cluster's API")
+                     if e.get("dest_port") == 6443 or rt._in_networks(e.get("dest_ip"), p["api_servers"]) else None)],
+        _connects("10.96.0.1", 443, k8s=True, namespace="default"), _connects("10.96.0.1", 443),
+        {"api_servers": ["10.96.0.1", "10.43.0.1"]})
+_sensor("k8s_nodeport", "NodePort connection from a pod", "medium", ["T1046"],
+        ["Unexpected K8s NodePort Connection"],
+        "A pod connected to a port in the NodePort range. Off by default: other services use these ports too.",
+        "Container Connect",
+        [_POD, _when("not a NodePort", lambda e, p: ("dest_port", e["dest_port"], "the NodePort range")
+                     if 30000 <= (e.get("dest_port") or 0) <= 32767 else None)],
+        _connects("10.0.0.7", 30080, k8s=True), _connects("10.0.0.7", 443, k8s=True), on=False)
+_sensor("k8s_outside_subnet", "Pod connected outside your subnets", "medium", ["T1041"],
+        ["Network Connection outside Local Subnet"],
+        "A pod connected to an address outside `allowed_subnets`. Off by default: set your subnets first.",
+        "Container Connect",
+        [_POD, _ADDRESS, _when("inside `allowed_subnets`", lambda e, p: (
+            "dest_ip", e["dest_ip"], "outside your subnets")
+            if not rt._in_networks(e.get("dest_ip"), p["allowed_subnets"]) else None)],
+        _connects("45.9.20.1", 443, k8s=True), _connects("10.0.0.7", 443, k8s=True),
+        {"allowed_subnets": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "fd00::/8"]}, on=False)
+_inside("k8s_exfil_archive", "Files archived out of a pod", "high", ["T1041"],
+        ["Exfiltrating Artifacts via Kubernetes Control Plane"],
+        "tar writing to its output in a pod is what kubectl cp runs to copy files out through the control plane.",
+        [_POD, _program("an archiver"),
+         _command(r"\btar (?:-?[a-z]*c[a-z]*f -|.*--create.*--file[= ]-)(?:\s|$)", "an archive written to the output")],
+        _seen("sensor_exec", exe="tar", cmdline="tar cf - /var/run/secrets", k8s=True),
+        _seen("sensor_exec", exe="tar", cmdline="tar xf -", k8s=True),
+        {"programs": ["tar"]})
+RULES[-1]["needs"] = "sensor"   # only the sensor knows that a process is in a pod
+
 # --- The catalogue of upstream rules ----------------------------------------------------------
 
 # Upstream rules that cannot run here: name -> (collection, file, why).
-_NO_ENV = "auditd does not record environment variables; it needs an eBPF sensor"
-_NO_K8S = "needs Kubernetes data, which is not collected"
-_NO_INSIDE = "needs system calls made inside the container, which the Docker collector does not see"
 UNSUPPORTED = {
-    "Program run with disallowed http proxy env": ("host", INCUBATING, _NO_ENV),
-    "Potential Local Privilege Escalation via Environment Variables Misuse": ("host", INCUBATING, _NO_ENV),
     "Unexpected UDP Traffic": ("host", INCUBATING, "auditd does not say whether a connection is UDP"),
     "Java Process Class File Download": ("host", SANDBOX, "needs the content of network traffic"),
-    "Network Connection outside Local Subnet": ("docker", INCUBATING, _NO_K8S),
-    "Exfiltrating Artifacts via Kubernetes Control Plane": ("docker", INCUBATING, _NO_K8S),
-    "Unexpected K8s NodePort Connection": ("docker", SANDBOX, _NO_K8S),
-    "Contact K8S API Server From Container": ("docker", STABLE, _NO_K8S),
-    "Container Drift Detected (open+create)": ("docker", SANDBOX, _NO_INSIDE),
-    "Packet socket created in container": ("docker", STABLE, _NO_INSIDE),
-    "Redirect STDOUT/STDIN to Network Connection in Container": ("docker", STABLE, _NO_INSIDE),
 }
 # Upstream rules the first runtime_* rules (runtime_rules.py) already stand for.
 COVERED = {

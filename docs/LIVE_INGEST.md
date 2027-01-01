@@ -304,7 +304,7 @@ RFC 3164 timestamps (`Sep 28 10:00:01`) have no year and no zone. Watchpost trea
 
 ### Install it from the Admin page
 
-**Admin > Agent installers** downloads a bundle for Debian and Ubuntu: `shipper.py`, your CA certificate and an `install.sh`. The agents need an HTTPS address with a certificate from that CA. `scripts/tls_gateway.py` provides one without a reverse proxy: it passes log uploads on to Watchpost and refuses every other request, so the console stays private.
+**Admin > Agent installers** downloads a bundle for Debian and Ubuntu: `shipper.py`, your CA certificate and an `install.sh`. This section describes that **normal agent**. A second download, the **Verbose Agent**, takes the same options and adds an eBPF sensor: see [Linux agent: normal or verbose](user-guide/operations/linux-agent.md). The agents need an HTTPS address with a certificate from that CA. `scripts/tls_gateway.py` provides one without a reverse proxy: it passes log uploads on to Watchpost and refuses every other request, so the console stays private.
 
 1. Create a CA and a server certificate as in [Syslog over TLS](#1-create-the-certificates). No sender certificates are needed.
 2. Start both. On Windows, `.\start_live.ps1 -Shipper` does it with the files in `~\watchpost-tls`. Elsewhere:

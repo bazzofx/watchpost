@@ -221,9 +221,9 @@ const NOISE_GROUPS = [
   ["cloud", "Cloud", ["Cloud"], "IAM changes, logging disabled, unapproved services",
     "cloud_iam_change_by_new_principal unsanctioned_cloud_service cloud_logging_disabled"],
   ["programs", "Suspicious programs", ["Suspicious", "programs"], "Reverse shells, shells from web or database services, miners",
-    "runtime_service_shell runtime_service_tool runtime_temp_execution runtime_reverse_shell runtime_crypto_miner_stratum runtime_crypto_miner_process runtime_network_tool runtime_memfd_execution runtime_db_spawned_process runtime_web_server_shell runtime_interactive_recon"],
+    "runtime_service_shell runtime_service_tool runtime_proxy_environment runtime_temp_execution runtime_reverse_shell runtime_crypto_miner_stratum runtime_crypto_miner_process runtime_network_tool runtime_memfd_execution runtime_db_spawned_process runtime_web_server_shell runtime_interactive_recon"],
   ["privilege", "Privilege escalation", ["Privilege", "escalation"], "sudo and pkexec exploits, setuid, ptrace, kernel calls",
-    "privileged_account_creation runtime_service_sudo runtime_sudo_policy_change runtime_sudo_argument_escalation runtime_polkit_pkexec runtime_setuid_bit runtime_userfaultfd runtime_ptrace_attach runtime_ptrace_antidebug runtime_namespace_change runtime_setuid_nonroot runtime_bpf_load"],
+    "privileged_account_creation runtime_env_privilege_escalation runtime_service_sudo runtime_sudo_policy_change runtime_sudo_argument_escalation runtime_polkit_pkexec runtime_setuid_bit runtime_userfaultfd runtime_ptrace_attach runtime_ptrace_antidebug runtime_namespace_change runtime_setuid_nonroot runtime_bpf_load"],
   ["persistence", "Persistence", ["Persistence"], "SSH keys, cron, systemd, start-up files, kernel modules",
     "runtime_ssh_authorized_keys runtime_cron_change runtime_systemd_persistence runtime_kernel_module_load runtime_shell_config_change runtime_python_startup_change runtime_loader_preload runtime_identity_file_write runtime_package_repo_change runtime_backdoored_liblzma"],
   ["secrets", "Secrets and sensitive files", ["Secrets &", "sensitive files"], "Password and key reads, links over them",
@@ -235,7 +235,7 @@ const NOISE_GROUPS = [
   ["setup", "Container setup", ["Container", "setup"], "Privileged, mounts, capabilities, images",
     "runtime_privileged_container runtime_capable_container runtime_sensitive_mount runtime_disallowed_image runtime_root_container runtime_container_device runtime_gpu_container"],
   ["inside", "Inside containers", ["Inside", "containers"], "Shells, downloads, tools, escapes",
-    "runtime_container_shell runtime_container_package_manager runtime_container_network_tool runtime_container_remote_copy runtime_container_download runtime_container_k8s_client runtime_container_decode_payload runtime_container_netcat_shell runtime_container_npm_network runtime_container_gpu_tool runtime_container_mount runtime_container_debugfs runtime_container_read_environ runtime_container_cloud_metadata runtime_container_new_executable runtime_container_dropped_binary runtime_container_release_agent runtime_container_namespace runtime_container_host_path runtime_container_entrypoint"],
+    "runtime_container_shell runtime_container_package_manager runtime_container_network_tool runtime_container_remote_copy runtime_container_download runtime_container_k8s_client runtime_container_decode_payload runtime_container_netcat_shell runtime_container_npm_network runtime_container_gpu_tool runtime_container_mount runtime_container_debugfs runtime_container_read_environ runtime_container_cloud_metadata runtime_container_new_executable runtime_container_dropped_binary runtime_container_release_agent runtime_container_namespace runtime_container_host_path runtime_container_entrypoint runtime_container_drift_create runtime_container_packet_socket runtime_container_stream_redirect runtime_k8s_api_contact runtime_k8s_nodeport runtime_k8s_outside_subnet runtime_k8s_exfil_archive"],
 ].map(([id, name, lines, description, rules]) => ({ id, name, lines, description, rules: rules.split(" ") }));
 
 // Where a rule that no group lists goes, by its first ATT&CK tactic.

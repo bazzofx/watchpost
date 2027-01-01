@@ -64,6 +64,7 @@ change is recorded in an audit log. It learns nothing on its own.
 | MITRE ATT&CK coverage | [Detection: Coverage](detection/coverage.md) |
 | Importing Sigma rules and promoting saved searches | [Detection: Importing detections](detection/importing-detections.md) |
 | Ingest (upload, replay, batches) | [Operations: Ingest](operations/ingest.md) |
+| Linux log agent: normal and verbose | [Operations: Linux agent](operations/linux-agent.md) |
 | Endpoints and learning mode | [Operations: Endpoints](operations/endpoints.md) |
 | Agentic SOC: the companion agent and its findings | [Operations: Agentic SOC](operations/agent.md) |
 | System health and log source health | [Operations: Health](operations/health.md) |
@@ -124,6 +125,7 @@ The recommended learning path for a new user is:
   - [OWASP Core Rule Set](detection/owasp-crs.md)
 - [Operations](operations/README.md)
   - [Ingest](operations/ingest.md)
+  - [Linux agent: normal or verbose](operations/linux-agent.md)
   - [Endpoints](operations/endpoints.md)
   - [Agentic SOC](operations/agent.md)
     - [Features, one page each](operations/agent/README.md)

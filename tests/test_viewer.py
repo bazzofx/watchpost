@@ -64,7 +64,7 @@ class ViewerAccessTests(ServerTestCase):
     def test_anonymous_access_matches_the_public_route_list(self):
         public = {
             ("GET", "/api/auth/demo"): 200, ("GET", "/api/public/pulse"): 200,
-            ("GET", "/api/health"): 200, ("POST", "/api/auth/demo"): 200,
+            ("GET", "/api/health"): 200, ("POST", "/api/auth/demo"): 200, ("GET", "/api/theme"): 200,
             ("POST", "/api/auth/login"): 401, ("POST", "/api/auth/mfa"): 401,
         }
         for method, pattern, _, role, _ in server.ROUTES:

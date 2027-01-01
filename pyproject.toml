@@ -40,4 +40,6 @@ packages = ["watchpost"]
 "scripts/shipper.py" = "watchpost/scripts/shipper.py"
 "scripts/docker_collector.py" = "watchpost/scripts/docker_collector.py"
 "deploy/agent-install.sh" = "watchpost/deploy/agent-install.sh"
+"scripts/verbose_sensor.py" = "watchpost/scripts/verbose_sensor.py"
+"deploy/agent-verbose-install.sh" = "watchpost/deploy/agent-verbose-install.sh"
 "deploy/99-watchpost.rules" = "watchpost/deploy/99-watchpost.rules"

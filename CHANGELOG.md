@@ -2,6 +2,17 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: Verbose Agent
+
+- **Admin → Agent installers → Download Verbose Agent**: the standard agent, unchanged, plus an eBPF sensor.
+  `install.sh -rollback` removes the sensor.
+- Nine more Falco-based rules: 2 for environment variables, 3 for activity inside containers, 4 for Kubernetes pods.
+  94 of the 96 upstream rules are now covered.
+- New guide, `docs/user-guide/operations/linux-agent.md`: normal and Verbose Agent side by side.
+- New upload format `kubeaudit` for the Kubernetes API audit log (`install.sh -k8s-audit PATH`).
+- The sensor has not yet been run on a real server.
+- Restart Watchpost, refresh the browser, and download the agent again.
+
 ## Unreleased: new investigation graph layout
 
 - The Graph page has a new layout: a header with search, fit, expand and shared-connection buttons, the

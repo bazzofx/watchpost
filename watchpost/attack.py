@@ -89,7 +89,10 @@ TECHNIQUES = {
 # rule that uses one exists, so coverage reads as before while runtime detection has never been turned on.
 EXTRA_TECHNIQUES = {
     "T1003.008": ("OS Credential Dumping: /etc/passwd and /etc/shadow", "Credential Access"),
+    "T1040": ("Network Sniffing", "Credential Access"),
     "T1068": ("Exploitation for Privilege Escalation", "Privilege Escalation"),
+    "T1090": ("Proxy", "Command and Control"),
+    "T1613": ("Container and Resource Discovery", "Discovery"),
     "T1071": ("Application Layer Protocol", "Command and Control"),
     "T1082": ("System Information Discovery", "Discovery"),
     "T1140": ("Deobfuscate/Decode Files or Information", "Stealth"),

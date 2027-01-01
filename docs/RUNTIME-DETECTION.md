@@ -1,7 +1,7 @@
 # Runtime detection (Falco-inspired POC)
 
-Rules that look for suspicious process and system behaviour in Linux auditd events (59 host rules) and in the records
-of the agent's Docker collector (27 rules). **This is not Falco** and it reads no Falco rule files: Falco watches system calls as they happen with its
+Rules that look for suspicious process and system behaviour in Linux auditd events (61 host rules) and in the records
+of the agent's Docker collector and the Verbose Agent's sensor (34 rules). **This is not Falco** and it reads no Falco rule files: Falco watches system calls as they happen with its
 own engine, while these rules run in Watchpost's engine on records auditd sent. How to use them:
 [user guide](user-guide/detection/runtime-detection.md).
 
@@ -37,19 +37,17 @@ upstream rule it was modelled on.
 | Output fields | The alert lists each matched field, value and meaning, and the event number |
 | Maturity levels | Test status, and the Noise Lab verdict |
 
-Upstream rules that cannot run (11 of 96). The Runtime and Dockers tabs list each with its reason:
+Upstream rules that cannot run (2 of 96). The Runtime and Dockers tabs list each with its reason:
 
 | Why not | Rules |
 | --- | --- |
-| Needs Kubernetes data | 4 |
-| Needs system calls made inside a container | 3 |
-| auditd records no environment variables (needs an eBPF sensor) | 2 |
 | auditd does not say whether a connection is UDP | 1 |
 | Needs the content of network traffic | 1 |
 
 ## 3. Scope
 
-Host rules read only events with an `audit_id`; Docker rules read only Docker collector events. Web requests, HTTP
+Host rules read events with an `audit_id` (the two environment rules read the sensor's instead); Docker rules read
+Docker collector and sensor events. Web requests, HTTP
 headers, web access logs and other sources never reach them.
 
 ## 4. Rules
@@ -65,8 +63,11 @@ Dockers tabs. Host rules by what they need from the agent:
 | `-network` (connections) | 6 |
 | `-reads` (file reads) | 5 |
 | Service records, kernel module watch | 2 |
+| The Verbose Agent (environment variables) | 2 |
 
-The 27 Docker rules need `-docker`. Noisy rules (15 host, 4 Docker) are added switched off.
+Of the 34 Docker rules, 27 need `-docker` and 7 the
+[Verbose Agent](user-guide/operations/linux-agent.md). Noisy rules (16 host, 6 Docker) are
+added switched off.
 
 Mapping rationale: each technique is the behaviour the condition itself observes. Log clearing maps to T1685.006,
 the current ATT&CK id for what was T1070.002. An external connection (T1071) is not mapped because no rule sees one.
@@ -78,7 +79,7 @@ scenarios in `watchpost/simulate.py` (`RUNTIME_SCENARIOS`), tests in `tests/test
 
 ## 5. Testing
 
-- Each rule has one attack and one look-alike scenario, built from auditd or Docker collector records by the real parser. All 86 detect
+- Each rule has one attack and one look-alike scenario, built from auditd or Docker collector records by the real parser. All 95 detect
   their attack and stay quiet on the look-alike, both in the Noise Lab and through ingestion.
 - The tests also check event attribution, severity, mapping, the web exclusion, off and disabled states, exceptions,
   restart handling, hostile command lines and the API.
@@ -86,6 +87,9 @@ scenarios in `watchpost/simulate.py` (`RUNTIME_SCENARIOS`), tests in `tests/test
   not been loaded on a real server.
 
 **No rule has been validated against a real attack on a real server.** That is why the status is "Testing".
+
+- The Verbose Agent's eBPF program has not been compiled or loaded on any kernel. Its record handling, the server
+  side and the install wrapper are tested.
 
 ## 6. Cost
 
@@ -109,6 +113,9 @@ and the Detection rules page waits for it. Detection runs during an upload, as f
 - `security_tool_stopped` can alert on a restart whose "started" record arrives in a later upload than the "stopped"
   one, and on a reboot that takes longer than `restart_seconds`.
 - Audit rules being removed record by record is not alerted, because reloading the rules does the same.
-- Processes inside containers are found by polling, so short-lived ones are missed. `docker exec` is always seen.
+- The Docker collector finds processes inside containers by polling, so short-lived ones are missed. `docker exec` is
+  always seen. The Verbose Agent's sensor sees each start as it happens.
+- The sensor reads at most 64 environment variables and 20 arguments of a program start, and does not see a network
+  connection that a child process inherited being pointed at its input or output.
 - `reverse_shell` matches command forms. An obfuscated command, or one typed into a running shell, is not seen.
 - A parent process is named only if its start was recorded (looked back 7 days).

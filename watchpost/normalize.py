@@ -30,7 +30,7 @@ EVENT_TYPES = {
     "privilege_escalation",
 }
 SEVERITIES = ["info", "low", "medium", "high", "critical"]
-FORMATS = {"json", "jsonl", "csv", "authlog", "weblog", "auditd", "docker"}
+FORMATS = {"json", "jsonl", "csv", "authlog", "weblog", "auditd", "docker", "kubeaudit"}
 
 DEFAULT_SEVERITY = {
     "auth_failure": "low",
@@ -770,6 +770,59 @@ def _parse_docker(text, default_source, now=None, max_events=20000):
     return events, rejections
 
 
+# --- Kubernetes API audit log ---------------------------------------------------------
+
+# Objects whose bodies are the secret itself.
+_KUBE_SECRET_RESOURCES = ("secrets", "configmaps", "tokenreviews", "serviceaccounts")
+
+
+def _kube_clean(value):
+    """The audit record without the values of environment variables, and with recognised secrets replaced."""
+    if isinstance(value, dict):
+        out = {k: _kube_clean(v) for k, v in value.items()}
+        if isinstance(value.get("env"), list):
+            out["env"] = [{**_kube_clean(e), "value": "[REDACTED]"} if isinstance(e, dict) and "value" in e
+                          else _kube_clean(e) for e in value["env"]]
+        return out
+    if isinstance(value, list):
+        return [_kube_clean(v) for v in value]
+    return auditd.redact_text(value) if isinstance(value, str) else value
+
+
+def _parse_kubeaudit(text, default_source, now=None, max_events=20000):
+    """One JSON line of the apiserver's audit log becomes one cloud_api_call event, its message the record."""
+    events, rejections = [], []
+    lines = [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line.strip()]
+    if len(lines) > max_events:
+        raise EventError(f"batch has {len(lines)} records; the limit is {max_events}")
+    source = validate_source(default_source)
+    for index, line in lines:
+        try:
+            record = json.loads(line)
+            if not str(record["apiVersion"]).startswith("audit.k8s.io/"):
+                raise ValueError("not an audit record")
+            if record.get("stage") == "RequestReceived":   # the same request is logged again when answered
+                continue
+            ts = parse_timestamp(record.get("stageTimestamp") or record["requestReceivedTimestamp"], now)
+            ref = record.get("objectRef") or {}
+            if ref.get("resource") in _KUBE_SECRET_RESOURCES:
+                record.pop("requestObject", None)
+                record.pop("responseObject", None)
+            clean = json.dumps(_kube_clean(record), separators=(",", ":"))
+            code = (record.get("responseStatus") or {}).get("code")
+            user = str((record.get("user") or {}).get("username") or "")[:256] or None
+            address = next(iter(record.get("sourceIPs") or []), None)
+            events.append({
+                "ts": ts, "source": source, "host": source.removesuffix("-k8s"), "event_type": "cloud_api_call",
+                "outcome": "failure" if isinstance(code, int) and code >= 400 else "success", "severity": "info",
+                "user": user, "src_ip": str(address)[:64] if address else None, "dest_ip": None, "dest_port": None,
+                "bytes": None, "message": clean[:2000], "raw": clean[:16000],
+                "dedup_key": f"kubeaudit|{source}|{record.get('auditID')}|{record.get('stage')}"})
+        except (EventError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+            rejections.append({"index": index, "reason": "line is not a Kubernetes audit record"})
+    return events, rejections
+
+
 # --- Web server access logs (nginx / Apache combined) --------------------------------
 
 _WEBLOG = re.compile(
@@ -983,6 +1036,8 @@ def parse_payload(text, fmt, default_source, year=None, now=None, max_events=200
         return _parse_auditd(text, default_source, now, max_events)
     if fmt == "docker":
         return _parse_docker(text, default_source, now, max_events)
+    if fmt == "kubeaudit":
+        return _parse_kubeaudit(text, default_source, now, max_events)
 
     if fmt == "json":
         try:

@@ -274,11 +274,16 @@ function agentsCard(a) {
     el("div", { class: "row" },
       ready ? el("a", { class: "button", href: "/api/agents/linux-installer", download: "" }, "Download installer for Linux")
         : el("button", { disabled: true }, "Download installer for Linux"),
+      ready ? el("a", { class: "button", href: "/api/agents/linux-verbose-installer", download: "" }, "Download Verbose Agent")
+        : el("button", { disabled: true }, "Download Verbose Agent"),
       el("button", { disabled: true }, "Windows (not available yet)")),
     ready ? el("div", {},
       el("p", { class: "muted" }, `The bundle for ${a.fqdn} holds shipper.py, the CA certificate, install.sh and the auditd rules, 99-watchpost.rules. Create a token with the ingest capability on the API tokens tab, copy the bundle to the Linux server, check the rules (they say what -audit watches), then install:`),
       el("pre", {}, "tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nnano 99-watchpost.rules\nsudo ./install.sh -auth -web -firewall -kernel -egress -audit"),
       el("p", { class: "muted" }, "Keep only the log types you want: -auth (logins, SSH, sudo), -web (nginx, Apache, Traefik, lighttpd), -firewall (UFW, iptables), -kernel, -egress (new outbound connections to public addresses), -audit (changes to watched files and kernel modules). Add -execve to also record every command run; it is very noisy. The options of the last run are the ones in force."),
-      el("p", { class: "muted" }, "The installer sets up rsyslog and auditd when they are needed. If you added /etc/audit/rules.d/99-watchpost-test.rules by hand, remove it first. If it cannot read audit.log, set log_group = adm in /etc/audit/auditd.conf, restart auditd and run it again.")) : "");
+      el("p", { class: "muted" }, "The installer sets up rsyslog and auditd when they are needed. If you added /etc/audit/rules.d/99-watchpost-test.rules by hand, remove it first. If it cannot read audit.log, set log_group = adm in /etc/audit/auditd.conf, restart auditd and run it again."),
+      el("p", { class: "muted" }, "Verbose Agent: the standard agent plus an eBPF sensor, for proxy and GLIBC_TUNABLES variables, activity inside containers, and (-k8s-audit PATH) the Kubernetes API audit log. It takes the same options. Try it on one server first; it needs BCC and the kernel headers, and records much more."),
+      el("pre", {}, "tar -xzf watchpost-agent-verbose-linux.tar.gz\ncd watchpost-agent-verbose\nsudo ./install.sh -auth -audit -execve -docker"),
+      el("p", { class: "muted" }, "To go back, from the same folder: sudo ./install.sh -rollback followed by your standard options.")) : "");
   return card;
 }

@@ -7,16 +7,16 @@ servers and Docker hosts. There are two collections, each on its own tab of **De
 
 | Tab | Rules | Reads | Examples |
 | --- | --- | --- | --- |
-| **Runtime** | 59 (44 on by default) | auditd events from the server | A web server starting a shell, a program run from `/tmp`, a new SSH key, a crypto miner |
-| **Dockers** | 27 (23 on by default) | the agent's Docker collector | A privileged container, the Docker socket mounted, a shell or download inside a container |
+| **Runtime** | 61 (45 on by default) | auditd events from the server | A web server starting a shell, a program run from `/tmp`, a new SSH key, a crypto miner |
+| **Dockers** | 34 (28 on by default) | the agent's Docker collector, and the Verbose Agent's sensor | A privileged container, the Docker socket mounted, a shell or download inside a container |
 
 Each tab ends with a **Falco coverage** list: all upstream rules, the rule that stands for each one here, or why it
-cannot run (11 of 96 cannot). Technical details and limits: [Runtime detection](../../RUNTIME-DETECTION.md).
+cannot run (2 of 96 cannot). Technical details and limits: [Runtime detection](../../RUNTIME-DETECTION.md).
 
 ## Set up the server
 
 Download the agent again from the **Admin** page after updating Watchpost, and run `install.sh` with the options for
-the rules you want. Each rule shows which one it needs.
+the rules you want. These options are the same in the normal and the Verbose Agent. Each rule shows which one it needs.
 
 | Option | Adds | Volume |
 | --- | --- | --- |
@@ -38,6 +38,15 @@ sudo ./install.sh -auth -audit -execve -docker
 reads, never writes container environment variables, and writes `/var/log/watchpost-docker/docker.log`, which the agent
 sends. It looks for new processes four times a second, so **a command inside a container that finishes in between is
 missed**. Commands run with `docker exec` are always recorded.
+
+## The Verbose Agent
+
+Nine rules need the **Verbose Agent**, the second download on the **Admin** page. It is the normal agent plus an eBPF
+sensor: 2 rules on the Runtime tab (proxy and `GLIBC_TUNABLES` variables) and 7 on the Dockers tab (3 inside
+containers, 4 in Kubernetes pods). With the normal agent they stay silent.
+
+[Linux agent: normal or verbose](../operations/linux-agent.md) compares the two and says how to install, check and
+remove the sensor. **The sensor has not been run on a real server.**
 
 ## See the rules and turn them on or off
 
@@ -99,6 +108,6 @@ succeeded.
 | `ignore_commands` | Skip commands containing this text. Keep entries specific |
 | `ignore_paths` | Skip paths starting with this text (`temp_execution`) |
 | `ignore_users` | Skip these accounts |
-| `programs`, `service_accounts`, `watch_paths`, `security_services`, `ports`, `parents`, `capabilities`, `allowed_images` | What the rule looks at |
+| `programs`, `service_accounts`, `watch_paths`, `security_services`, `ports`, `parents`, `capabilities`, `allowed_images`, `api_servers`, `allowed_subnets` | What the rule looks at |
 
 If your services run under other accounts, add them to `service_accounts`.
