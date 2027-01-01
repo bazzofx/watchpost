@@ -23,6 +23,9 @@ const RULE_TABS = ["coverage", "rules", "crs", "changes", "exceptions"];
 
 // Rules whose card is expanded in the Rules tab; cards start collapsed and stay as left across re-renders.
 const openRules = new Set();
+// The ATT&CK tactic the Rules tab is filtered to ("" shows every rule), also kept across re-renders.
+let ruleTactic = "";
+const ruleTactics = (r) => [...new Set((r.techniques || []).map((t) => t.tactic).filter(Boolean))];
 
 // The parts of one rule, shared by the Rules tab cards and the rule side panel.
 function ruleAbout(r) {
@@ -68,9 +71,10 @@ async function rules(focus) {
   const searchTextOf = (r) => [r.name, r.id, r.description, (r.techniques || []).map((t) => `${t.id} ${t.name}`).join(" ")]
     .join(" ").toLowerCase();
   const ruleCards = list.map((r) => {
-    const card = el("details", { class: "card rule-card", id: `rule-${r.id}`, open: openRules.has(r.id), "data-search-text": searchTextOf(r) },
+    const card = el("details", { class: "card rule-card", id: `rule-${r.id}`, open: openRules.has(r.id), "data-search-text": searchTextOf(r), "data-tactics": ruleTactics(r).join("|") },
       el("summary", { class: "row rule-head", style: { justifyContent: "space-between" } },
-        el("div", { class: "row rule-name" }, el("h2", {}, r.name), paranoiaExtra(r.paranoia_extra), ruleLabPill(ruleLabMark(r, lab.rules))),
+        el("div", { class: "row rule-name" }, el("h2", {}, r.name), paranoiaExtra(r.paranoia_extra), ruleLabPill(ruleLabMark(r, lab.rules)),
+          ruleTactics(r).map((name) => el("span", { class: "tag" }, name))),
         el("span", {}, sev(r.severity), " ", r.enabled ? pill("enabled", "st-ok") : pill("disabled", "st-rejected"))),
       ...ruleAbout(r),
       el("div", { class: "grid" }, ruleDefinition(r), ruleFeedback(r)),
@@ -154,27 +158,42 @@ async function rules(focus) {
   // and the Search button is the explicit trigger. Cards are toggled with the same [hidden] rule as the tab
   // panels, so the rest of the page is untouched and there is no refetch.
   const rulesList = el("div", { class: "rules-list" }, ...ruleCards);
-  const applyRuleFilter = (q) => {
-    const needle = q.trim().toLowerCase();
+  const applyRuleFilter = () => {
+    const needle = ruleFilterInput.value.trim().toLowerCase();
     let shown = 0;
     for (const card of rulesList.children) {
-      const match = !needle || (card.dataset.searchText || "").includes(needle);
+      const match = (!needle || (card.dataset.searchText || "").includes(needle))
+        && (!ruleTactic || (card.dataset.tactics || "").split("|").includes(ruleTactic));
       card.hidden = !match;
       if (match) shown += 1;
     }
     const count = $("#rule-filter-count");
-    if (count) count.textContent = needle ? `${shown} of ${list.length} rules match` : `${list.length} rules`;
+    if (count) count.textContent = needle || ruleTactic ? `${shown} of ${list.length} rules match` : `${list.length} rules`;
   };
   const ruleFilterInput = el("input", { name: "q", type: "search", maxlength: 200, autocomplete: "off", spellcheck: "false",
     placeholder: "Filter by rule name, id, description or ATT&CK technique…", style: { width: "100%" }, "data-search": "",
-    oninput: (ev) => applyRuleFilter(ev.target.value) });
+    oninput: () => applyRuleFilter() });
+  // One button per tactic column of the Coverage matrix, in the same order. A rule with techniques under
+  // several tactics is listed under each of them.
+  if (focus) ruleTactic = "";  // a linked rule must not be hidden by an earlier filter
+  const tacticButtons = [{ name: "", label: "All", count: list.length },
+    ...cov.tactics.filter((tac) => cov.techniques.some((t) => t.tactic === tac.name))
+      .map((tac) => ({ name: tac.name, label: tac.name, count: list.filter((r) => ruleTactics(r).includes(tac.name)).length }))]
+    .map(({ name, label, count }) => el("button", { type: "button", class: "ghost", "data-tactic": name,
+      "aria-pressed": String(name === ruleTactic), disabled: Boolean(name) && !count,
+      onclick: () => {
+        ruleTactic = ruleTactic === name ? "" : name;
+        for (const b of tacticButtons) b.setAttribute("aria-pressed", String(b.dataset.tactic === ruleTactic));
+        applyRuleFilter();
+      } }, `${label} (${count})`));
   const rulesSearch = el("form", { class: "card rules-search", role: "search" },
     el("div", { class: "row" },
       el("label", { style: { flex: "1 1 300px", minWidth: "0" } }, "Search rules", ruleFilterInput),
       el("button", { type: "submit" }, "Search"),
-      el("button", { type: "button", class: "ghost", onclick: () => { ruleFilterInput.value = ""; applyRuleFilter(""); ruleFilterInput.focus(); } }, "Clear")),
+      el("button", { type: "button", class: "ghost", onclick: () => { ruleFilterInput.value = ""; tacticButtons[0].click(); ruleFilterInput.focus(); } }, "Clear")),
+    el("div", { class: "tactic-filter", role: "group", "aria-label": "Filter rules by ATT&CK tactic" }, tacticButtons),
     el("p", { class: "muted rule-filter-count", id: "rule-filter-count" }, `${list.length} rules`));
-  rulesSearch.addEventListener("submit", (ev) => { ev.preventDefault(); applyRuleFilter(ruleFilterInput.value); });
+  rulesSearch.addEventListener("submit", (ev) => { ev.preventDefault(); applyRuleFilter(); });
 
   // #matrix/T1110 (a tag on the Ingest page) opens that technique on the Coverage tab.
   if (cov.techniques.some((t) => t.id === focus)) { matrixTech = focus; rulesActiveTab = "coverage"; }
@@ -210,6 +229,7 @@ async function rules(focus) {
     tabs(sections, { active: rulesActiveTab, onSelect: (id) => { rulesActiveTab = id; if (id === "crs") loadCrs(); }, label: "Detection rules sections" }));
   if (rulesActiveTab === "crs") loadCrs();
   matrix.restore();
+  applyRuleFilter();  // a remembered tactic applies to the freshly built cards
   const card = focus && document.getElementById(`rule-${focus}`);  // linked from an alert or a technique's rule list
   if (card) { card.open = true; card.scrollIntoView({ block: "start" }); card.querySelector("summary").focus({ preventScroll: true }); }
 }

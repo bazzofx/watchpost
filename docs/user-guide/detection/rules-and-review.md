@@ -23,7 +23,19 @@ holds the evaluation history.
 
 ## Detection rules at a glance
 
-Each enabled rule is a card showing:
+Each rule is a card. Its closed row shows the rule's ATT&CK **tactics** next to
+its name.
+
+### Filter by tactic
+
+Above the cards, the buttons **All**, **Reconnaissance**, **Initial Access** and
+so on follow the tactic columns of the **Coverage** tab, each with its number of
+rules. Click one to list only those rules; click it again, **All** or **Clear**
+to show every rule. The filter combines with the search box. A rule with
+techniques under several tactics is listed under each, and a rule with no
+technique appears only under **All**. A tactic with no rules is greyed out.
+
+Each card shows:
 
 - Its **name**, enabled/disabled state, **severity** and its **noise-lab
   verdict** pill.

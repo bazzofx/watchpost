@@ -2,6 +2,14 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: filter detection rules by ATT&CK tactic
+
+- The **Rules** tab of **Detection rules** has a button for each ATT&CK tactic, with its rule count. It combines with
+  the search box.
+- Each rule row shows its tactics.
+- The tabs are now ordered Coverage, Rules, OWASP CRS, Changes, Exceptions.
+- Refresh the browser.
+
 ## Unreleased: Noise Lab has its own page
 
 - **Noise Lab** is a menu entry under **Detection**, below **Detection rules**, and opens at `#noise`. It is no longer a

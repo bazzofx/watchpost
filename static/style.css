@@ -172,6 +172,9 @@ body:not(.authed) #view:empty { display: none; }
 /* Rules-tab search box and its live match count (Detection rules > Rules). */
 .rules-search .row { align-items: end; }
 .rule-filter-count { margin: 10px 0 0; font-size: 12px; }
+.tactic-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.tactic-filter button { font-size: 12px; min-height: 0; padding: 4px 9px; }
+html body.authed .tactic-filter button[aria-pressed="true"] { background: rgb(var(--accent-rgb) / .15); border-color: rgb(var(--accent-rgb) / .55); color: var(--accent); }
 .rules-list .card[hidden] { display: none; }
 
 .banner { padding: 8px 20px; background: rgb(var(--high-rgb) / .08); color: var(--warn); border-bottom: 1px solid rgb(var(--high-rgb) / .22); font-size: 12.5px; }
