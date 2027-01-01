@@ -71,7 +71,8 @@ class OperationTests(unittest.TestCase):
             (258, read, [self.ETC, ("/etc/d", "CREATE")], "Directory Created"),
             (83, read, [self.ETC, ("/etc/d", "CREATE")], "Directory Created"),
             (268, read, [("/etc/passwd", "NORMAL")], "File Permissions Changed"),
-            (91, read, [("/etc/passwd", "NORMAL")], "File Permissions Changed"),
+            (91, ("0", "1a4", "0"), [("/etc/passwd", "NORMAL")], "File Permissions Changed"),
+            (91, ("0", "9ed", "0"), [("/usr/bin/x", "NORMAL")], "Setuid Bit Set"),
             (260, read, [("/etc/passwd", "NORMAL")], "File Ownership Changed"),
             (93, read, [("/etc/passwd", "NORMAL")], "File Ownership Changed"),
         ]

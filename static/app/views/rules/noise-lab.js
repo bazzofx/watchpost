@@ -150,7 +150,7 @@ function noiseRepro(rule, lab) {
     cmds.length ? el("ul", {}, cmds) : el("p", { class: "muted" }, "No labelled scenario proves this rule (it may be an imported Sigma rule or a promoted saved search)."),
     el("p", { class: "muted" }, "Detection function: ", el("code", {}, `watchpost/rules.py`),
       el("span", { class: "nr-exception" }, rule.rule_id === "log_source_silent" ? " (watchpost/sources.py)"
-        : rule.rule_id.startsWith("runtime_") ? " (watchpost/runtime_rules.py)" : ""),
+        : rule.rule_id.startsWith("runtime_") ? " (watchpost/runtime_rules.py or falco_rules.py)" : ""),
       " · verdict logic: ", el("code", {}, "watchpost/improve.py::evaluate & _verdict"),
       " · scenario builders: ", el("code", {}, "watchpost/simulate.py::SCENARIOS")));
 }
@@ -343,10 +343,10 @@ function evaluationCard(evals) {
 async function noisePage() {
   // The Noise Lab page. A smoke test calls this to reload it.
   const result = await readView("noise", () => Promise.all([api("/api/noise-lab"), api("/api/rules"), api("/api/evaluations"),
-    api("/api/runtime-detection", { allow: [404] })]));
+    api("/api/runtime-detection", { allow: [404] }), api("/api/runtime-detection?collection=docker", { allow: [404] })]));
   if (!result) return;
-  const [lab, list, evals, runtime] = result;
+  const [lab, list, evals, runtime, dockers] = result;
   render(
     el("div", { class: "page-head" }, el("h1", {}, "Noise Lab")),
-    el("div", { class: "noise-view" }, noiseLab(lab, list), runtimeCard(runtime), evaluationCard(evals)));
+    el("div", { class: "noise-view" }, noiseLab(lab, list), runtimeCard(runtime), runtimeCard(dockers), evaluationCard(evals)));
 }

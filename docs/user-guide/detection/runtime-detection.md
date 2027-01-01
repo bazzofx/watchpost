@@ -2,35 +2,62 @@
 
 **Overview**
 
-Fifteen rules, modelled on the open-source [Falco](https://falco.org/) project, that look for suspicious behaviour on
-your Linux servers: a web server starting a shell, a program run from `/tmp`, a new SSH key or cron job, a security
-service being stopped. They read only auditd events. Technical details and limits:
-[Runtime detection](../../RUNTIME-DETECTION.md).
+Rules modelled on the open-source [Falco](https://falco.org/) project that look for suspicious behaviour on your Linux
+servers and Docker hosts. There are two collections, each on its own tab of **Detection rules**:
 
-**Before you start**
+| Tab | Rules | Reads | Examples |
+| --- | --- | --- | --- |
+| **Runtime** | 59 (44 on by default) | auditd events from the server | A web server starting a shell, a program run from `/tmp`, a new SSH key, a crypto miner |
+| **Dockers** | 27 (23 on by default) | the agent's Docker collector | A privileged container, the Docker socket mounted, a shell or download inside a container |
 
-Your servers must send auditd data ([Host telemetry](../../HOST-TELEMETRY.md)):
+Each tab ends with a **Falco coverage** list: all upstream rules, the rule that stands for each one here, or why it
+cannot run (11 of 96 cannot). Technical details and limits: [Runtime detection](../../RUNTIME-DETECTION.md).
 
-- `install.sh -audit` for the file and kernel module rules.
-- `install.sh -execve` as well for the process rules. Without it they see no commands.
+## Set up the server
+
+Download the agent again from the **Admin** page after updating Watchpost, and run `install.sh` with the options for
+the rules you want. Each rule shows which one it needs.
+
+| Option | Adds | Volume |
+| --- | --- | --- |
+| `-audit` | Changes to SSH keys, cron, systemd, sudoers, PAM, account files, login records; kernel modules | Low |
+| `-execve` | Every command run. The process rules see nothing without it | High |
+| `-extended` | Program folders, start-up files, package sources, links, setuid bits, tracing | Medium, high during upgrades |
+| `-reads` | Reads of password, key and shell files | Medium |
+| `-network` | Which program connects where | Very high |
+| `-docker` | Containers started and stopped, `docker exec`, processes inside containers | Depends on the containers |
+
+Try `-extended`, `-reads` and `-network` on one server first and count its events per day. Nothing here has been
+measured on a real server.
+
+```bash
+sudo ./install.sh -auth -audit -execve -docker
+```
+
+`-docker` installs a small service, `watchpost-docker`, that runs as root because only root may talk to Docker. It only
+reads, never writes container environment variables, and writes `/var/log/watchpost-docker/docker.log`, which the agent
+sends. It looks for new processes four times a second, so **a command inside a container that finishes in between is
+missed**. Commands run with `docker exec` are always recorded.
 
 ## See the rules and turn them on or off
 
 1. Restart Watchpost after updating, then refresh the browser.
-2. Open **Detection rules** and the **Runtime** tab. It lists every runtime rule, whether it is applied, its severity
-   and how many alerts it has raised.
-3. An **admin** clicks **Turn on**. The collection is off until then.
+2. Open **Detection rules** and the **Runtime** or **Dockers** tab. It lists every rule of that collection, whether it
+   is applied, its severity and how many alerts it has raised.
+3. An **admin** clicks **Turn on**. The collection is off until then. Rules marked **off by default (noisy)** stay off.
 
 | To | Do this |
 | --- | --- |
 | Turn one rule off or on | **Turn off** or **Turn on** beside it. An admin gets the approval box at once; turning a rule off asks you to accept what will go undetected. An analyst's click waits under **Changes** for an admin |
-| Turn every rule off | **Turn all off** (admin). Turning the collection on again enables all of them, including ones you had switched off singly |
+| Turn every rule off | **Turn all off** (admin). Turning the collection on again enables every rule that is on by default, including ones you had switched off singly |
 | Change a rule's settings or add an exception | Click the rule name to open it on the **Rules** tab |
-| Test a rule on stored events | **Noise Lab**, the **Runtime detection** card |
+| Test a rule on stored events | **Noise Lab**, the **Runtime detection** or **Docker detection** card |
+
+The page waits for the Noise Lab before it redraws, so a switch can take a few seconds to show.
 
 ## Test a rule on your own events
 
-In the **Noise Lab**, open a rule on the **Runtime detection** card and click **Test on stored events** (analyst or admin). It reads the last 1 to 30 days and
+In the **Noise Lab**, open a rule on the **Runtime detection** or **Docker detection** card and click **Test on stored events** (analyst or admin). It reads the last 1 to 30 days and
 shows each matching event with the fields that matched. It raises no alert, and works while the rule is off.
 
 To check for a missed detection, type the numbers of events that should match. Each is reported as **matched** or
@@ -38,8 +65,8 @@ To check for a missed detection, type the numbers of events that should match. E
 
 ## Try a synthetic attack
 
-The **Scenarios and MITRE ATT&CK** list in the Noise Lab has an attack and a look-alike for each rule once runtime
-detection is on. **Smoke test** replays one as synthetic events and raises real alerts in this instance.
+The **Scenarios and MITRE ATT&CK** list in the Noise Lab has an attack and a look-alike for each rule once its
+collection is on. **Smoke test** replays one as synthetic events and raises real alerts in this instance.
 
 ## Reading an alert
 
@@ -55,6 +82,6 @@ succeeded.
 | `ignore_commands` | Skip commands containing this text. Keep entries specific |
 | `ignore_paths` | Skip paths starting with this text (`temp_execution`) |
 | `ignore_users` | Skip these accounts |
-| `programs`, `service_accounts`, `watch_paths`, `security_services` | What the rule looks at |
+| `programs`, `service_accounts`, `watch_paths`, `security_services`, `ports`, `parents`, `capabilities`, `allowed_images` | What the rule looks at |
 
 If your services run under other accounts, add them to `service_accounts`.

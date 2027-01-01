@@ -47,6 +47,11 @@ sudo auditctl -l | grep wp_exec
 Routine executions can be learned and, once approved, dropped before they are stored: see
 [Process behaviour learning](user-guide/operations/endpoints.md#process-behaviour-learning).
 
+## Runtime and Docker options
+
+`-extended`, `-reads`, `-network` and `-docker` record what the [runtime and Docker rules](user-guide/detection/runtime-detection.md)
+need. Like `-execve`, each is off unless named every time you run `install.sh`.
+
 ## What is stored
 
 One audit event becomes one event with format `auditd`. Besides the usual fields it has category, operation, auditd

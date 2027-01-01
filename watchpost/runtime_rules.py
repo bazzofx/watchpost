@@ -8,10 +8,13 @@ A rule is a list of conditions, all of which must hold. Each condition is a func
 returns (field, value, meaning) when it holds and None when it does not, so the same definition detects,
 explains an alert and says why an event did not match.
 
-The rules are off until runtime detection is turned on (set_enabled), as the OWASP CRS rules are.
+The rules are off until runtime detection is turned on (set_enabled), as the OWASP CRS rules are. There are two
+collections, each with its own switch: "host" (auditd) and "docker" (the Docker collector). The rest of the Falco
+rule set is in falco_rules.py.
 """
 
 import functools
+import json
 import posixpath
 import re
 from collections import defaultdict
@@ -19,14 +22,16 @@ from datetime import timedelta
 
 from .attack import techniques
 from .auditd import UNSET
-from .db import audit, iso, now_iso, transaction, utcnow
+from .db import audit, iso, now_iso, parse_iso, transaction, utcnow
 
 PREFIX = "runtime_"
-SETTINGS_KEY = "runtime_detection"
+SETTINGS_KEYS = {"host": "runtime_detection", "docker": "docker_detection"}
+LABELS = {"host": "Runtime detection", "docker": "Docker detection"}
+PARENT_DAYS = 7      # how far back a parent's program start is looked for
 TYPES = ("process_start", "file_access", "other")
 # The auditd columns these rules read. scan_events does not load them for the other rules.
 FIELDS = ("audit_id", "category", "operation", "syscall", "exe", "cmdline", "pid", "ppid", "auid",
-          "effective_user", "cwd", "file_path", "audit_key")
+          "effective_user", "cwd", "file_path", "audit_key", "tty", "related_paths", "dest_ip", "dest_port")
 SHOWN = 300          # characters of one matched value in an explanation
 TEST_LIMIT = 20000   # most events one test reads
 TEST_SHOWN = 100     # most matches one test returns
@@ -392,8 +397,9 @@ BY_ID[PREFIX + "ssh_authorized_keys"]["conditions"][1] = _ssh_watched
 # --- Parameters -------------------------------------------------------------------------------
 
 # Lists where adding an entry makes a rule skip events, and lists where removing one does.
-IGNORE_PARAMS = ("ignore_programs", "ignore_commands", "ignore_paths")
-MATCH_PARAMS = ("watch_paths", "programs", "service_accounts", "security_services")
+IGNORE_PARAMS = ("ignore_programs", "ignore_commands", "ignore_paths", "allowed_images")
+MATCH_PARAMS = ("watch_paths", "programs", "service_accounts", "security_services", "ports", "parents",
+                "capabilities")
 LIST_PARAMS = IGNORE_PARAMS + MATCH_PARAMS
 HIDING_EDITS = {**{name: "added" for name in IGNORE_PARAMS}, **{name: "removed" for name in MATCH_PARAMS}}
 PARAM_SCHEMA = {
@@ -413,6 +419,14 @@ def covers(param, entries, event):
         return program(event) in entries
     if param == "service_accounts":
         return any((event.get(f) or "").lower() in entries for f in ("user", "effective_user"))
+    if param == "ports":
+        return str(event.get("dest_port")) in entries
+    if param == "parents":
+        return bool(event.get("parent_exe")) and program({"exe": event["parent_exe"]}) in entries
+    if param in ("capabilities", "allowed_images"):
+        box = event.get("container") or {}
+        values = box.get("cap_add") or [] if param == "capabilities" else [box.get("image") or ""]
+        return any(v.lower() in entries for v in values)
     if param == "security_services":
         return (event.get("unit") or "").lower() in entries
     values = [(event.get(f) or "").lower() for f in ("exe", "file_path")] + [a.lower() for a in _args(event)[1:]]
@@ -434,13 +448,14 @@ def explain(rule_id, event, params):
 
 def _explain(rule_id, event, params):
     """explain() with params already prepared."""
-    if not event.get("audit_id") or event.get("event_type") not in TYPES:
-        return [], "not auditd telemetry"
+    if not _ours(BY_ID[rule_id], event) or event.get("event_type") not in TYPES:
+        return [], "not Docker telemetry" if BY_ID[rule_id]["collection"] == "docker" else "not auditd telemetry"
     matched = []
     for condition in BY_ID[rule_id]["conditions"]:
         found = condition(event, params)
         if not found:
-            return matched, _FAILED.get(condition.__name__, "the program is not in `programs`")
+            return matched, getattr(condition, "failed", None) or _FAILED.get(condition.__name__,
+                                                                             "the program is not in `programs`")
         matched.append(found)
     return matched, None
 
@@ -456,6 +471,26 @@ _FAILED = {
     "_log_removal": "no log or history removal", "_tool_stopped": "no listed service or protection was stopped",
     "_module_loaded": "not a successful kernel module load",
 }
+
+
+def _ours(rule, event):
+    """Host rules read only auditd events, container rules only the Docker collector's."""
+    if rule["collection"] == "docker":
+        return event.get("category") == "container"
+    return bool(event.get("audit_id"))
+
+
+def _name_parents(events):
+    """Set parent_exe on each auditd event whose parent's start is among `events`. auditd names no parent."""
+    started = {}
+    for event in sorted(events, key=lambda e: e["id"]):
+        if not event.get("audit_id"):
+            continue
+        host = event.get("host")
+        if not event.get("parent_exe") and (host, event.get("ppid")) in started:
+            event["parent_exe"] = started[host, event["ppid"]]
+        if event.get("operation") == "Process Executed" and event.get("pid"):
+            started[host, event["pid"]] = event.get("exe")
 
 
 def _restarted(event, events, params):
@@ -501,7 +536,9 @@ def _run(rule_id, events, params):
 
     rule = BY_ID[rule_id]
     operations = rule["operations"]
-    scoped = _filtered([e for e in events if e.get("audit_id") and e.get("operation") in operations], params, TYPES)
+    scoped = _filtered([e for e in events if e.get("operation") in operations and _ours(rule, e)], params, TYPES)
+    if scoped and "parents" in params:
+        _name_parents(events)
     matched, groups = {}, defaultdict(list)
     for event, reasons in _matches(rule_id, scoped, params):
         matched[event["id"]] = reasons
@@ -519,25 +556,31 @@ def _run(rule_id, events, params):
                 _ascii_fold(f"{host}|{subject}"), cluster,
                 f"{rule['name']}: {_short(subject)} on {host}",
                 f"Rule {rule_id} matched event #{first['id']} ({len(cluster)} event(s)). "
-                f"Matched: {_because(matched[first['id']])}.{started_by} Why it matters: {rule['rationale']} "
+                f"Matched: {_because(matched[first['id']])}.{started_by if rule['collection'] == 'host' else ''} "
+                f"Why it matters: {rule['rationale']} "
                 f"Based on Falco: {rule['falco']}. This shows the behaviour, not that an attack succeeded; "
                 f"confirm who did it and whether it was expected."))
     return findings
 
 
-FUNCTIONS = {rule["id"]: (lambda rule_id: lambda events, params: _run(rule_id, events, params))(rule["id"])
-             for rule in RULES}
-
-
 # --- Stored events ----------------------------------------------------------------------------
 
 _UNIT = re.compile(r"\bunit=([\w@.:\\-]{1,200})")
-_COLUMNS = ", ".join(FIELDS) + (", CASE WHEN operation IN ('Service Started','Service Stopped') THEN raw END"
-                                " AS unit_raw")
+_COLUMNS = ", ".join(FIELDS) + (", CASE WHEN operation IN ('Service Started','Service Stopped')"
+                                " OR category = 'container' THEN raw END AS unit_raw")
+_OURS = "(audit_id IS NOT NULL OR category = 'container')"
 
 
 def add_unit(event, raw):
-    """A service record names its unit only in the raw record."""
+    """What only the raw record names: a service record's unit, and a container's settings."""
+    if event.get("category") == "container" or str(event.get("operation")).startswith("Container "):
+        try:
+            data = json.loads(raw or "{}")
+        except ValueError:
+            return
+        event["category"] = "container"
+        event["container"] = data.get("container") or {}
+        event.update(data.get("process") or {})
     if event.get("operation") in ("Service Started", "Service Stopped"):
         found = _UNIT.search(raw or "")
         event["unit"] = found[1] if found else None
@@ -549,19 +592,37 @@ def add_fields(conn, events):
         return
     by_id = {e["id"]: e for e in events}
     low, high = min(e["ts"] for e in events), max(e["ts"] for e in events)
-    for row in conn.execute(f"SELECT id, {_COLUMNS} FROM events WHERE ts >= ? AND ts <= ? AND audit_id IS NOT NULL",
-                            (low, high)):
+    for row in conn.execute(f"SELECT id, {_COLUMNS} FROM events WHERE ts >= ? AND ts <= ? AND {_OURS}", (low, high)):
         event = by_id.get(row["id"])
         if event is not None:
             event.update(zip(FIELDS, tuple(row)[1:-1]))
             add_unit(event, row["unit_raw"])
+    _older_parents(conn, events, low)
+
+
+def _older_parents(conn, events, low):
+    """Name parents that started before the scanned range, such as a server that has run for days."""
+    _name_parents(events)
+    wanted = {(e.get("source"), e["ppid"]) for e in events
+              if e.get("audit_id") and e.get("ppid") and not e.get("parent_exe")
+              and e.get("operation") == "Process Executed"}
+    if not wanted:
+        return
+    since = iso(parse_iso(low) - timedelta(days=PARENT_DAYS))
+    found = {(row["source"], row["pid"]): row["exe"] for row in conn.execute(
+        "SELECT source, pid, exe FROM events WHERE ts >= ? AND ts < ? AND operation = 'Process Executed' ORDER BY ts",
+        (since, low))}
+    for event in events:
+        key = (event.get("source"), event.get("ppid"))
+        if key in wanted and key in found:
+            event["parent_exe"] = found[key]
 
 
 def try_rule(conn, rule_id, params, event_ids=(), days=7):
     """What one rule finds in stored auditd events. Read-only: no alert is raised, and a disabled rule can be
     tested. `event_ids` are events that should match: each is reported as matched or with why it did not."""
     sql = (f"SELECT id, ts, source, host, event_type, outcome, user, src_ip, message, synthetic, threat, {_COLUMNS}"
-           " FROM events WHERE audit_id IS NOT NULL")
+           f" FROM events WHERE {_OURS}")
     events = [dict(r) for r in conn.execute(sql + " AND ts >= ? ORDER BY ts DESC LIMIT ?",
                                             (iso(utcnow() - timedelta(days=days)), TEST_LIMIT))]
     loaded = {e["id"] for e in events}
@@ -571,6 +632,9 @@ def try_rule(conn, rule_id, params, event_ids=(), days=7):
     for event in events:
         add_unit(event, event.pop("unit_raw"))
     events.sort(key=lambda e: e["id"])
+    if events and "parents" in params:
+        _older_parents(conn, events, min(e["ts"] for e in events))
+    events = [e for e in events if _ours(BY_ID[rule_id], e)]
     ignored = _prepare(params)["ignore_users"]
     scoped = [e for e in events if (e.get("user") or "").lower() not in ignored]
     found = _matches(rule_id, scoped, params)
@@ -584,7 +648,7 @@ def try_rule(conn, rule_id, params, event_ids=(), days=7):
         if event_id in hits:
             expected.append({"event_id": event_id, "matched": True, "why": _because(hits[event_id])})
         elif event is None:
-            expected.append({"event_id": event_id, "matched": False, "why": "not a stored auditd event"})
+            expected.append({"event_id": event_id, "matched": False, "why": "not a stored event of this kind"})
         else:
             _, failed = explain(rule_id, event, params)
             if (event.get("user") or "").lower() in ignored:
@@ -601,51 +665,93 @@ def try_rule(conn, rule_id, params, event_ids=(), days=7):
 def describe(rule_id):
     rule = BY_ID[rule_id]
     return {"falco": rule["falco"], "rationale": rule["rationale"], "fields": list(rule["fields"]),
-            "needs": rule["needs"], "event_types": list(TYPES), "test_status": TEST_STATUS}
+            "needs": rule["needs"], "event_types": list(TYPES), "test_status": TEST_STATUS,
+            "collection": rule["collection"], "default": rule["default"]}
 
 
-def is_on(conn):
-    row = conn.execute("SELECT value FROM settings WHERE key = ?", (SETTINGS_KEY,)).fetchone()
+def catalogue(collection):
+    """Every upstream Falco rule of one collection: the rule that stands for it here, or why none can."""
+    out = [{"name": name, "file": file, "rule_id": None, "why": why}
+           for name, (kind, file, why) in falco_rules.UNSUPPORTED.items() if kind == collection]
+    out += [{"name": name, "file": None, "rule_id": rule["id"], "why": None}
+            for rule in RULES if rule["collection"] == collection for name in rule["upstream"]]
+    return sorted(out, key=lambda row: row["name"].lower())
+
+
+def is_on(conn, collection="host"):
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (SETTINGS_KEYS[collection],)).fetchone()
     return bool(row) and row["value"] == "on"
 
 
-def set_enabled(conn, actor, on):
-    """Turn the collection on (adding its rules the first time) or off. Single rules are then enabled and
-    disabled like any other rule, through a reviewed change."""
+def in_lab(conn, rule_id):
+    """Whether this rule's collection is on, so the rule takes part in the Noise Lab."""
+    return is_on(conn, BY_ID[rule_id]["collection"])
+
+
+def set_enabled(conn, actor, on, collection="host"):
+    """Turn a collection on (adding its rules the first time) or off. Noisy rules are added switched off. Single
+    rules are then enabled and disabled like any other rule, through a reviewed change."""
     if type(on) is not bool:
         raise ValueError("enabled must be true or false")
-    now, changed = now_iso(), on != is_on(conn)
+    if collection not in SETTINGS_KEYS:
+        raise ValueError("collection must be host or docker")
+    now, changed = now_iso(), on != is_on(conn, collection)
     with transaction(conn):
         conn.execute("INSERT INTO settings(key, value, updated_at, updated_by) VALUES (?,?,?,?)"
                      " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at,"
-                     " updated_by = excluded.updated_by", (SETTINGS_KEY, "on" if on else "off", now, actor))
+                     " updated_by = excluded.updated_by",
+                     (SETTINGS_KEYS[collection], "on" if on else "off", now, actor))
         for rule in RULES:
+            if rule["collection"] != collection:
+                continue
             row = conn.execute("SELECT version, params, enabled FROM rules WHERE id = ?", (rule["id"],)).fetchone()
+            want = on and rule["default"]
             if row is None:
-                if not on:
-                    continue
-                _insert(conn, rule, actor, now)
-            elif changed and bool(row["enabled"]) != on:
+                if on:
+                    _insert(conn, rule, actor, now)
+            elif changed and bool(row["enabled"]) != want:
                 conn.execute("UPDATE rules SET enabled = ?, version = version + 1, updated_at = ?, updated_by = ?"
-                             " WHERE id = ?", (int(on), now, actor, rule["id"]))
-                _history(conn, rule["id"], row["version"] + 1, on, row["params"], actor, now)
-        audit(conn, actor, "runtime_detection", SETTINGS_KEY, {"enabled": on})
+                             " WHERE id = ?", (int(want), now, actor, rule["id"]))
+                _history(conn, rule["id"], row["version"] + 1, want, row["params"], actor, now)
+        audit(conn, actor, "runtime_detection", SETTINGS_KEYS[collection], {"enabled": on})
+
+
+def seed(conn, actor="system"):
+    """Add rules that arrived with an update to collections that are already on."""
+    on = {collection for collection in SETTINGS_KEYS if is_on(conn, collection)}
+    have = {row[0] for row in conn.execute("SELECT id FROM rules")} if on else set()
+    for rule in RULES:
+        if rule["collection"] in on and rule["id"] not in have:
+            _insert(conn, rule, actor, now_iso())
 
 
 def _insert(conn, rule, actor, now):
-    import json
-
     params = json.dumps(rule["params"])
     conn.execute(
         "INSERT INTO rules(id, name, description, severity, enabled, params, version, updated_at, updated_by,"
-        " techniques) VALUES (?,?,?,?,1,?,1,?,?,?)",
-        (rule["id"], rule["name"], rule["description"], rule["severity"], params, now, actor,
+        " techniques) VALUES (?,?,?,?,?,?,1,?,?,?)",
+        (rule["id"], rule["name"], rule["description"], rule["severity"], int(rule["default"]), params, now, actor,
          json.dumps(rule["techniques"])))
-    _history(conn, rule["id"], 1, True, params, actor, now)
+    _history(conn, rule["id"], 1, rule["default"], params, actor, now)
 
 
 def _history(conn, rule_id, version, enabled, params, actor, now):
     conn.execute("INSERT INTO rule_history(rule_id, version, enabled, params, changed_at, changed_by, note)"
                  " VALUES (?,?,?,?,?,?,?)", (rule_id, version, int(enabled), params, now, actor,
-                                             "Runtime detection turned on" if enabled else
-                                             "Runtime detection turned off"))
+                                             "Added with its detection collection" if version == 1 else
+                                             "Detection collection turned on" if enabled else
+                                             "Detection collection turned off"))
+
+
+# --- The rest of the Falco rule set -----------------------------------------------------------
+
+for _rule_ in RULES:
+    _rule_.update(collection="host", default=True)
+from . import falco_rules  # noqa: E402  (it builds on everything above)
+
+for _rule_ in RULES:
+    _rule_["upstream"] = falco_rules.COVERED.get(_rule_["id"].removeprefix(PREFIX), [])
+RULES += falco_rules.RULES
+BY_ID.update({r["id"]: r for r in falco_rules.RULES})
+FUNCTIONS = {rule["id"]: (lambda rule_id: lambda events, params: _run(rule_id, events, params))(rule["id"])
+             for rule in RULES}

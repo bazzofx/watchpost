@@ -1,15 +1,19 @@
 // static/app/views/rules/runtime.js
 // ---------- runtime detection ----------
-// The Falco-inspired rules on auditd events (watchpost/runtime_rules.py). Detection rules > Runtime turns them on
-// and off; the Noise Lab tests one on stored events.
+// The Falco-inspired rules (watchpost/runtime_rules.py, falco_rules.py): host rules on auditd events and Docker rules
+// on the Docker collector's. Detection rules > Runtime and > Dockers switch them; the Noise Lab tests one.
+const COLLECTIONS = {
+  host: { label: "Runtime detection", telemetry: "auditd events", tab: "runtime", tabLabel: "Runtime" },
+  docker: { label: "Docker detection", telemetry: "Docker collector events", tab: "dockers", tabLabel: "Dockers" },
+};
 
 // Rules left open, kept across the re-render that follows turning detection on or off.
 const runtimeOpen = new Set();
 
 function runtimeTestResult(result) {
-  const head = el("p", {}, `${result.matches} match(es) in ${result.events_read} auditd event(s) of the last ${result.days} day(s).`,
+  const head = el("p", {}, `${result.matches} match(es) in ${result.events_read} event(s) of the last ${result.days} day(s).`,
     result.truncated ? " Only the newest events were read." : "",
-    result.events_read ? "" : " No auditd events are stored for this range: see Host telemetry.");
+    result.events_read ? "" : " No events of this kind are stored for this range: see Host telemetry.");
   const expected = result.expected.length
     ? table(["Expected event", "Outcome", "Why"], result.expected.map((e) => ({ cells: [
       `#${e.event_id}`, pill(e.matched ? "matched" : "missed", e.matched ? "st-ok" : "st-failing"), e.why] })))
@@ -27,7 +31,7 @@ function runtimeTester(rule) {
     maxlength: 1000, placeholder: "Event numbers that should match (optional)" });
   const days = el("input", { type: "number", min: 1, max: 30, value: 7, "aria-label": "Days of stored events" });
   const button = el("button", { class: "ghost", type: "button", disabled: !can("analyst"),
-    title: can("analyst") ? "Read stored auditd events and show what matches. No alert is raised." : "Analyst role required" },
+    title: can("analyst") ? "Read stored events and show what matches. No alert is raised." : "Analyst role required" },
     "Test on stored events");
   button.addEventListener("click", () => guarded(async () => {
     button.disabled = true;
@@ -45,6 +49,10 @@ function runtimeTester(rule) {
   return el("div", {}, el("div", { class: "runtime-test" }, ids, days, button), out);
 }
 
+const NEEDS = { execve: "auditd -execve", watch: "audit watches (-audit or -extended)", reads: "audit -reads",
+  syscall: "audit -extended", network: "audit -network", container: "the agent's -docker option",
+  "module watch": "audit -audit", "service records": "auditd service records" };
+
 function runtimeRule(rule) {
   const node = el("details", { class: "runtime-rule", open: runtimeOpen.has(rule.id) },
     el("summary", {}, el("b", {}, rule.name), " ", pill(rule.severity, `sev-${rule.severity}`), " ",
@@ -52,9 +60,9 @@ function runtimeRule(rule) {
       pill(`synthetic test ${rule.synthetic_test}`, rule.synthetic_test === "passed" ? "st-ok" : "st-failing")),
     el("p", {}, rule.description),
     el("p", { class: "muted" }, "Why: ", rule.rationale),
-    el("p", { class: "muted" }, "Rule ", el("code", {}, rule.id), " · Falco: ", rule.falco),
+    el("p", { class: "muted" }, "Rule ", el("code", {}, rule.id), " · Falco: ", rule.falco, rule.default ? "" : " · added switched off (noisy)"),
     el("p", { class: "muted" }, "ATT&CK: ", rule.techniques.map((t) => `${t.id} ${t.name} (${t.tactic})`).join(", ")),
-    el("p", { class: "muted" }, "Fields: ", rule.fields.join(", "), ` · needs auditd ${rule.needs} data`),
+    el("p", { class: "muted" }, "Fields: ", rule.fields.join(", "), ` · needs ${NEEDS[rule.needs] || rule.needs}`),
     el("p", { class: "muted" }, rule.test_status),
     runtimeTester(rule));
   node.addEventListener("toggle", () => { if (node.open) runtimeOpen.add(rule.id); else runtimeOpen.delete(rule.id); });
@@ -62,13 +70,26 @@ function runtimeRule(rule) {
 }
 
 function runtimeCard(runtime) {
-  if (!runtime || !runtime.rules) return null;   // an older server has no such route until it is restarted
-  return el("div", { class: "card", id: "runtime-detection" },
-    el("h2", {}, "Runtime detection ", pill(runtime.enabled ? "on" : "off", runtime.enabled ? "st-ok" : "st-rejected")),
-    el("p", {}, `${runtime.rules.length} rules modelled on Falco, run only on auditd events. Web requests are left to the web and OWASP rules. `,
+  if (!runtime || !runtime.catalogue) return null;   // an older server has no such route until it is restarted
+  const kind = COLLECTIONS[runtime.collection];
+  return el("div", { class: "card", id: `${kind.tab}-detection` },
+    el("h2", {}, `${kind.label} `, pill(runtime.enabled ? "on" : "off", runtime.enabled ? "st-ok" : "st-rejected")),
+    el("p", {}, `${runtime.rules.length} rules modelled on Falco, run only on ${kind.telemetry}. `,
       runtime.enabled ? "" : "While off they raise no alerts; you can still test them on stored events. ",
-      el("a", { href: "#matrix/runtime" }, "Turn rules on or off in Detection rules")),
+      el("a", { href: `#matrix/${kind.tab}` }, `Turn rules on or off in Detection rules, ${kind.tabLabel}`)),
     runtime.rules.map(runtimeRule));
+}
+
+// Every upstream Falco rule of this collection: which rule stands for it, or why none can.
+function falcoCatalogue(runtime) {
+  const names = new Map(runtime.rules.map((r) => [r.id, r.name]));
+  const blocked = runtime.catalogue.filter((c) => !c.rule_id);
+  return el("details", { class: "runtime-rule" },
+    el("summary", {}, el("b", {}, `Falco coverage: ${runtime.catalogue.length - blocked.length} of ${runtime.catalogue.length} upstream rules, ${blocked.length} cannot run`)),
+    table(["Falco rule", "Here"], [...blocked, ...runtime.catalogue.filter((c) => c.rule_id)].map((c) => ({ cells: [
+      c.name,
+      c.rule_id ? el("a", { href: `#matrix/${c.rule_id}` }, names.get(c.rule_id) || c.rule_id)
+        : el("span", {}, pill("cannot run", "st-degraded"), ` ${c.why}`)] }))));
 }
 
 // One rule is switched through a reviewed change, like any other rule: an admin is taken straight to the
@@ -83,17 +104,18 @@ function runtimeSwitch(rule) {
   });
 }
 
-// The Runtime tab of Detection rules: the collection switch, and each rule with whether it is applied.
+// The Runtime and Dockers tabs of Detection rules: the collection switch, and each rule with whether it is applied.
 function runtimePanel(runtime, list, pending) {
+  const kind = COLLECTIONS[runtime.collection];
   const stored = new Map(list.map((r) => [r.id, r]));
   const applied = runtime.rules.filter((r) => runtime.enabled && r.enabled).length;
   const toggle = el("button", { class: runtime.enabled ? "danger" : "", type: "button" }, runtime.enabled ? "Turn all off" : "Turn on");
   toggle.addEventListener("click", () => {
-    if (runtime.enabled && !confirm("Turn runtime detection off? All of its rules stop raising alerts. Turning it on again enables every one of them.")) return;
+    if (runtime.enabled && !confirm(`Turn ${kind.label} off? All of its rules stop raising alerts. Turning it on again enables every rule that is on by default.`)) return;
     guarded(async () => {
       toggle.disabled = true;
-      await api("/api/runtime-detection", { method: "POST", body: { enabled: !runtime.enabled } });
-      toast(runtime.enabled ? "Runtime detection turned off" : "Runtime detection turned on");
+      await api("/api/runtime-detection", { method: "POST", body: { enabled: !runtime.enabled, collection: runtime.collection } });
+      toast(`${kind.label} turned ${runtime.enabled ? "off" : "on"}`);
       rules();
     });
   });
@@ -108,12 +130,14 @@ function runtimePanel(runtime, list, pending) {
       rule.enabled ? "Turn off" : "Turn on");
   };
   return el("div", { class: "card" },
-    el("h2", {}, "Runtime detection ", pill(runtime.enabled ? "on" : "off", runtime.enabled ? "st-ok" : "st-rejected")),
-    el("p", {}, el("strong", {}, `${applied} of ${runtime.rules.length} rules applied`), " to auditd events as they are uploaded. ",
+    el("h2", {}, `${kind.label} `, pill(runtime.enabled ? "on" : "off", runtime.enabled ? "st-ok" : "st-rejected")),
+    el("p", {}, el("strong", {}, `${applied} of ${runtime.rules.length} rules applied`), ` to ${kind.telemetry} as they are uploaded. `,
       el("a", { href: "#noise" }, "Test them in the Noise Lab")),
     el("p", { class: "muted" }, runtime.enabled
       ? "Turning one rule off or on is a change an admin approves. It is listed under Changes."
-      : "Turn runtime detection on to apply these rules. Then switch single rules off or on here."),
+      : `Turn ${kind.label} on to apply these rules (noisy ones stay off). Then switch single rules off or on here.`),
+    runtime.collection === "docker"
+      ? el("p", { class: "muted" }, "Needs the agent on the Docker host: download it again from the Admin page and run ", el("code", {}, "sudo ./install.sh -docker"), " with your other options.") : null,
     can("admin") ? el("p", {}, toggle) : null,
     table(["Rule", "Applied", "Severity", "Alerts"], runtime.rules.map((rule) => {
       const row = stored.get(rule.id);
@@ -121,9 +145,10 @@ function runtimePanel(runtime, list, pending) {
       return { cells: [
         el("div", { class: "runtime-name" }, row ? el("a", { href: `#matrix/${rule.id}` }, rule.name) : el("b", {}, rule.name),
           el("div", { class: "muted" }, rule.description),
-          el("div", { class: "muted" }, `ATT&CK ${rule.techniques.map((t) => t.id).join(", ")} · needs auditd ${rule.needs} data`)),
+          el("div", { class: "muted" }, `ATT&CK ${rule.techniques.map((t) => t.id).join(", ")} · needs ${NEEDS[rule.needs] || rule.needs}${rule.default ? "" : " · off by default (noisy)"}`)),
         el("div", { class: "runtime-applied" }, pill(on ? "applied" : "off", on ? "st-ok" : "st-rejected"), control(rule)),
         sev(rule.severity),
         { num: row?.performance?.total ?? 0 }] };
-    })));
+    })),
+    falcoCatalogue(runtime));
 }

@@ -27,7 +27,7 @@ A finding is a dict with these keys:
 
 ## Runtime rules
 
-Fifteen more rules on auditd events can be turned on under Detection rules, Runtime. They are not counted below. See
+86 more rules on auditd and Docker events can be turned on under Detection rules, Runtime and Dockers. They are not counted below. See
 [RUNTIME-DETECTION.md](RUNTIME-DETECTION.md).
 
 ## Built-in rules

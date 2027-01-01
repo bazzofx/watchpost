@@ -41,16 +41,44 @@
 -a always,exit -F arch=b32 -F dir=/etc/cron.hourly/ -F perm=wa -F key=wp_cron
 -a always,exit -F arch=b64 -F dir=/var/spool/cron/crontabs/ -F perm=wa -F key=wp_cron
 -a always,exit -F arch=b32 -F dir=/var/spool/cron/crontabs/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b64 -F dir=/etc/cron.weekly/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b32 -F dir=/etc/cron.weekly/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b64 -F dir=/etc/cron.monthly/ -F perm=wa -F key=wp_cron
+-a always,exit -F arch=b32 -F dir=/etc/cron.monthly/ -F perm=wa -F key=wp_cron
 
 # Systemd persistence
 -a always,exit -F arch=b64 -F dir=/etc/systemd/system/ -F perm=wa -F key=wp_systemd
 -a always,exit -F arch=b32 -F dir=/etc/systemd/system/ -F perm=wa -F key=wp_systemd
+-a always,exit -F arch=b64 -F dir=/usr/lib/systemd/system/ -F perm=wa -F key=wp_systemd
+-a always,exit -F arch=b32 -F dir=/usr/lib/systemd/system/ -F perm=wa -F key=wp_systemd
+-a always,exit -F arch=b64 -F dir=/etc/init.d/ -F perm=wa -F key=wp_systemd
+-a always,exit -F arch=b32 -F dir=/etc/init.d/ -F perm=wa -F key=wp_systemd
+-a always,exit -F arch=b64 -F path=/etc/rc.local -F perm=wa -F key=wp_systemd
+-a always,exit -F arch=b32 -F path=/etc/rc.local -F perm=wa -F key=wp_systemd
 
 # Security configuration
 -a always,exit -F arch=b64 -F dir=/etc/audit/ -F perm=wa -F key=wp_audit_config
 -a always,exit -F arch=b32 -F dir=/etc/audit/ -F perm=wa -F key=wp_audit_config
 -a always,exit -F arch=b64 -F dir=/etc/security/ -F perm=wa -F key=wp_security_config
 -a always,exit -F arch=b32 -F dir=/etc/security/ -F perm=wa -F key=wp_security_config
+
+# Authentication settings
+-a always,exit -F arch=b64 -F dir=/etc/pam.d/ -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b32 -F dir=/etc/pam.d/ -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b64 -F path=/etc/pam.conf -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b32 -F path=/etc/pam.conf -F perm=wa -F key=wp_security_config
+
+# Logs that record logins
+-a always,exit -F arch=b64 -F path=/var/log/auth.log -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b32 -F path=/var/log/auth.log -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b64 -F path=/var/log/wtmp -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b32 -F path=/var/log/wtmp -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b64 -F path=/var/log/btmp -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b32 -F path=/var/log/btmp -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b64 -F path=/var/log/lastlog -F perm=wa -F key=wp_security_config
+-a always,exit -F arch=b32 -F path=/var/log/lastlog -F perm=wa -F key=wp_security_config
+
+# Firewall configuration
 -a always,exit -F arch=b64 -F dir=/etc/ufw/ -F perm=wa -F key=wp_firewall_config
 -a always,exit -F arch=b32 -F dir=/etc/ufw/ -F perm=wa -F key=wp_firewall_config
 # -a always,exit -F arch=b64 -F dir=/etc/iptables/ -F perm=wa -F key=wp_firewall_config
@@ -72,3 +100,81 @@
 
 # -a always,exit -F arch=b64 -S execve -k wp_exec
 # -a always,exit -F arch=b32 -S execve -k wp_exec
+
+## --- Optional sets, for the Falco-based rules. Each is off until its installer option is used, because each
+## --- adds volume. Try one server first and count its events per day.
+
+# -extended: programs, libraries, start-up files and package sources written; links, setuid bits, tracing
+# -a always,exit -F arch=b64 -F dir=/usr/bin/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/usr/bin/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/usr/sbin/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/usr/sbin/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/usr/local/bin/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/usr/local/bin/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/usr/local/sbin/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/usr/local/sbin/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/boot/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/boot/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/usr/lib/modules/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/usr/lib/modules/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/usr/lib/x86_64-linux-gnu/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/usr/lib/x86_64-linux-gnu/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/root/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/root/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/tmp/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/tmp/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/dev/shm/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/dev/shm/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F path=/etc/profile -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F path=/etc/profile -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/etc/profile.d/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/etc/profile.d/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F path=/etc/bash.bashrc -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F path=/etc/bash.bashrc -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F path=/etc/environment -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F path=/etc/environment -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F path=/home/<user>/.bashrc -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F path=/home/<user>/.bashrc -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F path=/home/<user>/.profile -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F path=/home/<user>/.profile -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F path=/home/<user>/.bash_history -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F path=/home/<user>/.bash_history -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/usr/lib/python3/dist-packages/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/usr/lib/python3/dist-packages/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/etc/apt/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/etc/apt/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/etc/yum.repos.d/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/etc/yum.repos.d/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -F dir=/var/lib/rpm/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b32 -F dir=/var/lib/rpm/ -F perm=wa -F key=wp_extended
+# -a always,exit -F arch=b64 -S ptrace,setns,unshare,bpf,userfaultfd,setuid -F auid!=unset -k wp_syscall
+# -a always,exit -F arch=b64 -S symlink,symlinkat,link,linkat,chmod,fchmodat -k wp_syscall
+# -a always,exit -F arch=b32 -S ptrace,setns,unshare,bpf,userfaultfd,setuid -F auid!=unset -k wp_syscall
+# -a always,exit -F arch=b32 -S symlink,symlinkat,link,linkat,chmod,fchmodat -k wp_syscall
+
+# -reads: secret files read
+# -a always,exit -F arch=b64 -F path=/etc/shadow -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F path=/etc/shadow -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F path=/etc/gshadow -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F path=/etc/gshadow -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F path=/etc/sudoers -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F path=/etc/sudoers -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F dir=/root/.ssh/ -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F dir=/root/.ssh/ -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F dir=/home/<user>/.ssh/ -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F dir=/home/<user>/.ssh/ -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F path=/root/.aws/credentials -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F path=/root/.aws/credentials -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F path=/home/<user>/.aws/credentials -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F path=/home/<user>/.aws/credentials -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F path=/etc/profile -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F path=/etc/profile -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F path=/usr/lib/x86_64-linux-gnu/liblzma.so.5.6.0 -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F path=/usr/lib/x86_64-linux-gnu/liblzma.so.5.6.0 -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b64 -F path=/usr/lib/x86_64-linux-gnu/liblzma.so.5.6.1 -F perm=r -F key=wp_reads
+# -a always,exit -F arch=b32 -F path=/usr/lib/x86_64-linux-gnu/liblzma.so.5.6.1 -F perm=r -F key=wp_reads
+
+# -network: which program connects where (very noisy; add uid= lines for your own service accounts)
+# -a always,exit -F arch=b64 -S connect -F auid!=unset -k wp_network
+# -a always,exit -F arch=b64 -S connect -F uid=33 -k wp_network
+# -a always,exit -F arch=b64 -S accept,accept4 -k wp_network

@@ -49,7 +49,7 @@ EVALUATIONS_LIMIT = 20
 RULE_HISTORY_LIMIT = 50
 # The rules list, first by id. A Sigma rule on that page still includes its YAML.
 # The rest of the catalog is X-Watchpost-Omitted.
-RULES_LIMIT = 100
+RULES_LIMIT = 500
 OMITTED_HEADER = "X-Watchpost-Omitted"
 
 
@@ -723,8 +723,8 @@ def demo_simulate(req):
     seed = _seed(seed)
     events = simulate.build([name], seed=seed)[name]
     fmt, text = "json", None
-    if name in simulate.RUNTIME_SCENARIOS:   # auditd records: the JSON format has no process fields
-        fmt, text = "auditd", "\n".join(e["raw"] for e in events)
+    if name in simulate.RUNTIME_SCENARIOS:   # collector records: the JSON format has no process fields
+        fmt, text = simulate.wire(name, events)
     normalized, rejections = parse_payload(text or json.dumps(events), fmt, f"demo:{name}")
     req.status = 201
     return engine.ingest(req.conn, normalized, rejections, f"demo:{name}", fmt,
@@ -1696,17 +1696,23 @@ def noise_lab(req):
 
 @route("GET", "/api/runtime-detection")
 def runtime_overview(req):
-    return improve.runtime_overview(req.conn)
+    collection = req.query.get("collection") or "host"
+    if collection not in runtime_rules.SETTINGS_KEYS:
+        raise ApiError(400, "collection must be host or docker")
+    return improve.runtime_overview(req.conn, collection)
 
 
 @route("POST", "/api/runtime-detection", role="admin")
 def runtime_save(req):
     data = body_json(req)
+    collection = data.get("collection", "host")
+    if not isinstance(collection, str):
+        raise ApiError(400, "collection must be host or docker")
     try:
-        runtime_rules.set_enabled(req.conn, req.user["username"], data.get("enabled"))
+        runtime_rules.set_enabled(req.conn, req.user["username"], data.get("enabled"), collection)
     except ValueError as exc:
         raise ApiError(400, str(exc))
-    return improve.runtime_overview(req.conn)
+    return improve.runtime_overview(req.conn, collection)
 
 
 @route("POST", r"/api/rules/([a-z_]+)/runtime-test", role="analyst")

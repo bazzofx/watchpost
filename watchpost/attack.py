@@ -88,6 +88,23 @@ TECHNIQUES = {
 # Techniques only the runtime detections (runtime_rules.py) map to. They join the catalog in coverage once a
 # rule that uses one exists, so coverage reads as before while runtime detection has never been turned on.
 EXTRA_TECHNIQUES = {
+    "T1003.008": ("OS Credential Dumping: /etc/passwd and /etc/shadow", "Credential Access"),
+    "T1068": ("Exploitation for Privilege Escalation", "Privilege Escalation"),
+    "T1071": ("Application Layer Protocol", "Command and Control"),
+    "T1082": ("System Information Discovery", "Discovery"),
+    "T1140": ("Deobfuscate/Decode Files or Information", "Stealth"),
+    "T1485": ("Data Destruction", "Impact"),
+    "T1496": ("Resource Hijacking", "Impact"),
+    "T1546": ("Event Triggered Execution", "Persistence"),
+    "T1546.004": ("Event Triggered Execution: Unix Shell Configuration Modification", "Persistence"),
+    "T1548.001": ("Abuse Elevation Control Mechanism: Setuid and Setgid", "Privilege Escalation"),
+    "T1554": ("Compromise Host Software Binary", "Persistence"),
+    "T1564.001": ("Hide Artifacts: Hidden Files and Directories", "Stealth"),
+    "T1571": ("Non-Standard Port", "Command and Control"),
+    "T1609": ("Container Administration Command", "Execution"),
+    "T1610": ("Deploy Container", "Execution"),
+    "T1611": ("Escape to Host", "Privilege Escalation"),
+    "T1620": ("Reflective Code Loading", "Stealth"),
     "T1053.003": ("Scheduled Task/Job: Cron", "Persistence"),
     "T1098": ("Account Manipulation", "Persistence"),
     "T1098.004": ("Account Manipulation: SSH Authorized Keys", "Persistence"),

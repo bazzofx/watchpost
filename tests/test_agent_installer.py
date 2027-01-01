@@ -222,10 +222,12 @@ WATCHED = {
     "wp_sudo_policy": ["/etc/sudoers", "/etc/sudoers.d/"],
     "wp_ssh_config": ["/etc/ssh/"],
     "wp_ssh_keys": ["/root/.ssh/", "/home/<user>/.ssh/"],
-    "wp_cron": ["/etc/crontab", "/etc/cron.d/", "/etc/cron.daily/", "/etc/cron.hourly/", "/var/spool/cron/crontabs/"],
-    "wp_systemd": ["/etc/systemd/system/"],
+    "wp_cron": ["/etc/crontab", "/etc/cron.d/", "/etc/cron.daily/", "/etc/cron.hourly/", "/var/spool/cron/crontabs/",
+                "/etc/cron.weekly/", "/etc/cron.monthly/"],
+    "wp_systemd": ["/etc/systemd/system/", "/usr/lib/systemd/system/", "/etc/init.d/", "/etc/rc.local"],
     "wp_audit_config": ["/etc/audit/"],
-    "wp_security_config": ["/etc/security/"],
+    "wp_security_config": ["/etc/security/", "/etc/pam.d/", "/etc/pam.conf", "/var/log/auth.log", "/var/log/wtmp",
+                           "/var/log/btmp", "/var/log/lastlog"],
     "wp_firewall_config": ["/etc/ufw/"],   # /etc/iptables/ ships commented out
     "wp_loader_persistence": ["/etc/ld.so.preload"],
 }

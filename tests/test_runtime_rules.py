@@ -1,14 +1,16 @@
 """Runtime detections on auditd events (watchpost/runtime_rules.py)."""
 
+import json
 import time
 import unittest
 
 from tests.helpers import ServerTestCase
-from watchpost import attack, engine, improve, rules, runtime_rules, simulate
+from watchpost import attack, auditd, engine, improve, rules, runtime_rules, simulate
 from watchpost.db import connect, init_schema
 from watchpost.normalize import parse_payload
 
 RULE_IDS = [r["id"] for r in runtime_rules.RULES]
+HOST_IDS = [r["id"] for r in runtime_rules.RULES if r["collection"] == "host"]
 
 
 def scenario(name):
@@ -24,20 +26,23 @@ def run(rule_id, events, **changes):
 
 
 def ingest(conn, name):
-    """A scenario through the real auditd parser and engine, as a server's records would arrive."""
-    events = simulate.build([name])[name]
-    normalized, rejections = parse_payload("\n".join(e["raw"] for e in events), "auditd", f"demo:{name}")
+    """A scenario through the real parser and engine, as a server's records would arrive."""
+    fmt, text = simulate.wire(name, simulate.build([name])[name])
+    normalized, rejections = parse_payload(text, fmt, f"demo:{name}")
     assert not rejections, rejections
-    return engine.ingest(conn, normalized, rejections, f"demo:{name}", "auditd", "test", synthetic=True)
+    return engine.ingest(conn, normalized, rejections, f"demo:{name}", fmt, "test", synthetic=True)
 
 
 def database(case, on=True):
+    """Both collections on, with the noisy rules switched on too."""
     conn = connect(":memory:")
     case.addCleanup(conn.close)
     init_schema(conn)
     engine.seed_rules(conn)
     if on:
-        runtime_rules.set_enabled(conn, "test", True)
+        for collection in runtime_rules.SETTINGS_KEYS:
+            runtime_rules.set_enabled(conn, "test", True, collection)
+        conn.execute("UPDATE rules SET enabled = 1 WHERE id LIKE 'runtime%'")
     return conn
 
 
@@ -63,9 +68,9 @@ class EachRuleTests(unittest.TestCase):
                 self.assertEqual(r["lookalikes"], [f"{rule_id}_lookalike"])
 
     def test_attribution_severity_and_mitre_of_the_alerts(self):
-        conn = database(self)
         for rule_id in RULE_IDS:
             with self.subTest(rule=rule_id):
+                conn = database(self)
                 ingest(conn, f"{rule_id}_attack")
                 alert = next(a for a in runtime_alerts(conn) if a["rule_id"] == rule_id)
                 self.assertEqual(alert["base_severity"], runtime_rules.BY_ID[rule_id]["severity"])
@@ -107,7 +112,8 @@ class ScopeTests(unittest.TestCase):
 
     def test_turning_off_disables_the_rules_and_keeps_them_disabled(self):
         conn = database(self)
-        runtime_rules.set_enabled(conn, "test", False)
+        for collection in runtime_rules.SETTINGS_KEYS:
+            runtime_rules.set_enabled(conn, "test", False, collection)
         ingest(conn, "runtime_reverse_shell_attack")
         self.assertEqual(runtime_alerts(conn), [])
         self.assertFalse(any(runtime_rules.is_runtime(r["id"]) for r in engine.load_rules(conn)))
@@ -197,11 +203,81 @@ class CostTests(unittest.TestCase):
         self.assertLess(time.perf_counter() - started, 30.0)
 
 
+def docker_record(**fields):
+    return {"watchpost_docker": 1, "ts": time.time() - 60, "host": "web01", **fields}
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_every_upstream_rule_is_covered_or_says_why_not(self):
+        rows = [row for c in runtime_rules.SETTINGS_KEYS for row in runtime_rules.catalogue(c)]
+        self.assertEqual(len({row["name"] for row in rows}), 96)
+        for row in rows:
+            with self.subTest(falco=row["name"]):
+                self.assertTrue(row["rule_id"] in RULE_IDS if row["rule_id"] else row["why"], row)
+
+    def test_rule_ids_are_unique(self):
+        self.assertEqual(len(set(RULE_IDS)), len(RULE_IDS))
+
+
+class CollectionTests(unittest.TestCase):
+    def test_each_collection_is_switched_on_its_own(self):
+        conn = database(self, on=False)
+        runtime_rules.set_enabled(conn, "test", True, "docker")
+        self.assertEqual((runtime_rules.is_on(conn, "docker"), runtime_rules.is_on(conn)), (True, False))
+        enabled = {r["id"] for r in engine.load_rules(conn) if runtime_rules.is_runtime(r["id"])}
+        self.assertEqual(enabled, {r["id"] for r in runtime_rules.RULES
+                                   if r["collection"] == "docker" and r["default"]})
+        with self.assertRaises(ValueError):
+            runtime_rules.set_enabled(conn, "test", True, "kubernetes")
+
+    def test_a_rule_added_by_an_update_reaches_a_collection_that_is_on(self):
+        conn = database(self)
+        conn.execute("DELETE FROM rules WHERE id = ?", (HOST_IDS[-1],))
+        engine.seed_rules(conn)
+        self.assertIn(HOST_IDS[-1], [r["id"] for r in engine.load_rules(conn, enabled_only=False)])
+
+
+class DockerEventTests(unittest.TestCase):
+    def parse(self, record):
+        events, rejected = parse_payload(json.dumps(record), "auto", "docker:web01")
+        return events, rejected
+
+    def test_a_container_start_is_read_without_its_environment(self):
+        record = docker_record(kind="container_start", container={"id": "abc123", "name": "web", "image": "nginx:1",
+                                                        "privileged": True, "env": ["TOKEN=hunter2"]})
+        events, rejected = self.parse(record)
+        self.assertEqual(rejected, [])
+        self.assertEqual([events[0]["event_type"], events[0]["operation"], events[0]["host"]],
+                         ["other", "Container Started", "web01"])
+        self.assertNotIn("hunter2", json.dumps(events[0]))
+
+    def test_secrets_on_a_command_line_are_hidden(self):
+        record = docker_record(kind="exec", container={"id": "abc123", "name": "db", "image": "mysql:8"},
+                               process={"cmdline": "mysql --password=hunter2 -e status"})
+        events, _ = self.parse(record)
+        self.assertNotIn("hunter2", json.dumps(events[0]))
+
+    def test_junk_is_rejected_and_not_raised(self):
+        for record in ({"watchpost_docker": 1}, docker_record(kind="nonsense"),
+                       docker_record(kind="container_start", container="x")):
+            with self.subTest(record=record):
+                events, rejected = self.parse(record)
+                self.assertEqual((events, len(rejected)), ([], 1))
+
+
+class NewRecordTests(unittest.TestCase):
+    def test_a_connection_names_its_destination(self):
+        # AF_INET, port 4444, 203.0.113.9
+        self.assertEqual(auditd.socket_address("0200115CCB007109" + "00" * 8), ("203.0.113.9", 4444))
+        self.assertEqual(auditd.socket_address("01002F746D7000"), (None, None))
+        self.assertEqual(auditd.socket_address("zz"), (None, None))
+
+
 class RuntimeApiTests(ServerTestCase):
     def test_turn_on_replay_and_test_stored_events(self):
         viewer, analyst, admin = (self.client(name) for name in ("viewer", "analyst", "admin"))
         status, off, _ = viewer.get("/api/runtime-detection")
-        self.assertEqual((status, off["enabled"], len(off["rules"])), (200, False, len(RULE_IDS)))
+        self.assertEqual((status, off["enabled"], len(off["rules"])), (200, False, len(HOST_IDS)))
         self.assertEqual({r["synthetic_test"] for r in off["rules"]}, {"passed"})
         self.assertEqual(self.client().get("/api/runtime-detection")[0], 401)
         self.assertEqual(analyst.post("/api/runtime-detection", {"enabled": True})[0], 403)
@@ -242,7 +318,8 @@ class RuntimeApiTests(ServerTestCase):
         self.assertNotEqual(admin.post(path, approve)[0], 200)   # loses a labeled attack: must be acknowledged
         self.assertEqual(admin.post(path, {**approve, "acknowledge_detection_loss": True})[0], 200)
         states = {r["id"]: r["enabled"] for r in admin.get("/api/runtime-detection")[1]["rules"]}
-        self.assertEqual((states[rule], sum(states.values())), (False, len(RULE_IDS) - 1))
+        usual = sum(runtime_rules.BY_ID[i]["default"] for i in HOST_IDS)
+        self.assertEqual((states[rule], sum(states.values())), (False, usual - 1))
 
 
 if __name__ == "__main__":

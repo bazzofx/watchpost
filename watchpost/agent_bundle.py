@@ -140,6 +140,7 @@ def linux_bundle(conn, config, actor):
                           ("@@SERVER_IP@@", settings["ip"])):
         install = install.replace(marker, value)
     files = (("install.sh", install, 0o755), ("shipper.py", _unix_text(RESOURCE_DIR / "scripts" / "shipper.py"), 0o755),
+             ("docker_collector.py", _unix_text(RESOURCE_DIR / "scripts" / "docker_collector.py"), 0o755),
              ("ca.pem", pem, 0o644),
              ("99-watchpost.rules", _unix_text(RESOURCE_DIR / "deploy" / "99-watchpost.rules"), 0o644))
     out = io.BytesIO()

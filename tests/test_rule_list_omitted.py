@@ -1,10 +1,10 @@
-"""GET /api/rules stays a bare array and names the rules past 100.
+"""GET /api/rules stays a bare array and names the rules past 500.
 
 The order stays id ascending. The rule that sorts last is the one left out.
 Performance and the latest evaluation stay on the rows that remain, and a
 Sigma rule on that page still includes its YAML and sample. A rule past the
 cap is not a row and is counted. X-Watchpost-Omitted is that count, including
-0 when there are 100 or fewer, and when there are none. A 401 sends no header.
+0 when there are 500 or fewer, and when there are none. A 401 sends no header.
 """
 
 import json
@@ -35,7 +35,7 @@ def _replace(db, count):
         "INSERT INTO rules(id, name, description, severity, enabled, params, updated_at, updated_by)"
         " VALUES (?, ?, 'synthetic', 'medium', 0, ?, ?, 'test')",
         [(rule_id, rule_id, params, STAMP) for rule_id in _ids(count)])
-    for rule_id, source in (("sigma_000", KEPT_YAML), ("sigma_100", OMITTED_YAML)):
+    for rule_id, source in (("sigma_000", KEPT_YAML), ("sigma_500", OMITTED_YAML)):
         if rule_id not in _ids(count):
             continue
         db.execute(
@@ -74,14 +74,14 @@ class RuleListOmittedApiTests(ServerTestCase):
         self.assertNotIn("sigma", brute)
 
     def test_the_last_id_is_the_one_left_out(self):
-        self._load(101)
+        self._load(501)
         viewer = self.client("viewer")
         status, body, headers = viewer.get("/api/rules")
         self.assertEqual(status, 200, body)
         self.assertIsInstance(body, list)
-        self.assertEqual([row["id"] for row in body], _ids(100))
+        self.assertEqual([row["id"] for row in body], _ids(500))
         self.assertEqual(headers[OMITTED], "1")
-        self.assertNotIn("sigma_100", [row["id"] for row in body])
+        self.assertNotIn("sigma_500", [row["id"] for row in body])
         by_id = {row["id"]: row for row in body}
         kept = by_id["sigma_000"]
         self.assertEqual(kept["sigma"]["source"], KEPT_YAML)
@@ -98,16 +98,16 @@ class RuleListOmittedApiTests(ServerTestCase):
         self.assertNotIn(OMITTED_YAML, json.dumps(body))
         status, exported, export_headers = viewer.get("/api/rules/export")
         self.assertEqual(status, 200)
-        self.assertEqual(len(exported["rules"]), 101)
-        self.assertIn("sigma_100", [row["id"] for row in exported["rules"]])
+        self.assertEqual(len(exported["rules"]), 501)
+        self.assertIn("sigma_500", [row["id"] for row in exported["rules"]])
         self.assertIsNone(export_headers.get(OMITTED))
 
     def test_an_exact_cap_and_an_empty_table_return_zero(self):
-        self._load(100)
+        self._load(500)
         viewer = self.client("viewer")
         status, body, headers = viewer.get("/api/rules")
         self.assertEqual(status, 200)
-        self.assertEqual([row["id"] for row in body], _ids(100))
+        self.assertEqual([row["id"] for row in body], _ids(500))
         self.assertIn("sigma_000", [row["id"] for row in body])
         self.assertEqual(headers[OMITTED], "0")
         with sqlite3.connect(self.db_path) as db:
@@ -119,7 +119,7 @@ class RuleListOmittedApiTests(ServerTestCase):
         self.assertEqual(headers[OMITTED], "0")
 
     def test_a_rejected_request_does_not_send_the_header(self):
-        self._load(101)
+        self._load(501)
         status, _body, headers = self.client().get("/api/rules")
         self.assertEqual(status, 401)
         self.assertIsNone(headers.get(OMITTED))
@@ -129,9 +129,9 @@ class RuleListOmittedApiTests(ServerTestCase):
         line = next(row for row in API.read_text().splitlines()
                     if row.startswith("| `GET /api/rules`"))
         self.assertIn("The body stays a bare array", line)
-        self.assertIn("first 100 rules by `id`", line)
+        self.assertIn("first 500 rules by `id`", line)
         self.assertIn("YAML and sample", line)
         self.assertIn(
             "`X-Watchpost-Omitted` is how many rules were past that cap "
-            "(0 when there are 100 or fewer, including none)",
+            "(0 when there are 500 or fewer, including none)",
             line)

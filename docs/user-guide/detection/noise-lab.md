@@ -45,10 +45,11 @@ Click **Noise Lab** in the **Detection** group (or open `#noise`).
   **Smoke test (N)** button that replays them all.
 - A smoke test stores synthetic events and can raise alerts in this instance.
 
-## Runtime detection
+## Runtime and Docker detection
 
-The **Runtime detection** card tests the auditd rules on stored events; they are turned on and off under
-**Detection rules**, **Runtime**. See
+The **Runtime detection** and **Docker detection** cards test those rules on stored events; they are turned on and off
+under **Detection rules**, **Runtime** and **Dockers**. While a collection is on, a rule of it that is switched off
+(noisy ones start off) is shown as **disabled** and its attack counts as missed in the summary. See
 [Runtime detection](runtime-detection.md).
 
 ## OWASP CRS rules

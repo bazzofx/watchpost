@@ -16,7 +16,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote_plus
 
-from . import auditd, firewall
+from . import auditd, docker_events, firewall
 from .db import iso, utcnow
 from .diagnostics import redact_cut
 
@@ -30,7 +30,7 @@ EVENT_TYPES = {
     "privilege_escalation",
 }
 SEVERITIES = ["info", "low", "medium", "high", "critical"]
-FORMATS = {"json", "jsonl", "csv", "authlog", "weblog", "auditd"}
+FORMATS = {"json", "jsonl", "csv", "authlog", "weblog", "auditd", "docker"}
 
 DEFAULT_SEVERITY = {
     "auth_failure": "low",
@@ -753,6 +753,23 @@ def _parse_auditd(text, default_source, now=None, max_events=20000):
     return events, rejections
 
 
+def _parse_docker(text, default_source, now=None, max_events=20000):
+    """One JSON line from the Docker collector becomes one event. See docker_events.py."""
+    events, rejections = [], []
+    lines = [(i, line) for i, line in enumerate(text.split("\n"), start=1) if line.strip()]
+    if len(lines) > max_events:
+        raise EventError(f"batch has {len(lines)} records; the limit is {max_events}")
+    for index, line in lines:
+        try:
+            record = json.loads(line)
+            stamp = datetime.fromtimestamp(float(record["ts"]), timezone.utc)
+            parse_timestamp(iso(stamp), now)
+            events.append(docker_events.build_event(record, validate_source(default_source), iso(stamp)))
+        except (EventError, ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError, RecursionError):
+            rejections.append({"index": index, "reason": "line is not a Docker collector record"})
+    return events, rejections
+
+
 # --- Web server access logs (nginx / Apache combined) --------------------------------
 
 _WEBLOG = re.compile(
@@ -959,11 +976,13 @@ def parse_payload(text, fmt, default_source, year=None, now=None, max_events=200
     """Return (events, rejections). Rejections are [{"index": n, "reason": str}]."""
     fmt = (fmt or "auto").lower()
     if fmt == "auto":
-        fmt = detect_format(text)
+        fmt = "docker" if text.lstrip().startswith('{"watchpost_docker"') else detect_format(text)
     if fmt not in FORMATS:
         raise EventError(f"unsupported format {fmt!r}")
     if fmt == "auditd":
         return _parse_auditd(text, default_source, now, max_events)
+    if fmt == "docker":
+        return _parse_docker(text, default_source, now, max_events)
 
     if fmt == "json":
         try:

@@ -1128,8 +1128,8 @@ def _scenario_attack(spec, mapped):
 def noise_lab(conn):
     """Each rule against the benign look-alikes, with the current params and active exceptions."""
     params = current_params(conn, include_disabled=True)
-    if not runtime_rules.is_on(conn):   # turned off: its rules are not part of the lab, as before they existed
-        params = {k: v for k, v in params.items() if not runtime_rules.is_runtime(k)}
+    # a collection that is off is not part of the lab, as before it existed
+    params = {k: v for k, v in params.items() if not runtime_rules.is_runtime(k) or runtime_rules.in_lab(conn, k)}
     specs = lab_specs(params)
     results = evaluate(params, suppressions=active_suppressions(conn), paranoia=crs_detect.load_settings(conn)["paranoia"])
     benign = {n for n, s in specs.items() if not s["malicious"]}
@@ -1178,11 +1178,12 @@ def noise_lab(conn):
     }
 
 
-def runtime_overview(conn):
+def runtime_overview(conn, collection="host"):
     """The runtime detection collection: whether it is on, and each rule with what its two synthetic scenarios
     show for the params it has now (the defaults while it has never been turned on)."""
     stored = {r["id"]: r for r in load_rules(conn, enabled_only=False) if runtime_rules.is_runtime(r["id"])}
-    rules = [stored.get(r["id"], {**r, "enabled": False}) for r in runtime_rules.RULES]
+    rules = [stored.get(r["id"], {**r, "enabled": False}) for r in runtime_rules.RULES
+             if r["collection"] == collection]
     results = evaluate({r["id"]: rules_mod.validate_params(r["id"], r["params"]) for r in rules})["rules"]
     out = []
     for rule in rules:
@@ -1192,7 +1193,8 @@ def runtime_overview(conn):
                     "description": rule["description"], "techniques": rule["techniques"],
                     "enabled": bool(rule["enabled"]), "added": rule["id"] in stored,
                     "synthetic_test": "passed" if passed else "failed", **runtime_rules.describe(rule["id"])})
-    return {"enabled": runtime_rules.is_on(conn), "rules": out}
+    return {"enabled": runtime_rules.is_on(conn, collection), "collection": collection, "rules": out,
+            "catalogue": runtime_rules.catalogue(collection)}
 
 
 _NOISE_LAB_CACHE = {}  # {key: result}; one entry, replaced when rules, exceptions, or the demo day change

@@ -1,7 +1,7 @@
 # Runtime detection (Falco-inspired POC)
 
-Fifteen rules that look for suspicious process and system behaviour in the Linux auditd events Watchpost already
-stores. **This is not Falco** and it reads no Falco rule files: Falco watches system calls as they happen with its
+Rules that look for suspicious process and system behaviour in Linux auditd events (59 host rules) and in the records
+of the agent's Docker collector (27 rules). **This is not Falco** and it reads no Falco rule files: Falco watches system calls as they happen with its
 own engine, while these rules run in Watchpost's engine on records auditd sent. How to use them:
 [user guide](user-guide/detection/runtime-detection.md).
 
@@ -9,8 +9,8 @@ own engine, while these rules run in Watchpost's engine on records auditd sent. 
 
 | Component | Reused for |
 | --- | --- |
-| `auditd.py` (parser, redaction, categories) | All process and file fields. Nothing new is parsed except the unit name of a service record |
-| `events` columns `exe`, `cmdline`, `pid`, `ppid`, `auid`, `effective_user`, `file_path`, `operation`, `audit_id` | Rule conditions. No database change |
+| `auditd.py` (parser, redaction, categories) | All process and file fields. Extended with connect and accept addresses, more system calls and the unit name of a service record |
+| `events` columns `exe`, `cmdline`, `pid`, `ppid`, `auid`, `effective_user`, `file_path`, `operation`, `audit_id` | Rule conditions. `dest_ip` and `dest_port` are filled for connections. No database change |
 | `engine.run_detection`, `_apply_finding` | Alerts, repeat counting, asset severity, exceptions, endpoint learning, playbooks, incidents |
 | `rules` table, change requests, history, suppressions | Parameters, enable/disable, review, exceptions |
 | `rules._filtered`, `_clusters`, `_finding` | Grouping matches into findings |
@@ -18,8 +18,8 @@ own engine, while these rules run in Watchpost's engine on records auditd sent. 
 | `attack.py` | Technique names, tactics, coverage |
 | `deploy/99-watchpost.rules` | What the server records |
 
-**The gap:** no rule read the process or file fields. Existing built-in rules cover logins, sudo from `auth.log`,
-account creation, firewall and outbound destinations, and web requests; they are unchanged and not duplicated.
+**The gap:** no rule read the process or file fields, and nothing collected Docker activity. Existing built-in rules are
+unchanged and not duplicated.
 
 ## 2. What was taken from Falco
 
@@ -37,74 +37,68 @@ upstream rule it was modelled on.
 | Output fields | The alert lists each matched field, value and meaning, and the event number |
 | Maturity levels | Test status, and the Noise Lab verdict |
 
-Not possible with the current telemetry:
+Upstream rules that cannot run (11 of 96). The Runtime and Dockers tabs list each with its reason:
 
-| Falco detection | Why not |
+| Why not | Rules |
 | --- | --- |
-| Parent-name conditions (`proc.pname`) | auditd records a parent PID only, and web server workers never record a program start. The account and the absence of a login session (`auid` unset) stand in |
-| Sensitive file **reads** | The shipped watches record writes and attribute changes only |
-| Outbound connections of a process | No connect records. `server_egress_new_dest` still covers new destinations, without the process |
-| Container rules | No container fields |
-| PTRACE, memfd, symlink over sensitive files | Those system calls are not recorded |
+| Needs Kubernetes data | 4 |
+| Needs system calls made inside a container | 3 |
+| auditd records no environment variables (needs an eBPF sensor) | 2 |
+| auditd does not say whether a connection is UDP | 1 |
+| Needs the content of network traffic | 1 |
 
 ## 3. Scope
 
-Only events with an `audit_id`, of type `process_start`, `file_access` or `other`, are read. Web requests, HTTP headers,
-web access logs and every non-auditd source never reach these rules.
+Host rules read only events with an `audit_id`; Docker rules read only Docker collector events. Web requests, HTTP
+headers, web access logs and other sources never reach them.
 
 ## 4. Rules
 
-All ids start with `runtime_`. "Commands" needs `install.sh -execve`; "watches" needs `-audit`.
+All ids start with `runtime_`. The full list, with severity, technique and what each needs, is on the Runtime and
+Dockers tabs. Host rules by what they need from the agent:
 
-| Rule | Severity | ATT&CK | Needs |
-| --- | --- | --- | --- |
-| `service_shell` | high | T1059.004 | commands |
-| `service_tool` | high | T1059 | commands |
-| `service_sudo` | high | T1548.003 | commands |
-| `temp_execution` | medium | T1059 | commands |
-| `reverse_shell` | critical | T1059.004 | commands |
-| `log_tampering` | high | T1685.006, T1070 | commands (file deletions need your own `/var/log` watch) |
-| `security_tool_stopped` | high | T1685 | service records or commands |
-| `ssh_authorized_keys` | high | T1098.004 | watches |
-| `cron_change` | medium | T1053.003 | watches |
-| `systemd_persistence` | medium | T1543.002 | watches |
-| `sudo_policy_change` | high | T1548.003 | watches |
-| `auth_config_change` | high | T1556 | watches (`/etc/pam.d` needs your own watch; `/etc/ssh` is shipped) |
-| `identity_file_write` | high | T1098 | watches |
-| `loader_preload` | critical | T1574.006 | watches |
-| `kernel_module_load` | medium | T1547.006 | module watch |
+| Needs | Rules |
+| --- | --- |
+| `-execve` (commands) | 19 |
+| `-audit` and `-extended` (file watches) | 18 |
+| `-extended` (system calls) | 9 |
+| `-network` (connections) | 6 |
+| `-reads` (file reads) | 5 |
+| Service records, kernel module watch | 2 |
+
+The 27 Docker rules need `-docker`. Noisy rules (15 host, 4 Docker) are added switched off.
 
 Mapping rationale: each technique is the behaviour the condition itself observes. Log clearing maps to T1685.006,
 the current ATT&CK id for what was T1070.002. An external connection (T1071) is not mapped because no rule sees one.
 Techniques used only here are in `attack.EXTRA_TECHNIQUES` and appear on Coverage once the rules exist.
 
-Code: `watchpost/runtime_rules.py` (rules, conditions, stored-event test), scenarios in `watchpost/simulate.py`
-(`RUNTIME_SCENARIOS`), tests in `tests/test_runtime_rules.py`.
+Code: `watchpost/runtime_rules.py` (the first 15 rules, conditions, stored-event test), `watchpost/falco_rules.py` (the
+rest, and why some upstream rules cannot run), `watchpost/docker_events.py` and `scripts/docker_collector.py` (Docker),
+scenarios in `watchpost/simulate.py` (`RUNTIME_SCENARIOS`), tests in `tests/test_runtime_rules.py`.
 
 ## 5. Testing
 
-- Each rule has one attack and one look-alike scenario, built from auditd records by the real parser. All 15 detect
+- Each rule has one attack and one look-alike scenario, built from auditd or Docker collector records by the real parser. All 86 detect
   their attack and stay quiet on the look-alike, both in the Noise Lab and through ingestion.
 - The tests also check event attribution, severity, mapping, the web exclusion, off and disabled states, exceptions,
   restart handling, hostile command lines and the API.
-- A read-only run over 2,295 auditd events stored on the development machine (2026-01-01) matched nothing. That shows
-  no noise on that history, not that the rules catch real attacks. The history held no watched-file writes, so the
-  file rules have only met synthetic records.
+- The Docker collector has not been run against a real Docker host, and the new audit rules and installer options have
+  not been loaded on a real server.
 
 **No rule has been validated against a real attack on a real server.** That is why the status is "Testing".
 
 ## 6. Cost
 
-Measured on the development PC (Windows), median detection time for an upload of 100 events, with every stored event
-a program start inside the scan window (the worst case):
+Measured on the development PC (Windows), running all host rules over program-start events (the worst case):
 
-| Events in the scan window | Off | On |
-| --- | --- | --- |
-| 2,000 | 0.05 s | 0.15 s |
-| 20,000 | 0.30 s | about 1.4 s |
+| Events in the scan window | Rule time |
+| --- | --- |
+| 500 | 0.03 s |
+| 2,000 | 0.14 s |
+| 20,000 | 1.6 s |
 
-While off there is no cost. While on, the extra columns are loaded in one query and no new worker or dependency is
-used. Detection runs during an upload, as for all rules, so a busy server's uploads get slower by the difference.
+While both collections are off there is no cost. The Noise Lab takes about 2.2 s with both on (1.3 s with them off),
+and the Detection rules page waits for it. Detection runs during an upload, as for all rules.
 
 ## 7. Limitations
 
@@ -115,5 +109,6 @@ used. Detection runs during an upload, as for all rules, so a busy server's uplo
 - `security_tool_stopped` can alert on a restart whose "started" record arrives in a later upload than the "stopped"
   one, and on a reboot that takes longer than `restart_seconds`.
 - Audit rules being removed record by record is not alerted, because reloading the rules does the same.
+- Processes inside containers are found by polling, so short-lived ones are missed. `docker exec` is always seen.
 - `reverse_shell` matches command forms. An obfuscated command, or one typed into a running shell, is not seen.
-- A parent process is named only if its start is among the scanned events.
+- A parent process is named only if its start was recorded (looked back 7 days).

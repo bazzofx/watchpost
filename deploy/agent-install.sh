@@ -11,6 +11,10 @@
 #   -audit       load the auditd rules in 99-watchpost.rules (edit it first), and send audit.log
 #   -audit-rules PATH  like -audit, with another rules file
 #   -execve      like -audit, also recording every command that is run (very noisy)
+#   -extended    like -audit, also watching program folders, start-up files, links and setuid bits
+#   -reads       like -audit, also recording reads of password and key files
+#   -network     like -audit, also recording which program connects where (very noisy)
+#   -docker      record what Docker containers do, and send it
 #   -file SPEC   any other log, as PATH:FORMAT[:SOURCE]; can be repeated
 #   -from-start  also send what is already in the logs (default: only new lines)
 #
@@ -40,7 +44,8 @@ FSROOT=""   # put before watched paths when checking that they exist (tests)
 NGINX=/etc/nginx
 APACHE=/etc/apache2
 
-AUTH=0 WEB=0 FIREWALL=0 KERNEL=0 EGRESS=0 AUDIT=0 EXECVE=0 FROM_START=""
+AUTH=0 WEB=0 FIREWALL=0 KERNEL=0 EGRESS=0 AUDIT=0 EXECVE=0 DOCKER=0 FROM_START=""
+SETS=" "   # optional audit rule sets that were asked for
 AUDIT_RULES=""
 EXTRA=()
 FILES=()
@@ -48,7 +53,7 @@ FILES=()
 log() { printf '==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -60,6 +65,10 @@ while [ $# -gt 0 ]; do
         -audit|--audit) AUDIT=1 ;;
         -audit-rules|--audit-rules) [ $# -ge 2 ] || die "$1 needs a file"; AUDIT=1; AUDIT_RULES="$2"; shift ;;
         -execve|--execve) AUDIT=1 EXECVE=1 ;;
+        -extended|--extended) AUDIT=1; SETS+="wp_extended wp_syscall " ;;
+        -reads|--reads) AUDIT=1; SETS+="wp_reads " ;;
+        -network|--network) AUDIT=1; SETS+="wp_network " ;;
+        -docker|--docker) DOCKER=1 ;;
         -from-start|--from-start) FROM_START=" --from-start" ;;
         -file|--file) [ $# -ge 2 ] || die "$1 needs PATH:FORMAT[:SOURCE]"; EXTRA+=("$2"); shift ;;
         -h|-help|--help) usage; exit 0 ;;
@@ -67,7 +76,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-if [ $((AUTH + WEB + FIREWALL + KERNEL + EGRESS + AUDIT + ${#EXTRA[@]})) -eq 0 ]; then
+if [ $((AUTH + WEB + FIREWALL + KERNEL + EGRESS + AUDIT + DOCKER + ${#EXTRA[@]})) -eq 0 ]; then
     usage >&2
     die "choose at least one log type"
 fi
@@ -152,6 +161,11 @@ for spec in ${EXTRA[@]+"${EXTRA[@]}"}; do
     FILES+=("$spec")
 done
 [ "$AUDIT" -eq 0 ] || add "$LOGS/audit/audit.log" auditd "$HOST-audit"
+if [ "$DOCKER" -eq 1 ]; then
+    command -v docker >/dev/null || die "-docker needs Docker on this server"
+    [ -f "$SRC/docker_collector.py" ] || die "docker_collector.py is not next to install.sh; extract the whole bundle"
+    add "$LOGS/watchpost-docker/docker.log" docker "$HOST-docker"
+fi
 [ ${#FILES[@]} -gt 0 ] || die "nothing to send"
 
 # --- The server --------------------------------------------------------------------------
@@ -332,12 +346,53 @@ elif [ -e "$EGRESS_UNIT" ]; then
     rm -f "$EGRESS_UNIT" "$EGRESS_BIN"
 fi
 
+# --- Docker collector -------------------------------------------------------------------
+DOCKER_BIN=/usr/local/sbin/watchpost-docker
+DOCKER_UNIT=/etc/systemd/system/watchpost-docker.service
+if [ "$DOCKER" -eq 1 ]; then
+    install -m 0755 "$SRC/docker_collector.py" "$DOCKER_BIN"
+    install -d -m 0750 -g adm "$LOGS/watchpost-docker"   # the shipper reads it as a member of adm
+    cat > "$DOCKER_UNIT" <<EOF
+[Unit]
+Description=Record Docker activity for Watchpost
+After=docker.service
+Requires=docker.service
+
+[Service]
+Group=adm
+UMask=0027
+ExecStart=/usr/bin/python3 $DOCKER_BIN --log $LOGS/watchpost-docker/docker.log --host $HOST
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$LOGS/watchpost-docker
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable watchpost-docker
+    systemctl restart watchpost-docker ||
+        die "the Docker collector does not start; see: journalctl -u watchpost-docker -n 30"
+    log "recording Docker activity"
+elif [ -e "$DOCKER_UNIT" ]; then
+    log "-docker was not chosen; no longer recording Docker activity"
+    systemctl disable --now watchpost-docker || true
+    rm -f "$DOCKER_UNIT" "$DOCKER_BIN"
+fi
+
 # --- Auditd rules ------------------------------------------------------------------------
 audit_rules() {  # Prints the rules file for this server; what it leaves out goes to stderr.
     local line path user dir found
     while IFS= read -r line || [ -n "$line" ]; do
         line="${line%$'\r'}"
         if [ "$EXECVE" -eq 1 ] && [[ "$line" =~ ^#[[:space:]]*(-a[[:space:]].*-k[[:space:]]+wp_exec)[[:space:]]*$ ]]; then
+            line="${BASH_REMATCH[1]}"
+        elif [[ "$line" =~ ^#[[:space:]]*(-a[[:space:]].*[[:space:]](-k[[:space:]]+|-F[[:space:]]+key=)(wp_[a-z]+))[[:space:]]*$ ]] &&
+             [[ "$SETS" == *" ${BASH_REMATCH[3]} "* ]]; then
             line="${BASH_REMATCH[1]}"
         fi
         if [[ "$line" =~ ^-a[[:space:]].*[[:space:]]-F[[:space:]]+(path|dir)=([^[:space:]]+) ]]; then

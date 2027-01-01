@@ -8,6 +8,7 @@ Recognised secrets are redacted here, before anything is stored, in the raw reco
 (docs/adr/0001-redact-before-storing.md).
 """
 
+import ipaddress
 import json
 import posixpath
 import re
@@ -26,6 +27,7 @@ KEY_CATEGORIES = {
     "wp_cron": "scheduled task", "wp_systemd": "service", "wp_audit_config": "security config",
     "wp_security_config": "security config", "wp_loader_persistence": "security config",
     "wp_firewall_config": "firewall", "wp_kernel_modules": "kernel", "wp_exec": "process",
+    "wp_extended": "security config", "wp_reads": "security config", "wp_network": "network", "wp_syscall": "process",
 }
 MEDIUM_KEYS = {"wp_identity", "wp_sudo_policy", "wp_ssh_keys", "wp_loader_persistence", "wp_kernel_modules"}
 
@@ -69,6 +71,16 @@ _AARCH64 = {
     105: "init_module", 106: "delete_module", 221: "execve", 273: "finit_module", 276: "renameat2",
     281: "execveat", 437: "openat2",
 }
+_X86_64.update({42: "connect", 43: "accept", 101: "ptrace", 105: "setuid", 272: "unshare", 288: "accept4",
+                308: "setns", 319: "memfd_create", 321: "bpf", 323: "userfaultfd"})
+_I386.update({23: "setuid", 26: "ptrace", 213: "setuid", 310: "unshare", 346: "setns", 356: "memfd_create",
+              357: "bpf", 362: "connect", 364: "accept4", 374: "userfaultfd"})
+_AARCH64.update({97: "unshare", 117: "ptrace", 146: "setuid", 202: "accept", 203: "connect", 242: "accept4",
+                 268: "setns", 279: "memfd_create", 280: "bpf", 282: "userfaultfd"})
+_PTRACE_ATTACH = (4, 5, 16, 0x4206)   # POKETEXT, POKEDATA, ATTACH, SEIZE
+_OPERATIONS = {"connect": "Network Connect", "accept": "Network Accept", "accept4": "Network Accept",
+               "setuid": "User Changed", "setns": "Namespace Changed", "unshare": "Namespace Changed",
+               "userfaultfd": "Userfaultfd Opened", "memfd_create": "Memory File Created"}
 SYSCALLS = {"x86_64": _X86_64, "i386": _I386, "aarch64": _AARCH64}
 ERRORS = {1: "operation not permitted", 2: "no such file or directory", 13: "permission denied",
           16: "device or resource busy", 17: "file exists", 30: "read-only file system",
@@ -269,7 +281,7 @@ def _operation(syscall, syscall_record, paths):
     created = [path for kind, path in targets if kind == "CREATE"]
     deleted = [path for kind, path in targets if kind == "DELETE"]
     main = (created or deleted or [path for _, path in targets] or [None])[-1]
-    flags = {i: _number(syscall_record.get(f"a{i}"), 16) or 0 for i in (1, 2)}
+    flags = {i: _number(syscall_record.get(f"a{i}"), 16) or 0 for i in (0, 1, 2)}
 
     if syscall in ("init_module", "finit_module"):
         operation, main = "Kernel Module Loaded", None if syscall == "init_module" else main
@@ -301,10 +313,18 @@ def _operation(syscall, syscall_record, paths):
             operation = "File Accessed"   # its flags are in a structure that auditd does not record
         else:
             operation = "File Modified" if mode & _WRITE_FLAGS else "File Opened"
+    elif syscall in _OPERATIONS:
+        operation, main = _OPERATIONS[syscall], None
+    elif syscall == "ptrace":
+        operation, main = ("Trace Me Requested" if flags[0] == 0 else
+                           "Process Attached" if flags[0] in _PTRACE_ATTACH else "System Call ptrace"), None
+    elif syscall == "bpf":
+        operation, main = "Kernel Program Loaded" if flags[0] == 5 else "System Call bpf", None
     elif syscall in ("truncate", "ftruncate"):
         operation = "File Modified"
     elif syscall in ("chmod", "fchmod", "fchmodat", "fchmodat2"):
-        operation = "File Permissions Changed"
+        mode = flags[2] if syscall.startswith("fchmodat") else flags[1]
+        operation = "Setuid Bit Set" if mode & 0o6000 else "File Permissions Changed"
     elif syscall in ("chown", "fchown", "lchown", "fchownat"):
         operation = "File Ownership Changed"
     elif syscall in ("link", "linkat", "symlink", "symlinkat"):
@@ -315,6 +335,20 @@ def _operation(syscall, syscall_record, paths):
         operation = f"System Call {syscall}"
     others = [path for _, path in targets if path != main]
     return operation, main, list(dict.fromkeys(others))
+
+
+def socket_address(saddr):
+    """(ip, port) of a SOCKADDR record, or (None, None) for anything that is not IPv4 or IPv6."""
+    try:
+        raw = bytes.fromhex(saddr or "")
+    except ValueError:
+        return None, None
+    if len(raw) >= 8 and raw[:2] == b"\x02\x00":
+        return str(ipaddress.IPv4Address(raw[4:8])), int.from_bytes(raw[2:4], "big")
+    if len(raw) >= 24 and raw[:2] == b"\x0a\x00":
+        address = ipaddress.IPv6Address(raw[8:24])
+        return str(address.ipv4_mapped or address), int.from_bytes(raw[2:4], "big")
+    return None, None
 
 
 def _account(record, field):
@@ -386,6 +420,10 @@ def build_event(records, default_source, host):
         module = next((r.get("name") for r in by_type.get("KERN_MODULE", [])), None)
         file_path = file_path or module
 
+    dest_ip = dest_port = None
+    if name in ("connect", "accept", "accept4"):
+        dest_ip, dest_port = socket_address(next((r.get("saddr") for r in by_type.get("SOCKADDR", [])), None))
+
     success = syscall.get("success") if syscall else next((r.get("res") for r in records if r.get("res")), None)
     outcome = {"yes": "success", "success": "success", "1": "success",
                "no": "failure", "failed": "failure", "0": "failure"}.get(success)
@@ -418,6 +456,8 @@ def build_event(records, default_source, host):
         partial = True
 
     message = [f"{operation}: {file_path}" if file_path else operation]
+    if dest_ip:
+        message.append(f"{dest_ip} port {dest_port}")
     if related:
         message.append("also " + " ".join(related))
     if outcome == "failure":
@@ -433,7 +473,7 @@ def build_event(records, default_source, host):
         "source": default_source, "host": records[0].node or host,
         "event_type": event_type, "outcome": outcome,
         "severity": "medium" if MEDIUM_KEYS.intersection(keys) else "info",
-        "user": redact_text(user), "src_ip": address, "dest_ip": None, "dest_port": None, "bytes": None,
+        "user": redact_text(user), "src_ip": address, "dest_ip": dest_ip, "dest_port": dest_port, "bytes": None,
         "message": redact_text(" ".join(message))[:2000],
         "raw": "\n".join(_redacted_lines(records, exec_args, safe_args))[:RAW_LIMIT],
         "category": category, "operation": operation, "audit_key": ",".join(keys) or None,

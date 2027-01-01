@@ -2,15 +2,16 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
-## Unreleased: runtime detection on Linux auditd events
+## Unreleased: runtime and Docker detection
 
-- Fifteen Falco-inspired rules: service accounts starting shells, tools or sudo; programs run from temporary folders;
-  reverse shell commands; logs removed; security services stopped; changes to SSH keys, cron, systemd, sudoers, PAM,
-  account files and the loader preload; kernel modules loaded from a session.
-- Off until an admin turns it on under **Detection rules**, **Runtime**, which shows which rules are applied and
-  switches single rules off or on through the usual approval. The **Noise Lab** tests them on stored events.
-- Process rules need `install.sh -execve`. See [Runtime detection](docs/RUNTIME-DETECTION.md).
-- Restart Watchpost, then refresh the browser.
+- 86 Falco-inspired rules, covering 85 of the 96 upstream rules: 59 on Linux auditd events and 27 on Docker activity.
+  The 11 that cannot run are listed with the reason.
+- Two new tabs under **Detection rules**: **Runtime** and **Dockers**. Each is off until an admin turns it on, and
+  single rules are switched through the usual approval. Noisy rules start off. The **Noise Lab** tests them.
+- The agent has new options `-extended`, `-reads`, `-network` and `-docker`, and `-audit` watches more paths (PAM,
+  init scripts, weekly and monthly cron, login records). Download the agent again and rerun `install.sh`.
+- `GET /api/rules` now returns up to 500 rules (was 100).
+- Restart Watchpost, then refresh the browser. See [Runtime detection](docs/RUNTIME-DETECTION.md).
 
 ## Unreleased: pause new external host alerts per endpoint
 

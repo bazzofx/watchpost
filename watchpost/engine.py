@@ -59,6 +59,7 @@ def seed_rules(conn, actor="system"):
             " VALUES (?,?,?,?,?,?,?)",
             (rule["id"], 1, 1, params, now, actor, "initial rule definition"),
         )
+    runtime_rules.seed(conn, actor)
 
 
 def load_rules(conn, enabled_only=True):
