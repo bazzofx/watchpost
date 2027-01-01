@@ -20,35 +20,38 @@ Click **Noise Lab** in the **Detection** group (or open `#noise`).
 
 ## Interface Overview
 
-- **Evaluation history** — at the bottom of the page, one row per stored scenario evaluation.
-- **Noise Lab Summary** — a **pass** / **fail** pill and three figures:
-  **Scenarios**, **Detected attacks** (`X of Y`, with the recall) and
-  **False positives** (the bar is the share of benign scenarios that fired).
-  The text underneath says how many rules fire on benign activity and what
-  recall and precision mean.
-- **"Rules against their look-alikes"** — one row per rule, with **Recall**,
-  **Precision**, **Excepted** (suppressed) count and a verdict: **Quiet**,
-  **Noisy**, **Blind**, **Disabled** or **Untested**. The coloured left edge
-  matches the verdict. Click a row to open it; the first noisy rule starts open.
-  An open row shows:
-  - **Look-alikes tested** and **Benign scenarios that fired**.
-  - A short **summary** sentence.
-  - **Smoke test (N)** (analyst/admin) replays the rule's labeled scenarios and
-    reports the results; **How to reproduce** shows the exact replay command.
-- **Search and filters** — search by rule name, id, verdict or scenario name;
-  filter by **Status** (verdict) and **Type** (built-in, runtime, OWASP CRS, Sigma or saved search).
-- **"Scenarios and MITRE ATT&CK"** — every scenario with its kind, its ATT&CK
-  techniques (each links to the technique panel), the rule it was written for,
-  what happens, and its own **Smoke test** button. A look-alike lists the
-  technique it resembles, which proves nothing.
-- The technique panel on the Coverage matrix lists the same scenarios and has a
-  **Smoke test (N)** button that replays them all.
+- **Toolbar** — **All Groups**, **Noisy Only** and **Has Off Rules** dim the groups that do not match. The totals
+  show rules, noisy rules and rules that are off. Search covers group names, ATT&CK techniques, rule names,
+  ids and verdicts.
+- **Rule wheel** — every rule in one of twelve groups: Sign-in and accounts, Web attacks, Network and data leaving,
+  Cloud, Suspicious programs, Privilege escalation, Persistence, Secrets and sensitive files, System file changes,
+  Covering tracks and damage, Container setup and Inside containers. An amber group holds a noisy rule. The thin
+  inner arc shows its noisy, quiet and off share. The centre shows the totals, or the group under the pointer.
+  Click a group (or press **Enter** on it) to open it.
+- **Group panel** — the group's description, its most common ATT&CK techniques (each links to the technique panel),
+  counts, the noise ratio and its rules, noisy first. Click a rule to open it; the first rule starts open.
+  An open rule shows:
+  - **Look-alikes tested** and **Benign scenarios that fired**, with a short summary sentence.
+  - **Smoke test (N)** (analyst/admin) replays the rule's labeled scenarios; **How to reproduce** shows the
+    exact replay command.
+- **Detonate Sector Smoke Test** (analyst/admin) — replays every labeled scenario of every rule in the open group.
+  **RUNS** counts the scenarios replayed this way since the page was loaded.
+- **Noise Lab Summary** — below the wheel: a **pass** / **fail** pill, **Scenarios**, **Detected attacks**
+  (`X of Y`, with the recall) and **False positives** (the bar is the share of benign scenarios that fired).
+- **Folded sections** — click to open:
+  - **Scenarios and MITRE ATT&CK**: every scenario with its kind, techniques, the rule it was written for, what
+    happens, and its own **Smoke test** button. A look-alike lists the technique it resembles, which proves nothing.
+  - **Runtime detection** and **Docker detection**.
+  - **Evaluation history**: one row per stored scenario evaluation.
+- The technique panel on the Coverage matrix lists the same scenarios and has a **Smoke test (N)** button.
 - A smoke test stores synthetic events and can raise alerts in this instance.
+- With reduced motion set in the operating system, the wheel's rings do not turn and there is no spark effect.
 
 ## Runtime and Docker detection
 
 The **Runtime detection** and **Docker detection** cards test those rules on stored events; they are turned on and off
-under **Detection rules**, **Runtime** and **Dockers**. While a collection is on, a rule of it that is switched off
+under **Detection rules**, **Runtime** and **Dockers**. While a collection is off, its rules show on the wheel as
+**off**. While a collection is on, a rule of it that is switched off
 (noisy ones start off) is shown as **disabled** and its attack counts as missed in the summary. See
 [Runtime detection](runtime-detection.md).
 
@@ -70,12 +73,13 @@ A smoke test raises alerts only while CRS is turned on.
 | **Noisy** | Catches its attack but also fires on benign activity. |
 | **Blind** | Misses a labeled attack. |
 | **Disabled** | The rule is not currently running. |
+| **Off** | On the wheel: a disabled rule, or a rule of a collection that is off. |
 | **Untested** | No look-alike has been written (or it is an imported rule proved by its own sample, not this lab). |
 
 ## How to Use
 
 1. Open **Noise Lab** and read the summary.
-2. Scan the per-rule verdicts. Note any **Noisy** or **Blind** rule.
+2. Pick an amber group on the wheel. Note any **Noisy** or **Blind** rule.
 3. Open that rule's row to see which benign scenarios fired and why.
 4. As an analyst/admin, press **Smoke test (N)** to replay the rule's labeled
    scenarios and confirm the on-screen figures on your own data.
