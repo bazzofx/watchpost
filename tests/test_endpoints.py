@@ -452,6 +452,66 @@ class StageTests(Base):
         self.assertEqual([r[0] for r in self.conn.execute("SELECT dest_ip FROM events")], ["198.51.100.7"])
 
 
+class OfflineTests(Base):
+    def age(self, days=30):
+        old = iso(utcnow() - timedelta(days=days))
+        self.conn.execute("UPDATE events SET ingested_at = ?, ts = ?", (old, old))
+
+    def retain(self):
+        policy = retention.Policy(3, None, None, retention.Path(self.tmp.name) / "warm", None)
+        retention.run(self.conn, policy)
+        return policy
+
+    def rows(self):
+        return endpoints.overview(self.conn)["endpoints"]
+
+    def test_an_endpoint_whose_events_aged_out_is_offline_until_it_sends_again(self):
+        self.egress(*KNOWN)
+        self.brute(host=None, source="web01-nginx", by="token:web01", count=1)
+        self.age()
+        self.retain()
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
+        (row,) = self.rows()
+        self.assertEqual((row["host"], row["state"], row["events"], row["events_24h"]), ("web01", "offline", 0, 0))
+        self.assertEqual([s["source"] for s in row["sources"]], ["web01-kernel", "web01-nginx"])
+        self.assertEqual(endpoints.detail(self.conn, "WEB01")["recent_events"], [])
+        self.assertEqual(endpoints.source_owner(self.conn, "web01-nginx"), "web01")
+        self.egress(*KNOWN)
+        (row,) = self.rows()
+        self.assertEqual((row["state"], row["events"]), ("new", 3))
+
+    def test_only_old_evidence_left_is_offline_not_new(self):
+        self.egress(*KNOWN)
+        self.start()
+        self.egress("198.51.100.7")
+        self.age()
+        self.retain()
+        self.assertTrue(self.conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+        self.assertEqual(self.rows()[0]["state"], "offline")
+
+    def test_endpoints_already_gone_are_recovered_from_the_archives_once(self):
+        self.egress(*KNOWN)
+        self.egress(*KNOWN, host="db01")
+        self.age()
+        policy = self.retain()
+        # As an installation looks that archived before the history was kept.
+        self.conn.execute("DELETE FROM endpoint_history")
+        self.conn.execute("DELETE FROM meta WHERE key = 'endpoint_history_backfilled'")
+        self.assertEqual(self.rows(), [])
+        retention.run(self.conn, policy)
+        self.assertEqual([(r["host"], r["state"]) for r in self.rows()], [("db01", "offline"), ("web01", "offline")])
+
+    def test_a_removed_endpoint_is_not_brought_back(self):
+        self.egress(*KNOWN)
+        self.age()
+        policy = self.retain()
+        endpoint_removal.remove_endpoint(self.conn, "web01", "admin")
+        self.assertEqual(self.rows(), [])
+        self.conn.execute("DELETE FROM meta WHERE key = 'endpoint_history_backfilled'")
+        retention.run(self.conn, policy)
+        self.assertEqual(self.rows(), [])
+
+
 class RemovalTests(Base):
     def rows(self, table):
         return self.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]

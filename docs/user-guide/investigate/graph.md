@@ -49,9 +49,11 @@ for that incident.
 1. Open **Graph**.
 2. Optionally set **Severity** (for example **High**) or pick one incident in
    **Filters & Legend** to reduce visual noise.
-3. Hover over a node to read it and highlight its neighbours, or click it to
-   keep it selected.
-4. Press **Investigate** to open the incident case, alert or entity page.
+3. Hover over a node to read it and highlight its neighbours. Click an incident
+   hub to open that incident's case; click any other node to keep it selected.
+   On a touch screen a tap selects, incidents included.
+4. Press **Investigate** to open the selected incident, alert or entity page.
+   **← Graph** on that page brings you back to the same filters and camera.
 5. Drag a node to pin it, drag the background to pan and scroll to zoom. With
    the map focused, the arrow keys move between nodes, **Enter** opens one and
    **Space** pins it.

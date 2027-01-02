@@ -14,7 +14,7 @@ const STAGE_ICONS = {
 };
 const STAGE_TEXT = { monitoring: "Not learned", learning: "Learning", review: "Ready to review", ready: "Ready" };
 const STAGE_PILL = { monitoring: "tag", learning: "st-pending", review: "st-pending", ready: "st-ok" };
-const ENDPOINT_STATE = { reporting: "st-ok", new: "st-ok", late: "st-degraded", silent: "st-failing" };
+const ENDPOINT_STATE = { reporting: "st-ok", new: "st-ok", late: "st-degraded", silent: "st-failing", offline: "st-failing" };
 const CONDITION_LABELS = { src_ip: "Source IP", user: "Account", dest_ip: "Destination", dest_port: "Port" };
 const lineIcon = (path, label) => svgEl("svg", { viewBox: "0 0 24 24", class: "line-icon", ...(label ? { role: "img", "aria-label": label } : { "aria-hidden": "true" }) },
   label ? svgEl("title", {}, label) : null, svgEl("path", { d: path }));
@@ -95,7 +95,7 @@ async function endpointList() {
     throw e;
   }));
   if (!data) return;
-  const reporting = data.endpoints.filter((e) => e.state !== "silent").length;
+  const reporting = data.endpoints.filter((e) => e.state !== "silent" && e.state !== "offline").length;
   render(
     el("div", { class: "page-head row" }, el("h1", {}, "Endpoints"),
       el("button", { type: "button", class: "ghost", onclick: () => guarded(endpointList) }, "Refresh")),

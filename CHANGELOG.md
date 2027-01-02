@@ -2,6 +2,17 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: open an incident from the graph
+
+- **Graph**: clicking an incident at the hub of its web now opens that incident. Other nodes are still selected by a
+  click, and on a touch screen a tap still selects. A browser refresh is enough.
+
+## Unreleased: endpoints that stop sending stay listed as offline
+
+- Fixed: a server that stopped sending disappeared from the **Endpoints** page once retention moved its events out of
+  the database. It now stays, marked **offline**, until it sends again or an admin removes it.
+- Endpoints that had already disappeared are recovered from the retention archives still on disk. Restart needed.
+
 ## Unreleased: failed operations no longer count as successful
 
 - Fixed: detection did not read an event's outcome, so a refused command or file write raised runtime alerts as if

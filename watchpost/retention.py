@@ -43,7 +43,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import health, rules as rules_mod
+from . import endpoints, health, rules as rules_mod
 from .db import audit, iso, now_iso, row_to_dict, transaction, utcnow
 from .queries import QueryError
 
@@ -400,6 +400,34 @@ def _expire(conn, policy, row, summary):
     summary["deleted_events"] += row["events"]
 
 
+def _remember_archived(conn, policy):
+    """Once: recover the endpoints that had already aged out, from the archive files still on disk."""
+    if conn.execute("SELECT 1 FROM meta WHERE key = 'endpoint_history_backfilled'").fetchone():
+        return
+    seen = {}
+    for row in conn.execute("SELECT * FROM archives WHERE tier IN ('warm', 'cold')").fetchall():
+        try:
+            for event in _lines(_path(policy, row)):
+                host, when = event.get("host"), event.get("ingested_at")
+                if not host or not when:
+                    continue
+                key = (endpoints.fold(host), endpoints.fold(event.get("source")))
+                got = seen.setdefault(key, [host, event.get("source") or "", 0, when, when, 1])
+                got[3], got[4] = min(got[3], when), max(got[4], when)
+                got[5] = min(got[5], int(bool(event.get("synthetic"))))
+        except (OSError, ValueError, EOFError) as exc:
+            log.warning("retention: could not read %s for the endpoint list: %s", row["file"], type(exc).__name__)
+    with transaction(conn):
+        # An endpoint an admin removed stays removed, although the archives still hold its events.
+        removed = {}
+        for r in conn.execute("SELECT target, MAX(created_at) AS at FROM audit_log"
+                              " WHERE action = 'endpoint_removed' GROUP BY target"):
+            key = endpoints.fold(r["target"])
+            removed[key] = max(removed.get(key, ""), r["at"])
+        endpoints.note_history(conn, [tuple(v) for (host, _), v in seen.items() if v[4] > removed.get(host, "")])
+        conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('endpoint_history_backfilled', ?)", (now_iso(),))
+
+
 _RUNNING = threading.Lock()   # one run at a time in this process: the timer and an admin's "run now" can meet
 
 
@@ -435,6 +463,9 @@ def _run(conn, policy, now):
     hot_cutoff = day_before(hot_days)   # arrival days before this one leave the database
     days = [r[0] for r in conn.execute(
         "SELECT DISTINCT substr(ingested_at, 1, 10) FROM events WHERE ingested_at < ? ORDER BY 1", (_day_range(hot_cutoff)[0],))]
+    _remember_archived(conn, policy)
+    if days:
+        endpoints.remember(conn)   # while the events that name each endpoint are still here
     for day in days:
         attempt("archiving", day, _archive_day, day)
     if policy.warm_days is not None:

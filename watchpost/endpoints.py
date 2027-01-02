@@ -1,6 +1,8 @@
 """Endpoints: the machines that send logs, their learning stage, and the exceptions learned for them.
 
-An endpoint is a host name seen in stored events. A source that never names a host (an nginx access log)
+An endpoint is a host name seen in stored events. Before retention takes events out of the database, what is
+known about each endpoint is kept (`endpoint_history`); one with no stored events left is shown as offline until it
+is removed or sends again. A source that never names a host (an nginx access log)
 belongs to the endpoint whose name starts the source name (`web01-nginx-shop` belongs to `web01`), when the
 same account or token has sent logs for both. Nothing has to change on the machine itself.
 
@@ -86,7 +88,66 @@ def source_owner(conn, source):
         if row:
             shared = _submitters(conn, "host", row["host"]) & _submitters(conn, "source", source)
             return row["host"] if shared else None
-    return None
+    # Its endpoint's own events may have aged out while this log is still arriving.
+    row = conn.execute("SELECT host FROM endpoint_history WHERE source = ? AND hostless = 1", (source,)).fetchone()
+    return row["host"] if row else None
+
+
+# --- Endpoints whose events have aged out ----------------------------------------------------------
+
+def note_history(conn, rows):
+    """Keep (host, source, hostless, first_seen, last_seen, synthetic) rows. The caller holds the transaction."""
+    conn.executemany(
+        "INSERT INTO endpoint_history(host, source, hostless, first_seen, last_seen, synthetic) VALUES (?,?,?,?,?,?)"
+        " ON CONFLICT(host, source) DO UPDATE SET first_seen = MIN(first_seen, excluded.first_seen),"
+        " last_seen = MAX(last_seen, excluded.last_seen), synthetic = MIN(synthetic, excluded.synthetic)", rows)
+
+
+def remember(conn):
+    """Keep every endpoint the stored events show now. Retention calls this before it deletes any."""
+    with transaction(conn):
+        pairs = [dict(r) for r in conn.execute(
+            "SELECT host, source, MIN(ingested_at) AS first_seen, MAX(ingested_at) AS last_seen,"
+            " MIN(synthetic) AS synthetic FROM events GROUP BY source, host")]
+        names = {fold(p["host"]): p["host"] for p in pairs if p["host"]}
+        gate, rows = Gate(conn), []
+        for p in pairs:
+            host = p["host"] or names.get(gate.endpoint({"host": None, "source": p["source"]}))
+            if host:
+                rows.append((host, p["source"] or "", int(not p["host"]), p["first_seen"], p["last_seen"],
+                             p["synthetic"]))
+        note_history(conn, rows)
+
+
+def _history(conn):
+    out = {}
+    for r in conn.execute("SELECT * FROM endpoint_history ORDER BY last_seen"):
+        out.setdefault(fold(r["host"]), []).append(dict(r))
+    return out
+
+
+def _add_offline(conn, found):
+    """Put back the endpoints retention emptied, and mark one that sent nothing for a day and has only old
+    evidence left as offline too."""
+    for key, rows in _history(conn).items():
+        item = found.get(key)
+        if item is None:
+            found[key] = {"host": rows[-1]["host"], "sources": [
+                {"source": fold(r["source"]), "assigned": bool(r["hostless"]), "state": "offline",
+                 "why": f"no stored log; the last one arrived {r['last_seen']}", "first_seen": r["first_seen"],
+                 "last_seen": r["last_seen"], "events_24h": 0, "events": 0, "synthetic": bool(r["synthetic"])}
+                for r in rows]}
+            continue
+        known = {fold(r["source"]): r for r in rows}
+        quiet = not any(s["events_24h"] for s in item["sources"])
+        for s in item["sources"]:
+            past = known.get(fold(s["source"]))
+            if past:
+                s["first_seen"] = min(s["first_seen"], past["first_seen"])
+                s["last_seen"] = max(s["last_seen"], past["last_seen"])
+            # Too little is left to judge a cadence from, which would otherwise read as a new, reporting source.
+            if quiet and s["state"] in ("new", "reporting"):
+                s.update(state="offline", why=f"no log in the last 24 hours; the last one arrived {s['last_seen']}")
 
 
 def _periods(conn, category="findings"):
@@ -527,6 +588,7 @@ def _inventory(conn, now):
             "first_seen": p["first_seen"], "last_seen": p["last_seen"], "events_24h": p["events_24h"],
             "events": p["events"], "synthetic": all(a["synthetic"] for a in arrivals)})
     unassigned = found.pop(None, None)
+    _add_offline(conn, found)
     return found, (unassigned["sources"] if unassigned else [])
 
 
@@ -534,7 +596,8 @@ def _summary(key, item, periods, now):
     sources = sorted(item["sources"], key=lambda s: s["source"])
     states = {s["state"] for s in sources}
     period = periods[-1] if periods else None
-    state = ("silent" if states == {"silent"} else "late" if states & {"silent", "late"}
+    state = ("offline" if "offline" in states and not states & {"new", "reporting"}
+             else "silent" if states == {"silent"} else "late" if states & {"silent", "late"}
              else "new" if states == {"new"} else "reporting")
     return {"host": item["host"] or key, "kind": _kind([s["source"] for s in sources]), "state": state,
             "first_seen": min(s["first_seen"] for s in sources), "last_seen": max(s["last_seen"] for s in sources),
@@ -574,7 +637,7 @@ def overview(conn):
              "silence_mute": silence.get(k), "egress_mute": egress.get(k)} for k, item in found.items()]
     for row in rows:
         row["pool_pending"] = 0 if row["stage"] == "ready" else pending.get(fold(row["host"]), 0)
-    order = {"reporting": 0, "new": 0, "late": 1, "silent": 2}
+    order = {"reporting": 0, "new": 0, "late": 1, "silent": 2, "offline": 3}
     rows.sort(key=lambda r: (r["synthetic"], order[r["state"]], fold(r["host"])))
     return {"checked_at": now, "endpoints": rows, "unassigned": unassigned,
             "summary": {s: sum(r["stage"] == s for r in rows) for s in ("monitoring", "learning", "review", "ready")},
@@ -592,6 +655,9 @@ def _known_host(conn, host):
     if not isinstance(host, str) or not 0 < len(host) <= 255:
         raise EndpointError("host must name an endpoint")
     row = conn.execute("SELECT host FROM events WHERE host = ? COLLATE NOCASE ORDER BY ts DESC LIMIT 1", (host,)).fetchone()
+    if row is None:
+        row = conn.execute("SELECT host FROM endpoint_history WHERE host = ? ORDER BY last_seen DESC LIMIT 1",
+                           (host,)).fetchone()
     if row is None:
         raise EndpointError(f"no endpoint named {host!r} has sent logs", 404)
     return row["host"]

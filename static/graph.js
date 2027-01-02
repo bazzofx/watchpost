@@ -141,7 +141,7 @@ const Graph = (() => {
     const pauseButton = chip("", () => { paused = !paused; showMotion(); wake(); }, { class: "graph-btn graph-pause" });
     const footer = el("footer", { class: "graph-footer" },
       el("span", { class: "graph-hint" }, el("i", { class: "graph-dot", "aria-hidden": "true" }), el("b", {}, "Evidence snapshot"),
-        mobile.matches ? " \u00b7 Tap to inspect \u00b7 Pinch to zoom" : " \u00b7 Drag to pan \u00b7 Scroll to zoom \u00b7 Click evidence"),
+        mobile.matches ? " \u00b7 Tap to inspect \u00b7 Pinch to zoom" : " \u00b7 Drag to pan \u00b7 Scroll to zoom \u00b7 Click an incident to open it"),
       el("div", { class: "graph-actions" }, pauseButton, chip("Reset", reset, { title: "Reset filters, pins and camera" }),
         chip([icon("alert"), "Replay capture"], replay, { class: "graph-btn graph-capture", title: "Replay the capture of the newest alert" })));
 
@@ -567,6 +567,9 @@ const Graph = (() => {
             Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 16) resetNode(n);
         else { lastTap = { ...p, n, time: ev.timeStamp }; locked = n; select(n, true); }
       } else if (tap && n) {
+        // A click on an incident hub opens its case. Hovering has already shown its details;
+        // touch screens have no hover, so there a tap keeps showing them with Investigate.
+        if (n.type === "incident") { detail(n); return; }
         locked = n;
         select(n);
       } else { lastTap = null; requestDraw(); }

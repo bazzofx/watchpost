@@ -23,7 +23,8 @@ Click **Endpoints** in the **Operations** group. A machine's own page is at
 ### The endpoints list
 
 Each endpoint card shows the **host name**, a **Learned** badge when it has been
-through learning, its reporting state (**reporting** / **late** / **silent**), a
+through learning, its reporting state (**reporting** / **late** / **silent** /
+**offline**), a
 **demo** badge for synthetic endpoints, and "last log <time>". Under it, one
 line per **log source** with the source name and its event count in the last 24
 hours. The footer shows the learning **stage** and any findings in the learning
@@ -232,6 +233,19 @@ sudo ausearch -k wp_exec -c uname -ts recent -i | tail -n 20
 systemctl status watchpost-shipper --no-pager
 ```
 
+## Offline endpoints
+
+A server that stops sending stays on the list. Events are moved out of the
+database after the retention period (3 days by default), and the endpoint then
+shows as **offline**, with the time of its last log and no events in the last 24
+hours. Its page still opens, and its learning and exceptions are kept. It goes
+back to **reporting** as soon as it sends again. To take it off the list, use
+**Remove endpoint**.
+
+After upgrading, endpoints that had already disappeared come back within about a
+minute of the restart, read from the retention archive files still on disk.
+Endpoints whose archives were already deleted cannot be recovered.
+
 ## Remove endpoint (admin)
 
 **Remove endpoint** on an endpoint's page cleans up a machine that is gone or
@@ -244,7 +258,7 @@ remove its agent too.
 
 ## Understanding the Results
 
-- **Reporting state** (reporting / late / silent) reflects how recently the
+- **Reporting state** (reporting / late / silent / offline) reflects how recently the
   endpoint sent logs by *arrival* time. A silent endpoint is worth attention and
   links to its events via the same links as log source health.
 - The **Learning** pill shows the current stage: **Not learned**, **Learning**

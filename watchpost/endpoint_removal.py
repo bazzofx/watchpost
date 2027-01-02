@@ -1,6 +1,7 @@
 """Remove an endpoint and everything stored for it (Endpoints page, admins).
 
-An endpoint exists only through its stored events, so removing it means deleting them and what was built on them.
+An endpoint exists through its stored events and, once retention has taken some, its `endpoint_history` rows, so
+removing it means deleting both and what was built on them.
 Nothing is remembered about the removal outside the audit log: when the machine sends again, the endpoint is
 back as a new one, with no learning, exceptions or history.
 
@@ -123,6 +124,7 @@ def remove_endpoint(conn, host, actor):
         counts["incidents"] = _refresh_incidents(conn, now)
         _remove_learning(conn, host)
         _remove_behaviours(conn, host)
+        conn.execute("DELETE FROM endpoint_history WHERE host = ?", (host,))
         conn.execute("DELETE FROM agent_findings WHERE host = ? COLLATE NOCASE", (host,))
         conn.execute(f"DELETE FROM events WHERE id IN ({_GONE_EVENTS})")
         conn.execute("DELETE FROM ingest_batches WHERE id IN (SELECT batch_id FROM temp.gone_events)"

@@ -747,6 +747,18 @@ CREATE TABLE IF NOT EXISTS endpoint_exceptions (
     revoked_by TEXT
 );
 
+-- The endpoints retention has taken events from (endpoints.py). An endpoint is otherwise known only by its stored
+-- events, so without this it would disappear when they age out; with it, it shows as offline.
+CREATE TABLE IF NOT EXISTS endpoint_history (
+    host TEXT NOT NULL COLLATE NOCASE,
+    source TEXT NOT NULL COLLATE NOCASE,
+    hostless INTEGER NOT NULL DEFAULT 0,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    synthetic INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (host, source)
+);
+
 -- When an admin turned off "Log source went silent" alerts for one endpoint (a server that is switched off on
 -- purpose). ended_at is NULL while they are off. The rule does not count quiet time inside these periods.
 CREATE TABLE IF NOT EXISTS endpoint_silence_mutes (

@@ -1328,7 +1328,7 @@ body[data-view="endpoints"] .page-head { justify-content: space-between; }
 .endpoint-head { display: flex; align-items: center; gap: 12px; }
 .endpoint-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 10px; font-size: 24px;
   color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.endpoint.is-silent .endpoint-icon { color: var(--muted); background: rgb(255 255 255 / .05); }
+.endpoint.is-silent .endpoint-icon, .endpoint.is-offline .endpoint-icon { color: var(--muted); background: rgb(255 255 255 / .05); }
 .endpoint-name { min-width: 0; }
 .endpoint-name strong { font-size: 15px; overflow-wrap: anywhere; }
 .endpoint-name small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
@@ -1341,7 +1341,7 @@ body[data-view="endpoints"] .page-head { justify-content: space-between; }
 .audit-target { overflow-wrap: anywhere; }
 .endpoint-log .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--accent); }
 .endpoint-log .dot.is-late { background: var(--warn); border-radius: 1px; }
-.endpoint-log .dot.is-silent { background: var(--bad); border-radius: 0; }
+.endpoint-log .dot.is-silent, .endpoint-log .dot.is-offline { background: var(--bad); border-radius: 0; }
 .endpoint-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: auto; padding-top: 10px;
   border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 body.authed .pill.endpoint-stage { display: inline-flex; align-items: center; gap: 5px; text-transform: none; }
