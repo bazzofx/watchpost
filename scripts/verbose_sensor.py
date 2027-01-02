@@ -37,6 +37,9 @@ _CONTAINER = re.compile(r"(?:docker[-/]|containers/|cri-containerd[-:]|crio-|lib
 _SECRET = re.compile(r"((?:password|passwd|secret|token|api[_-]?key)[\w-]*(?:=|\s+))(\S+)", re.I)
 _USERINFO = re.compile(r"(://)[^/@\s]+@")
 _NAMESPACE = "var/run/secrets/kubernetes.io/serviceaccount/namespace"
+# Linux 6.19 and newer headers need -fms-extensions, as the kernel's own build does; without it struct members go
+# missing and nothing compiles. The other two silence warnings those headers raise under BCC.
+CFLAGS = ["-fms-extensions", "-Wno-microsoft-anon-tag", "-Wno-duplicate-decl-specifier"]
 
 # Kinds of kernel record. ARG and ENV arrive before the EXEC they belong to.
 EXEC, ARG, ENV, FILE, PACKET, CONNECT, REDIRECT = range(1, 8)
@@ -394,7 +397,7 @@ def main(argv=None):
     text = program_text(os.stat("/proc/1/ns/pid").st_ino, bool(BPF.tracepoint_exists("syscalls", "sys_enter_open")),
                         bool(BPF.tracepoint_exists("syscalls", "sys_enter_dup2")))
     try:
-        bpf = BPF(text=text)
+        bpf = BPF(text=text, cflags=CFLAGS)
     except Exception as exc:   # BCC raises a bare Exception when the program does not compile or load
         print(f"verbose sensor: the probes do not load on this kernel: {exc}", file=sys.stderr)
         return 1

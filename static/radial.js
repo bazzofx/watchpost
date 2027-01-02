@@ -266,21 +266,7 @@ const RadialMenus = (() => {
   const endpointSlot = (host) => slot("Open endpoint", host ?? "", () => { location.hash = endpointHash(host); },
     host ? null : "no host on this log");
 
-  async function copy(text) {
-    try { await navigator.clipboard.writeText(text); }
-    catch {
-      // Over plain http there is no clipboard API.
-      const box = el("textarea", { "aria-hidden": "true" });
-      box.value = text;
-      document.body.append(box);
-      box.select();
-      const done = document.execCommand("copy");
-      box.remove();
-      if (!done) return toast("The browser would not copy", true);
-    }
-    toast("Copied");
-  }
-  const copySlot = (label, text) => slot(label, text.length > 60 ? `${text.slice(0, 57)}…` : text, () => copy(text));
+  const copySlot = (label, text) => slot(label, text.length > 60 ? `${text.slice(0, 57)}…` : text, () => copyText(text));
 
   // An endpoint exception filled from one log. `from` names the rule when the row belongs to an alert.
   const exceptionFromEvent = (summary, from) => guarded(async () => {

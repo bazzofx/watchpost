@@ -7,6 +7,32 @@ function toast(msg, isError = false) {
   setTimeout(() => t.remove(), isError ? 7000 : 4000);
 }
 
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    // Over plain http there is no clipboard API.
+    const box = el("textarea", { "aria-hidden": "true", "aria-label": "Text to copy" });
+    box.value = text;
+    document.body.append(box);
+    box.select();
+    const done = document.execCommand("copy");
+    box.remove();
+    if (!done) return toast("The browser would not copy", true);
+  }
+  toast("Copied");
+}
+
+// Commands that copy themselves on a click, Enter or Space. Selecting part of the text still works.
+function copyBox(text) {
+  const copy = () => { if (!String(getSelection())) copyText(text); };
+  return el("pre", { class: "copy-box", role: "button", tabindex: "0", title: "Click to copy", onclick: copy,
+    onkeydown: (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      copyText(text);
+    } }, text);
+}
+
 async function api(path, { method = "GET", body, raw, contentType, allow = [], signal } = {}) {
   const headers = {};
   if (method !== "GET" && state.csrf) headers["X-CSRF-Token"] = state.csrf;

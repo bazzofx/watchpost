@@ -75,6 +75,10 @@ the Account view).
 Open the **Agent installers** tab to download a Linux agent bundle that lets a
 machine send its logs automatically.
 
+The installers need a CA certificate, `ca.pem`. The yellow **?** button beside
+the heading shows the commands that create it and the server certificate, and
+where to save the files.
+
 1. Set the **Fully qualified domain name** of this Watchpost host, an optional
    **Server IP**, and a **TLS port**, then **Save**.
 2. Watchpost checks TLS readiness and enables two downloads when ready:
@@ -85,6 +89,7 @@ machine send its logs automatically.
 3. On the target machine, unpack the bundle and run `install.sh` with the log
    types you want: `-auth`, `-web`, `-firewall`, `-kernel`, `-egress` (outbound
    connections), `-audit` (auditd host telemetry) and `-execve` (commands).
+   Click a command box on the tab to copy its commands.
 
 This is the practical route to populate the **Endpoints** page automatically.
 See [`../../LIVE_INGEST.md`](../../LIVE_INGEST.md).

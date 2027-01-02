@@ -13,6 +13,7 @@ analyses what has already arrived.)
 | Folder after unpacking | `watchpost-agent` | `watchpost-agent-verbose` |
 | Log options (`-auth`, `-web`, `-audit`, `-execve`, `-docker` and the rest) | Yes | Yes, the same |
 | eBPF sensor (`watchpost-sensor` service) | No | Always |
+| Auditd rules (`99-watchpost.rules`) | With `-audit` | Always |
 | `-k8s-audit PATH`: Kubernetes API audit log | No | Yes |
 | `-rollback`: remove the sensor | No | Yes |
 | Extra packages | None for the sensor | `python3-bpfcc` and the kernel headers |
@@ -41,6 +42,7 @@ the normal agent. See [Runtime detection](../detection/runtime-detection.md).
 ```bash
 tar -xzf watchpost-agent-linux.tar.gz
 cd watchpost-agent
+nano 99-watchpost.rules   # what auditd watches
 sudo ./install.sh -auth -audit -execve -docker
 ```
 
@@ -49,12 +51,21 @@ sudo ./install.sh -auth -audit -execve -docker
 ```bash
 tar -xzf watchpost-agent-verbose-linux.tar.gz
 cd watchpost-agent-verbose
-sudo ./install.sh -auth -audit -execve -docker
+nano 99-watchpost.rules   # what auditd watches
+sudo ./install.sh -auth -web -firewall -egress -audit -execve -docker
 ```
 
-It first checks that the kernel accepts the probes. If it does not, the sensor and the agent are left as they were
-(BCC and the kernel headers may have been installed by then). On a server that already has the normal agent, run it
-with the same options: it replaces the settings of the last run.
+It always loads the auditd rules in `99-watchpost.rules` and sends `audit.log`, with or without `-audit`. Edit that
+file before you install. Auditd is installed if it is missing.
+
+It installs in two steps:
+
+1. The normal agent, exactly as the normal bundle installs it, set to send the sensor's log too.
+2. The sensor: BCC and the kernel headers if missing, a check that the kernel accepts the probes, then the
+   `watchpost-sensor` service.
+
+If step 2 fails, the normal agent stays installed and running; only the sensor is missing. On a server that already has
+the normal agent, run it with the same options: it replaces the settings of the last run.
 
 On a Kubernetes control plane, with audit logging already on, add
 `-k8s-audit /var/log/kubernetes/audit/audit.log`.
@@ -69,12 +80,25 @@ sudo tail -f /var/log/watchpost-sensor/sensor.log
 
 Its events arrive under the source `<host>-sensor`.
 
+## Change the log types later
+
+Run `install.sh` again from the unpacked folder with **every** option you want, not only the new ones: the last run
+replaces the one before. To add web, firewall and outbound connection logs to `-auth -audit -execve`:
+
+```bash
+cd watchpost-agent-verbose
+sudo ./install.sh -auth -web -firewall -egress -audit -execve
+```
+
+Press Enter at the API key prompt to keep the saved key. Only new lines are sent; `-from-start` also sends what is
+already in the logs. Leave out `-docker` on a server without Docker, where the installer stops.
+
 ## Go back to the normal agent
 
 Keep the unpacked `watchpost-agent-verbose` folder, and run from it:
 
 ```bash
-sudo ./install.sh -rollback -auth -audit -execve -docker
+sudo ./install.sh -rollback -auth -web -firewall -egress -audit -execve -docker
 ```
 
 This removes the sensor and installs the normal agent with the options you give. Name every option you want.

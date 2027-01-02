@@ -3,7 +3,8 @@
 #
 #   sudo ./install.sh -auth -audit -execve -docker
 #
-# Takes every option of the standard installer (standard-install.sh), and always installs the sensor, which records
+# Takes every option of the standard installer (standard-install.sh). It always loads the auditd rules in
+# 99-watchpost.rules, as -audit does (-audit-rules PATH picks another file), and installs the sensor, which records
 # what auditd and the Docker collector do not see: proxy and GLIBC_TUNABLES variables of started programs, and inside
 # containers program starts, new executables, packet sockets and network connections.
 #
@@ -27,7 +28,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         -rollback|--rollback) ROLLBACK=1 ;;
         -k8s-audit|--k8s-audit) [ $# -ge 2 ] || die "$1 needs the path of the audit log"; K8S_LOG="$2"; shift ;;
-        -h|-help|--help) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        -h|-help|--help) sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
                          echo; exec bash "$SRC/standard-install.sh" --help ;;
         *) PASS+=("$1") ;;
     esac
@@ -58,21 +59,35 @@ if [ -n "$K8S_LOG" ]; then
     [ -f "$K8S_LOG" ] || die "no file at $K8S_LOG; turn on audit logging on the Kubernetes API server first"
 fi
 
+# Step 1: the normal installation, with the sensor's log in the list of files to send. The empty log is made first so
+# that the shipper can be checked against it.
+HOST="$(hostname -s | tr -c 'A-Za-z0-9_\n-' '-' | cut -c1-40)"
+PASS+=(-audit -file "$SENSOR_LOGS/sensor.log:docker:$HOST-sensor")
+if [ -n "$K8S_LOG" ]; then
+    # The shipper is in group adm; the apiserver usually writes its log for root only.
+    command -v setfacl >/dev/null && setfacl -m g:adm:r "$K8S_LOG" && setfacl -m g:adm:x "$(dirname "$K8S_LOG")" ||
+        printf 'warning: let group adm read %s, also after it rotates\n' "$K8S_LOG" >&2
+    PASS+=(-file "$K8S_LOG:kubeaudit:$HOST-k8s")
+fi
+install -d -m 0750 -g adm "$SENSOR_LOGS"   # the shipper reads it as a member of adm
+[ -e "$SENSOR_LOGS/sensor.log" ] || install -m 0640 -g adm /dev/null "$SENSOR_LOGS/sensor.log"
+log "step 1 of 2: the normal agent"
+bash "$SRC/standard-install.sh" "${PASS[@]}"
+
+# Step 2: the sensor. A failure from here on leaves the agent of step 1 running.
+log "step 2 of 2: the eBPF sensor"
+KEPT="the normal agent is installed and running; only the sensor is missing"
 if ! "$PYTHON" -c 'import bcc' 2>/dev/null; then
-    command -v apt-get >/dev/null || die "install BCC for Python first; this system has no apt-get"
+    command -v apt-get >/dev/null || die "install BCC for Python first; this system has no apt-get. $KEPT"
     log "installing BCC and the kernel headers"
     apt-get update -q || printf 'warning: apt-get update reported errors; trying to install anyway\n' >&2
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-bpfcc "linux-headers-$(uname -r)" ||
-        die "could not install python3-bpfcc and linux-headers-$(uname -r); the standard agent needs neither"
+        die "could not install python3-bpfcc and linux-headers-$(uname -r). $KEPT"
 fi
-# Nothing is changed unless this kernel accepts the probes.
-"$PYTHON" "$SRC/verbose_sensor.py" --check ||
-    die "the sensor does not work on this server; use the standard installer: sudo bash standard-install.sh ..."
+# The sensor is not installed unless this kernel accepts the probes.
+"$PYTHON" "$SRC/verbose_sensor.py" --check || die "the sensor does not work on this server. $KEPT"
 
 install -m 0755 "$SRC/verbose_sensor.py" "$SENSOR_BIN"
-install -d -m 0750 -g adm "$SENSOR_LOGS"   # the shipper reads it as a member of adm
-[ -e "$SENSOR_LOGS/sensor.log" ] || install -m 0640 -g adm /dev/null "$SENSOR_LOGS/sensor.log"
-HOST="$(hostname -s | tr -c 'A-Za-z0-9_\n-' '-' | cut -c1-40)"
 cat > "$SENSOR_UNIT" <<EOF
 [Unit]
 Description=Watchpost Verbose Agent sensor (eBPF)
@@ -93,11 +108,3 @@ systemctl enable watchpost-sensor
 systemctl restart watchpost-sensor || die "the sensor does not start; see: journalctl -u watchpost-sensor -n 30"
 log "the sensor is running"
 
-PASS+=(-file "$SENSOR_LOGS/sensor.log:docker:$HOST-sensor")
-if [ -n "$K8S_LOG" ]; then
-    # The shipper is in group adm; the apiserver usually writes its log for root only.
-    command -v setfacl >/dev/null && setfacl -m g:adm:r "$K8S_LOG" && setfacl -m g:adm:x "$(dirname "$K8S_LOG")" ||
-        printf 'warning: let group adm read %s, also after it rotates\n' "$K8S_LOG" >&2
-    PASS+=(-file "$K8S_LOG:kubeaudit:$HOST-k8s")
-fi
-exec bash "$SRC/standard-install.sh" "${PASS[@]}"

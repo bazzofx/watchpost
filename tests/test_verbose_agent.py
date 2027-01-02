@@ -11,10 +11,12 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from watchpost import docker_events, runtime_rules
 from watchpost.db import iso, utcnow
@@ -49,6 +51,13 @@ class SensorTests(unittest.TestCase):
         for event in parsed:
             runtime_rules.add_unit(event, event["raw"])
         return parsed
+
+    def test_the_probes_are_compiled_with_the_extensions_new_kernel_headers_need(self):
+        bcc = mock.MagicMock()
+        with mock.patch.dict(sys.modules, {"bcc": bcc}), mock.patch.object(sensor.os, "stat"), \
+                mock.patch("builtins.print"):
+            self.assertEqual(sensor.main(["--check"]), 0)
+        self.assertIn("-fms-extensions", bcc.BPF.call_args.kwargs["cflags"])
 
     def test_the_two_lists_of_variables_are_the_same(self):
         self.assertEqual(sensor.ENV_NAMES, docker_events.ENV_NAMES)
@@ -142,7 +151,7 @@ class WrapperTests(unittest.TestCase):
             script, found = re.subn(rf"^{name}=\S+", f"{name}={self.w / path}", script, flags=re.M)
             self.assertEqual(found, 1, name)
         self.program(self.w / "bundle" / "install.sh", script)
-        self.program(self.w / "bundle" / "standard-install.sh", '#!/bin/bash\necho "$*" > "$W/standard"\n')
+        self.program(self.w / "bundle" / "standard-install.sh", '#!/bin/bash\necho "standard-install" >> "$W/calls"\necho "$*" > "$W/standard"\n')
         (self.w / "bundle" / "verbose_sensor.py").write_text("x")
 
     def program(self, path, text):
@@ -163,15 +172,19 @@ class WrapperTests(unittest.TestCase):
         audit_log.write_text("")
         code, output = self.install("-auth", "-k8s-audit", str(audit_log), "-docker")
         self.assertEqual(code, 0, output)
-        self.assertEqual(self.standard(), ["-auth", "-docker", "-file", f"{self.w}/logs/sensor.log:docker:kali-sensor",
+        self.assertEqual(self.standard(), ["-auth", "-docker", "-audit", "-file", f"{self.w}/logs/sensor.log:docker:kali-sensor",
                                            "-file", f"{audit_log}:kubeaudit:kali-k8s"])
         self.assertTrue((self.w / "sensor.service").exists())
+        calls = (self.w / "calls").read_text()
+        self.assertLess(calls.index("standard-install"), calls.index("--check"))
 
-    def test_nothing_changes_when_the_kernel_refuses_the_probes(self):
+    def test_the_normal_agent_stays_when_the_kernel_refuses_the_probes(self):
         (self.w / "no-ebpf").touch()
         code, output = self.install("-auth")
         self.assertEqual(code, 1, output)
-        self.assertFalse((self.w / "sensor.service").exists() or (self.w / "standard").exists())
+        self.assertFalse((self.w / "sensor.service").exists() or (self.w / "sensor").exists())
+        self.assertIn("-audit", self.standard())
+        self.assertIn("only the sensor is missing", output)
 
     def test_rollback_removes_the_sensor_and_installs_the_standard_agent(self):
         self.install("-auth")

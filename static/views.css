@@ -1640,6 +1640,13 @@ body.authed .rules-head { flex-wrap: wrap; justify-content: space-between; }
 .agent-skip-search { width: 100%; max-width: 420px; }
 body button.agent-help { width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50% !important; font-weight: 700; background: #ffe08a; color: #2a2100; border: 1px solid #ffe08a; }
 body button.agent-help:hover { background: #ffe9ad; color: #2a2100; }
+.row.cert-title { align-items: center; }
+.row.cert-title h2 { margin: 0; }
+body button.cert-help { width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50% !important; font-weight: 700; background: transparent; color: #ffe08a; border: 1px solid #ffe08a; }
+body button.cert-help:hover { background: rgb(255 224 138 / .14); color: #ffe9ad; }
+body.authed:not([data-view="dashboard"]) pre.copy-box { cursor: pointer; position: relative; padding-top: 24px; }
+body.authed:not([data-view="dashboard"]) pre.copy-box::after { content: "Click to copy"; position: absolute; top: 6px; right: 8px; color: var(--ink-2); font-size: 11px; pointer-events: none; }
+body.authed:not([data-view="dashboard"]) pre.copy-box:hover, body.authed:not([data-view="dashboard"]) pre.copy-box:focus-visible { border-color: #ffe08a; }
 .agent-health-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .agent-health-tile { display: flex; flex-direction: column; gap: 6px; margin: 0; }
 .agent-health-head { display: flex; align-items: center; gap: 8px; }

@@ -2,10 +2,28 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: more logs in the Verbose Agent command
+
+- The Verbose Agent command on **Admin → Agent installers** now includes `-web -firewall -egress`. An agent that is
+  already installed gets them by running `install.sh` again with all its options.
+
+## Unreleased: copy the install commands
+
+- **Admin → Agent installers**: click a command box (or press Enter or Space on it) to copy the commands.
+  Refresh the browser.
+
+## Unreleased: certificate help
+
+- **Admin → Agent installers → ?**: the commands that create `ca.pem` and the server certificate, and where to save
+  them. Restart is not needed; refresh the browser.
+
 ## Unreleased: Verbose Agent
 
 - **Admin → Agent installers → Download Verbose Agent**: the standard agent, unchanged, plus an eBPF sensor.
   `install.sh -rollback` removes the sensor.
+- The Verbose Agent always loads the auditd rules in `99-watchpost.rules`.
+- The Verbose Agent installs the normal agent first, then the sensor; if the sensor fails, the agent stays.
+- Fixed: the sensor did not compile on Linux 6.19 and newer kernels.
 - Nine more Falco-based rules: 2 for environment variables, 3 for activity inside containers, 4 for Kubernetes pods.
   94 of the 96 upstream rules are now covered.
 - New guide, `docs/user-guide/operations/linux-agent.md`: normal and Verbose Agent side by side.

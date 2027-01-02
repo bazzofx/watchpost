@@ -240,6 +240,42 @@ function liveFeedCard(feed) {
   return card;
 }
 
+// How to make the CA certificate (ca.pem) and the server certificate that the installers need.
+function caCertHelp(a, trigger) {
+  const name = a.fqdn || "siem.example.internal";
+  const commands = `mkdir -p ~/watchpost-tls && cd ~/watchpost-tls
+export MSYS_NO_PATHCONV=1
+
+# 1. The CA: ca.pem and its private key ca.key. Kept if ca.pem is already there.
+[ -e ca.pem ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \\
+  -subj "/CN=Watchpost CA" -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout ca.key -out ca.pem
+
+# 2. The server certificate, signed by that CA.
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \\
+  -subj "/CN=${name}" -keyout server.key -out server.csr
+printf '%s\\n' "basicConstraints=critical,CA:FALSE" "subjectKeyIdentifier=hash" "authorityKeyIdentifier=keyid" \\
+  "extendedKeyUsage=serverAuth" "subjectAltName=DNS:${name}" > server.ext
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 365 \\
+  -extfile server.ext -out server.pem
+
+# 3. Check. It should print: server.pem: OK
+openssl verify -CAfile ca.pem -verify_hostname ${name} server.pem`;
+  $("#modal-body").replaceChildren(
+    el("h2", {}, "Create ca.pem"),
+    el("p", { class: "muted" }, "Run these on the Watchpost server, in Git Bash on Windows (it includes openssl) or in a Linux shell."
+      + (a.fqdn ? "" : " Replace siem.example.internal with this server's fully qualified domain name.")),
+    el("pre", {}, commands),
+    el("h3", {}, "Where the files go"),
+    el("p", { class: "muted" }, "The commands save them in the watchpost-tls folder of your home folder (on Windows, C:\\Users\\<you>\\watchpost-tls). start_live.ps1 -Shipper reads ca.pem, server.pem and server.key from there."),
+    el("p", { class: "muted" }, `This server now looks for the CA certificate at ${a.ca_path}. Without start_live.ps1, put ca.pem there or set SIEM_AGENT_CA to its path.`),
+    el("p", { class: "muted" }, "Then restart Watchpost with .\\start_live.ps1 -Shipper and reload this page."),
+    el("h3", {}, "Keep in mind"),
+    el("p", { class: "muted" }, "ca.key can sign certificates that your agents trust: keep it private and never copy it to an agent. The server certificate lasts 365 days; run the commands again to renew it. A new CA means downloading the installer again for every agent."),
+    el("div", { class: "row" }, el("button", { type: "button", class: "ghost", onclick: () => $("#modal").close() }, "Close")));
+  openModal(trigger, { closeOutside: true });
+  $("#modal").scrollTop = 0;   // focus lands on Close, which would open it at the bottom
+}
+
 // The saved values go into install.sh. The API key never does: the installer asks for it.
 function agentsCard(a) {
   const card = el("div", { class: "card" });
@@ -267,7 +303,9 @@ function agentsCard(a) {
   });
   const ready = a.fqdn && a.ca_found && !["wrong_name", "untrusted"].includes(a.check.status);
   card.append(
-    el("h2", {}, "Agent installers"),
+    el("div", { class: "row cert-title" }, el("h2", {}, "Agent installers"),
+      el("button", { type: "button", class: "cert-help", title: "How to create ca.pem", "aria-label": "How to create ca.pem",
+        "aria-haspopup": "dialog", onclick: (ev) => caCertHelp(a, ev.currentTarget) }, "?")),
     el("p", { class: "muted" }, "Install the log shipper on a server in one step. The name must be the one in the server certificate. Agents whose DNS does not know that name use the server IP."),
     form,
     el("p", {}, pill(label, cls), " ", note),
@@ -279,11 +317,11 @@ function agentsCard(a) {
       el("button", { disabled: true }, "Windows (not available yet)")),
     ready ? el("div", {},
       el("p", { class: "muted" }, `The bundle for ${a.fqdn} holds shipper.py, the CA certificate, install.sh and the auditd rules, 99-watchpost.rules. Create a token with the ingest capability on the API tokens tab, copy the bundle to the Linux server, check the rules (they say what -audit watches), then install:`),
-      el("pre", {}, "tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nnano 99-watchpost.rules\nsudo ./install.sh -auth -web -firewall -kernel -egress -audit"),
+      copyBox("tar -xzf watchpost-agent-linux.tar.gz\ncd watchpost-agent\nnano 99-watchpost.rules\nsudo ./install.sh -auth -web -firewall -kernel -egress -audit"),
       el("p", { class: "muted" }, "Keep only the log types you want: -auth (logins, SSH, sudo), -web (nginx, Apache, Traefik, lighttpd), -firewall (UFW, iptables), -kernel, -egress (new outbound connections to public addresses), -audit (changes to watched files and kernel modules). Add -execve to also record every command run; it is very noisy. The options of the last run are the ones in force."),
       el("p", { class: "muted" }, "The installer sets up rsyslog and auditd when they are needed. If you added /etc/audit/rules.d/99-watchpost-test.rules by hand, remove it first. If it cannot read audit.log, set log_group = adm in /etc/audit/auditd.conf, restart auditd and run it again."),
-      el("p", { class: "muted" }, "Verbose Agent: the standard agent plus an eBPF sensor, for proxy and GLIBC_TUNABLES variables, activity inside containers, and (-k8s-audit PATH) the Kubernetes API audit log. It takes the same options. Try it on one server first; it needs BCC and the kernel headers, and records much more."),
-      el("pre", {}, "tar -xzf watchpost-agent-verbose-linux.tar.gz\ncd watchpost-agent-verbose\nsudo ./install.sh -auth -audit -execve -docker"),
+      el("p", { class: "muted" }, "Verbose Agent: the standard agent plus an eBPF sensor, for proxy and GLIBC_TUNABLES variables, activity inside containers, and (-k8s-audit PATH) the Kubernetes API audit log. It takes the same options and always loads the auditd rules in 99-watchpost.rules. Try it on one server first; it needs BCC and the kernel headers, and records much more."),
+      copyBox("tar -xzf watchpost-agent-verbose-linux.tar.gz\ncd watchpost-agent-verbose\nnano 99-watchpost.rules\nsudo ./install.sh -auth -web -firewall -egress -audit -execve -docker"),
       el("p", { class: "muted" }, "To go back, from the same folder: sudo ./install.sh -rollback followed by your standard options.")) : "");
   return card;
 }
