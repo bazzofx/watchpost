@@ -913,8 +913,10 @@ def alert_note(req, alert_id):
 @route("POST", r"/api/alerts/(\d+)/status", role="analyst")
 def alert_status(req, alert_id):
     data = body_json(req)
-    return queries.update_status(req.conn, int(alert_id), req.user["username"], data.get("status"),
-                                 data.get("disposition"), data.get("note"))
+    result = queries.update_status(req.conn, int(alert_id), req.user["username"], data.get("status"),
+                                   data.get("disposition"), data.get("note"))
+    aggcache.clear_all()  # the open and critical counts must not come from before this change
+    return result
 
 
 @route("POST", r"/api/alerts/(\d+)/assign", role="analyst")

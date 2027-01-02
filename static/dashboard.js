@@ -478,6 +478,14 @@ const Live = {
     if (typeof refreshBanner === "function") refreshBanner();
   },
 
+  // After this page changes a status: read the counts again now, not on the 30 s timer. A read that
+  // started before the change is dropped.
+  statusChanged() {
+    this.summaryRequest = null;
+    this.refreshSummary();
+    this.refreshIncidents();
+  },
+
   scheduleRefresh: debounce(() => {
     Live.refreshSummary(); Live.refreshIncidents();
     if (typeof refreshAlertAnalytics === "function") refreshAlertAnalytics();
@@ -489,7 +497,7 @@ const Live = {
     const request = this.summaryRequest = api("/api/dashboard").catch(() => null);
     try {
       const d = await request;
-      if (!d || user !== state.user) return;
+      if (!d || user !== state.user || this.summaryRequest !== request) return;
       this.summary = d;
       this.epm = d.events_per_minute.slice();
       if (!this.lastEventId) this.lastEventId = Math.max(0, ...(d.recent_events || []).map((e) => e.id || 0));

@@ -91,6 +91,7 @@ async function bulkAlertStatus(ids, body, done) {
   }
   toast(`${countText(changed, "alert")} ${done}${failed ? `, ${failed} failed` : ""}`);
   selectedAlerts.clear();
+  Live.statusChanged();
   guarded(alerts);
 }
 // Only the alerts the action applies to: starting an investigation must not reopen a resolved one.

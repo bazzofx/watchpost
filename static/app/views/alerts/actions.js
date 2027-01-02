@@ -1,6 +1,6 @@
 // static/app/views/alerts/actions.js
 async function setStatus(id, body) {
-  await guarded(async () => { await api(`/api/alerts/${id}/status`, { method: "POST", body }); await (state.view === "alerts" && !state.viewId ? alerts() : alertDetail(id)); });
+  await guarded(async () => { await api(`/api/alerts/${id}/status`, { method: "POST", body }); Live.statusChanged(); await (state.view === "alerts" && !state.viewId ? alerts() : alertDetail(id)); });
 }
 
 function resolveDialog(id) {

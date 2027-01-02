@@ -2,6 +2,11 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: open alert count after resolving
+
+- Fixed: **Open alerts** and **Critical** at the top of the page kept counting an alert for up to about 30 seconds
+  after you resolved it. They now update as soon as the status changes. Restart needed.
+
 ## Unreleased: more logs in the Verbose Agent command
 
 - The Verbose Agent command on **Admin → Agent installers** now includes `-web -firewall -egress`. An agent that is

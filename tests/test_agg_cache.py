@@ -117,6 +117,19 @@ class MetricsDashboardCacheTest(ServerTestCase):
             client.get("/api/metrics")
             self.assertEqual(spy2.call_count, 1, "after ingest the aggregate is recomputed")
 
+    def test_a_resolved_alert_leaves_the_open_count_at_once(self):
+        client = self.client("analyst")
+        client.post("/api/demo/simulate", {"scenario": "brute_force", "seed": 7})
+        client.post("/api/detection/run", {})
+        before = client.get("/api/dashboard")[1]
+        self.assertGreater(before["alerts_open"], 0)
+        alert = client.get("/api/alerts?status=open")[1][0]
+        status, _, _ = client.post(f"/api/alerts/{alert['id']}/status",
+                                   {"status": "resolved", "disposition": "benign"})
+        self.assertEqual(status, 200)
+        after = client.get("/api/dashboard")[1]
+        self.assertEqual(after["alerts_open"], before["alerts_open"] - 1)
+
 
 def _event(i):
     return {"source": "cachetest", "host": "h1", "event_type": "auth_failure",

@@ -566,6 +566,7 @@ async function incidentDetail(id) {
   const setIncident = (body) => guarded(async () => {
     await api(`/api/incidents/${id}/status`, { method: "POST", body });
     toast(`Incident #${id} is now ${body.status}.`);
+    Live.statusChanged();
     incidentDetail(id);
   });
   const stillHere = () => state.view === "incidents" && Number(state.viewId) === id;
