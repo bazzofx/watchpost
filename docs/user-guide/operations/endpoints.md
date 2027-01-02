@@ -180,9 +180,30 @@ Two lines mean it is on. Nothing else changes on the server.
    and press **Approve and stop storing**. The expiry is optional: blank or 0 never expires.
 
    Programs that can run other code, such as `find`, `awk` or `env`, also ask
-   you to confirm that you know what they run. **Reject** keeps storing a command and deletes it from the list; it returns if it runs while learning is still on. **Select all** and the tick boxes are there only while learning runs.
+   you to confirm that you know what they run. **Reject** keeps storing a command and deletes it from the list; it returns if it runs while learning is still on. Bulk **Approve and stop storing** and **Reject** are there only while learning runs; the tick boxes stay, for **Analyze with AI**.
 4. **Process log exclusions** lists what is approved and how many events each one
    has dropped. **Disable** or **Remove** takes effect with the next upload.
+
+### Analyze with AI
+
+An admin can ask the local model for a second opinion before approving.
+
+1. Under **Discovered processes**, tick the commands. Ticks in the Candidate,
+   Review and Keep lists are all sent.
+2. Press **Analyze with AI**, to the right of those three tabs.
+3. Each command shows **AI: N% safe to exclude** with a one-sentence reason.
+   100% means the model sees no alert visibility lost, 0% that excluding it
+   would hide an attack. Green is 80% or more, amber 50% or more, else red.
+
+The model gets the command, its program, parent, folder, user, run count, the
+built-in advice and warnings, and the titles of this server's alerts. It is
+**advice only**: nothing is excluded until you approve it. A small local model
+can be wrong, and command lines are log data that an attacker can write, so
+check a high rating against the command itself.
+
+It uses the Ollama model chosen in the agent's settings, on this machine. Eight
+commands go at a time, so a long selection takes a while. Ratings stay until the
+page is reloaded.
 
 ### Keep, Review, Candidate
 

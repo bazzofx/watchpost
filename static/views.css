@@ -1541,6 +1541,12 @@ details.learn-item-body { display: block; }
 .five-rows th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 .learn-scroll { max-height: 420px; overflow: auto; scrollbar-width: thin; padding-right: 4px; }
 .proc-all { margin-bottom: 8px; }
+.proc-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.proc-tabs .tabs { margin: 0; }
+.proc-tabs .proc-ai-button { margin-left: auto; }
+.proc-ai-status:empty { display: none; }
+.proc-ai-status.error { color: var(--bad, #f87171); }
+.proc-ai:not(:empty) { display: block; margin-top: 4px; }
 .learn-view .tabs button.is-muted { filter: grayscale(1); opacity: .5; }
 .learn-view .tab-panel.is-muted { filter: grayscale(1); opacity: .65; }
 .learn-empty { display: grid; flex: 1; place-content: center; justify-items: center; gap: 8px; min-height: 180px; padding: 16px;

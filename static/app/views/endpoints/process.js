@@ -160,6 +160,47 @@ function approveProcessDialog(e, p, x) {
   openModal();
 }
 
+// Analyze with AI: answers are kept here by server and pattern, so redraws do not lose them.
+const AI_BATCH = 8;   // the server takes no more at a time (process_ai.BATCH)
+const aiResults = new Map();
+const aiKey = (host, id) => `${host.toLowerCase()}|${id}`;
+function aiVerdict(r) {
+  if (!r) return null;
+  if (r.confidence === null) return [pill("AI: no answer", "tag"), el("small", { class: "muted" }, " Analyze it again.")];
+  return [pill(`AI: ${r.confidence}% safe to exclude`, r.confidence >= 80 ? "st-ok" : r.confidence >= 50 ? "st-pending" : "st-failing"),
+    el("small", { class: "muted" }, ` ${r.reason} (${r.model})`)];
+}
+
+// Sends the ticked commands of all tabs to the local model, a few at a time. Advice only.
+function aiAnalyzer(e, lists) {
+  const status = el("p", { class: "muted proc-ai-status", "aria-live": "polite" });
+  const button = el("button", { type: "button", class: "ghost proc-ai-button" }, "Analyze with AI");
+  button.addEventListener("click", async () => {
+    const ids = [...lists.querySelectorAll(".proc-row input:checked")].map((b) => Number(b.closest(".proc-row").dataset.pattern));
+    status.classList.remove("error");
+    if (!ids.length) { status.textContent = "Tick the commands to analyze first."; return; }
+    button.disabled = true;
+    try {
+      for (let i = 0; i < ids.length; i += AI_BATCH) {
+        status.textContent = `Asking the local model about ${countText(ids.length, "command")}, ${i} done. This can take a few minutes.`;
+        const r = await api("/api/endpoints/process/analyze", { method: "POST", body: { host: e.host, pattern_ids: ids.slice(i, i + AI_BATCH) } });
+        for (const x of r.results) {
+          const result = { ...x, model: r.model };
+          aiResults.set(aiKey(e.host, x.id), result);
+          // Filled in place, so what is ticked stays ticked.
+          document.querySelector(`.proc-row[data-pattern="${x.id}"] .proc-ai`)?.replaceChildren(...aiVerdict(result));
+        }
+      }
+      status.textContent = `Analyzed ${countText(ids.length, "command")}. This is advice: nothing is excluded until you approve it.`;
+    } catch (err) {
+      status.classList.add("error");
+      status.textContent = err.status === 404 ? "Restart Watchpost to use this: the running server is older than this page." : err.message;
+    }
+    button.disabled = false;
+  });
+  return { button, status };
+}
+
 // One tab per advice, in the advice's colour. The advice never limits what can be chosen.
 function processLists(e, p) {
   if (!p.patterns.length) return el("p", { class: "muted" }, p.learning ? "No process execution has been seen yet." : "Start learning to see which processes this server runs.");
@@ -167,18 +208,27 @@ function processLists(e, p) {
   if (!p.advice) return processPatterns(e, p, p.patterns);
   // Open on a tab that has something, when the remembered one is empty.
   const active = p.advice[processTab] ? processTab : Object.keys(ADVICE_PILL).reverse().find((name) => p.advice[name]);
-  return tabs(Object.keys(ADVICE_PILL).reverse().map((name) => ({ id: name,
+  const lists = tabs(Object.keys(ADVICE_PILL).reverse().map((name) => ({ id: name,
     label: pill(`${name} (${p.advice[name].toLocaleString()})`, ADVICE_PILL[name]),
     content: processPatterns(e, p, p.patterns.filter((x) => x.recommendation.decision === name)) })),
   { active, onSelect: (id) => { processTab = id; }, label: "Recommendation", base: "process-tab" });
+  if (!can("admin")) return lists;
+  // Beside the tabs, not in them: a tab list holds only tabs.
+  const ai = aiAnalyzer(e, lists);
+  const bar = lists.querySelector(".tabs");
+  const top = el("div", { class: "proc-tabs" });
+  bar.replaceWith(top);
+  top.append(bar, ai.button);
+  top.after(ai.status);
+  return lists;
 }
 
 function processPatterns(e, p, listed) {
   if (!listed.length) return el("p", { class: "muted" }, "No command here.");
   const admin = can("admin");
-  // Rows are ticked only while learning runs.
+  // Rows are approved in bulk only while learning runs; ticking them also chooses what Analyze with AI reads.
   const picking = admin && p.stage === "learning";
-  const boxes = listed.map((x) => (picking && x.status !== "approved"
+  const boxes = listed.map((x) => (admin && x.status !== "approved"
     ? el("input", { type: "checkbox", "aria-label": `Select ${commandText(x.args)}` }) : null));
   // A server older than this page sends no advice.
   const advice = (x) => (x.recommendation ? [el("span", {}, pill(x.recommendation.decision, ADVICE_PILL[x.recommendation.decision]),
@@ -210,11 +260,12 @@ function processPatterns(e, p, listed) {
   const decision = (x) => (pill(x.status === "pending" ? "not decided" : x.status, x.status === "approved" ? "st-ok" : x.status === "pending" ? "st-pending" : "tag"));
   const menu = (node, x) => { globalThis.Radial?.attach(node, () => RadialMenus.command(e, p, x, node)); return node; };
   const row = (x, i) => menu(el("li", { class: "proc-row", "data-pattern": x.id },
-    picking ? boxes[i] || el("span", {}) : null,
+    admin ? boxes[i] || el("span", {}) : null,
     el("details", { class: "learn-item-body" },
       el("summary", {}, el("code", { class: "proc-name" }, commandText(x.args)), " ",
         x.recommendation ? pill(x.recommendation.decision, ADVICE_PILL[x.recommendation.decision]) : null, ...tagPills(x.recommendation),
-        el("small", { class: "muted" }, `${countText(x.count, "observation")}, last received ${fmtTime(x.last_seen).slice(0, 16)}${dropText(x)}`)),
+        el("small", { class: "muted" }, `${countText(x.count, "observation")}, last received ${fmtTime(x.last_seen).slice(0, 16)}${dropText(x)}`),
+        el("span", { class: "proc-ai" }, aiVerdict(aiResults.get(aiKey(e.host, x.id))))),
       el("div", { class: "process-command" }, el("code", {}, commandText(x.args)), advice(x),
         el("small", { class: "muted" }, `${x.exe}${x.parent_exe ? `, started by ${x.parent_exe}` : ""}`),
         el("small", { class: "muted" }, `${userText(x)}. Seen ${fmtTime(x.first_seen).slice(0, 16)} to ${fmtTime(x.last_seen).slice(0, 16)}`),

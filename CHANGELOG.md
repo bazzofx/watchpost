@@ -2,6 +2,18 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: open counts in the menu
+
+- **Alerts** and **Incidents** in the left menu show how many are not resolved, one badge per colour: red for
+  critical and high, yellow for medium, soft blue for low and info. Restart and browser refresh needed.
+
+## Unreleased: Analyze with AI for process log exclusions
+
+- **Endpoints → Process Log Exclusion → Discovered processes** has an **Analyze with AI** button. The local Ollama
+  model rates each ticked command from 0 to 100% on whether it can be excluded without losing alert visibility, with
+  a reason. Advice only. Restart needed.
+- Rows can now be ticked after learning has ended too. Bulk approve and reject are still only there while it runs.
+
 ## Unreleased: open an incident from the graph
 
 - **Graph**: clicking an incident at the hub of its web now opens that incident. Other nodes are still selected by a

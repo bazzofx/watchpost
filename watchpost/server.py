@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
 from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, agent_remarks, briefing, aggcache, aggregation, agent_bundle, agent_process, crs_detect, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
-               live_feed, masking, playback, playbooks, portability, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream, theme,
+               live_feed, masking, playback, playbooks, portability, process_ai, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream, theme,
                threat_intel, triage)
 from . import backtest as backtest_mod
 from . import rules as rules_mod
@@ -517,6 +517,13 @@ def process_approve(req):
                                       data.get("acknowledge_interpreter") is True)
     req.status = 201
     return result
+
+
+@route("POST", "/api/endpoints/process/analyze", role="admin")
+def process_analyze(req):
+    """The local model's advice on excluding the ticked commands. Changes nothing."""
+    data = body_json(req)
+    return process_ai.analyze(req.conn, data.get("host"), data.get("pattern_ids"))
 
 
 @route("POST", "/api/endpoints/process/reject", role="admin")

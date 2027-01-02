@@ -36,6 +36,12 @@ Live tiles for **Events / min**, **Open alerts**, **Critical**, **Incidents**,
 clock. A **banner** appears only when system health is not okay and links to
 the Health view.
 
+**Menu counts**
+
+**Incidents** and **Alerts** in the left menu show what is not resolved: red for
+critical and high, yellow for medium, soft blue for low and info. A colour with
+nothing open has no badge.
+
 **Panels**
 
 | Panel | What it shows |

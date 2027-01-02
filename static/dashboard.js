@@ -122,6 +122,28 @@ function applyStripTile(node, tile) {
   node.removeAttribute("aria-busy");
   node.textContent = tile.text;
 }
+// Open alerts and incidents beside their menu buttons, one badge per colour. A colour with nothing open has none.
+const NAV_BADGES = [
+  { tone: "red", severities: ["critical", "high"], label: "critical or high" },
+  { tone: "yellow", severities: ["medium"], label: "medium" },
+  { tone: "blue", severities: ["low", "info"], label: "low or info" },
+];
+function navBadges(bySeverity) {
+  return NAV_BADGES.map(({ tone, severities, label }) => ({
+    tone, label, count: severities.reduce((sum, s) => sum + (bySeverity?.[s] || 0), 0),
+  })).filter((badge) => badge.count > 0);
+}
+// CSS draws the number from data-n, so the button's text stays its name (the router and tab bar read it).
+function applyNavBadges(button, name, bySeverity) {
+  if (!button) return;
+  const badges = navBadges(bySeverity);
+  button.querySelector(".nav-counts")?.remove();
+  if (!badges.length) { button.removeAttribute("aria-label"); return; }
+  button.setAttribute("aria-label", `${name}, open: ${badges.map((b) => `${b.count} ${b.label}`).join(", ")}`);
+  button.append(el("span", { class: "nav-counts", "aria-hidden": "true" }, ...badges.map((b) =>
+    el("span", { class: `nav-count nav-count-${b.tone}`, "data-n": b.count > 999 ? "999+" : String(b.count),
+      title: `${b.count} open, ${b.label}` }))));
+}
 const sevOf = (s) => (SEV_RANK[s] !== undefined ? s : "info");
 const maxSev = (a, b) => (SEV_RANK[sevOf(a)] >= SEV_RANK[sevOf(b)] ? sevOf(a) : sevOf(b));
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
@@ -561,6 +583,9 @@ const Live = {
     applyStripTile($("#k-crit"), tiles.critical);
     $("#k-crit").parentElement.classList.toggle("hot", !!tiles.critical.hot);
     applyStripTile($("#k-events"), tiles.stored);
+    const open = d?.open_by_severity;
+    applyNavBadges($('#nav button[data-view="incidents"]'), "Incidents", open?.incidents);
+    applyNavBadges($('#nav button[data-view="alerts"]'), "Alerts", open?.alerts);
     applyStripTile($("#k-inc"), stripIncidentTile(this.incidents));
     $("#k-epm").textContent = fmtN(this.rollingEpm());
     this.renderSpark();

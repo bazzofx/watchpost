@@ -606,6 +606,8 @@ An exception compares the program path, the whole argument list, uid, euid, auid
 - `runc` itself is still advised as Keep.
 - Patterns learned before this change keep their old reason until the server learns processes again.
 
+**Analyze with AI.** An admin can tick learned commands and have the local Ollama model rate, 0 to 100, how safely each can be excluded (`process_ai.py`, `POST /api/endpoints/process/analyze`). It uses the agent's model setting and `SIEM_OLLAMA_URL`. The browser sends only pattern ids; the server sends the model the stored command (secrets redacted), its context, the built-in advice and the titles of the server's alerts. The answer is advice: nothing is approved, and nothing is saved.
+
 **Removing what was learned.** An admin can remove chosen commands, a behaviour group or everything learned on a server (`POST /api/endpoints/process/remove`), also while learning. Events and exceptions are not touched, approved commands stay, and a removed command is learned again if it runs during a learning period. The action is in the audit log.
 
 **Advice.** Each pattern is tagged **Keep**, **Review** or **Candidate** from `watchpost/process_recommendations.json` (`recommendations.py`). Keep wins over Review, which wins over Candidate; an unlisted program is Review. Names are matched on the program and on the name it was called by, without version numbers. **No advice is enforced**: an admin can exclude any command.

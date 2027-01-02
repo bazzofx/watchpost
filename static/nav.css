@@ -112,3 +112,12 @@
 #nav button { min-height: 44px; }
 #nav button.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 #nav button:focus-visible { outline-offset: -2px; }
+
+/* Open alert and incident counts, to the right of their menu buttons. */
+.nav-counts { display: inline-flex; gap: 4px; margin-left: auto; }
+.nav-count { min-width: 20px; padding: 0 5px; border-radius: 999px; border: 1px solid rgb(var(--tone) / .4);
+  background: rgb(var(--tone) / .14); color: rgb(var(--tone)); font: 700 11px/17px var(--mono); text-align: center; }
+.nav-count::before { content: attr(data-n); }
+.nav-count-red { --tone: 255 107 125; }
+.nav-count-yellow { --tone: 245 208 84; }
+.nav-count-blue { --tone: 125 185 255; }

@@ -925,6 +925,11 @@ def dashboard(conn):
         "alerts_critical_open": one("SELECT COUNT(*) FROM alerts WHERE status != 'resolved'"
                                     " AND severity = 'critical'"),
         "alerts_total": one("SELECT COUNT(*) FROM alerts"),
+        # The menu's count badges: not resolved, per severity. Counted here, not from a capped list.
+        "open_by_severity": {
+            table: {r["severity"]: r["n"] for r in conn.execute(
+                f"SELECT severity, COUNT(*) AS n FROM {table} WHERE status != 'resolved' GROUP BY severity")}
+            for table in ("alerts", "incidents")},
         "events_per_minute": epm,
         "alert_timeline": _alert_timeline(conn),
         "attackers": attackers,
