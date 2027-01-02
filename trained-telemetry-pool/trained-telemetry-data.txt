@@ -1,0 +1,265 @@
+/usr/lib/sysstat/sadc -F -L -S DISK 1 1 /var/log/sysstat â entry 5; AI 100%
+/usr/bin/dpkg --print-foreign-architectures â entry 26, 101; AI 100%
+dirname /snap/firmware-updater/293/gpu-2404/bin/gpu-2404-provider-wrapper â entry 30, 31; AI 100%
+/usr/bin/nice /usr/bin/ionice -c3 /usr/lib/update-notifier/apt-check â entry 62; AI 100%
+/usr/bin/ionice -c3 /usr/lib/update-notifier/apt-check â entry 63; AI 100%
+fuser /var/lib/dpkg/lock â entry 64; AI 100%
+fuser /var/cache/apt/archives/lock â entry 65; AI 100%
+fuser /var/lib/apt/lists/lock â entry 66; AI 100%
+xdg-user-dirs-update â entry 96; AI 100%
+systemctl show --property=Id,ActiveState,UnitFileState,Type,Names,NeedDaemonReload snap.mesa-2404.component-monitor.service â entry 33; AI 100%
+systemctl --user --global is-enabled snap.snap-store.packagekit-session-installer.service â entry 34; AI 100%
+systemctl --user --global is-enabled snap.snapd-desktop-integration.snapd-desktop-integration.service â entry 35; AI 100%
+systemctl show --property=Id,ActiveState,UnitFileState,Type,Names,NeedDaemonReload snap.chromium.daemon.service â entry 36; AI 100%
+systemctl --user --global is-enabled snap.firmware-updater.firmware-notifier.service snap.firmware-updater.firmware-notifier.timer â entry 37; AI 100%
+systemctl --user --global is-enabled snap.firmware-updater.firmware-updater-app.service â entry 38; AI 100%
+systemctl show --property=Id,ActiveState,UnitFileState,Type,Names,NeedDaemonReload snap.mesa-2604.component-monitor.service â entry 39; AI 100%
+systemctl show --property=Id,ActiveState,UnitFileState,Type,Names,NeedDaemonReload snap.cups.cups-browsed.service â entry 40; AI 100%
+systemctl show --property=Id,ActiveState,UnitFileState,Type,Names,NeedDaemonReload snap.cups.cupsd.service â entry 41; AI 100%
+/snap/snapd/28332/usr/lib/snapd/snap-seccomp version-info â entry 80, 90, 291; AI 100%
+grep -qs ^\s*confinement:\s*classic\s* /snap/firmware-updater/293/meta/snap.yaml â entry 83, 93; AI 100%
+snapctl is-connected gnome-46-2404 â entry 84, 94; AI 100%
+snapctl is-connected gsettings â entry 85, 95; AI 100%
+/usr/bin/getent passwd snapd-range-524288-root â entry 292; AI 100%
+/usr/bin/getent group snapd-range-524288-root â entry 293; AI 100%
+/usr/bin/getent passwd snap_daemon â entry 294; AI 100%
+/usr/bin/getent group snap_daemon â entry 295; AI 100%
+dpkg-query -s ufw â entry 60; AI 100%
+systemctl show chrony.service â entry 68; AI 100%
+dpkg -s ufw â entry 72; AI 100%
+dpkg-query --status -- ufw â entry 73; AI 100%
+dpkg-query -s apparmor â entry 116; AI 100%
+dpkg-query -s apparmor-utils â entry 117; AI 100%
+dpkg-query -s prelink â entry 121; AI 100%
+systemctl is-enabled apport.service â entry 122; AI 100%
+dpkg-query -s gdm3 â entry 126; AI 100%
+dpkg-query -s autofs â entry 127; AI 100%
+dpkg-query -s avahi-daemon â entry 128; AI 100%
+systemctl show avahi-daemon.socket avahi-daemon.service â entry 129; AI 100%
+dpkg-query -s isc-dhcp-server â entry 130; AI 100%
+dpkg-query -s bind9 â entry 131; AI 100%
+dpkg-query -s dnsmasq â entry 132; AI 100%
+dpkg-query -s vsftpd â entry 133; AI 100%
+dpkg-query -s slapd â entry 134; AI 100%
+dpkg-query -s dovecot-imapd dovecot-pop3d â entry 135; AI 100%
+dpkg-query -s nfs-kernel-server â entry 136; AI 100%
+dpkg-query -s ypserv â entry 137; AI 100%
+systemctl show ypserv.service â entry 138; AI 100%
+dpkg-query -s cups â entry 139; AI 100%
+dpkg-query -s rpcbind â entry 140; AI 100%
+dpkg-query -s rsync â entry 141; AI 100%
+systemctl show rsync.service â entry 142; AI 100%
+dpkg-query -s samba â entry 143; AI 100%
+dpkg-query -s snmpd â entry 144; AI 100%
+dpkg-query -s tftpd-hpa â entry 145; AI 100%
+dpkg-query -s squid â entry 146; AI 100%
+dpkg-query -s apache2 nginx â entry 147; AI 100%
+systemctl show apache2.socket apache2.service nginx.service â entry 148; AI 100%
+dpkg-query -s xinetd â entry 149; AI 100%
+dpkg-query -s xserver-common â entry 150; AI 100%
+dpkg-query -s nis â entry 152; AI 100%
+dpkg-query -s rsh-client â entry 153; AI 100%
+dpkg-query -s talk â entry 154; AI 100%
+dpkg-query -s telnet inetutils-telnet â entry 155; AI 100%
+dpkg-query -s ldap-utils â entry 156; AI 100%
+dpkg-query -s ftp tnftp â entry 157; AI 100%
+systemctl show systemd-timesyncd.service â entry 158; AI 100%
+systemctl is-enabled systemd-timesyncd.service â entry 159; AI 100%
+systemctl is-active systemd-timesyncd.service â entry 160; AI 100%
+dpkg-query -s bluez â entry 169; AI 100%
+systemctl is-active bluetooth.service â entry 170; AI 100%
+dpkg-query -s iptables-persistent â entry 187; AI 100%
+dpkg -s nftables â entry 189; AI 100%
+dpkg-query --status -- nftables â entry 190; AI 100%
+dpkg-query -W -f='${binary:Package}t${Status}t${db:Status-Status}n' ufw â entry 191; AI 100%
+dpkg -s iptables â entry 193; AI 100%
+dpkg-query --status -- iptables â entry 194; AI 100%
+dpkg -s iptables-persistent â entry 195; AI 100%
+dpkg-query --status -- iptables-persistent â entry 196; AI 100%
+dpkg-query -s nftables â entry 197; AI 100%
+dpkg -s sudo â entry 205; AI 100%
+dpkg-query --status -- sudo â entry 206; AI 100%
+dpkg-query -s libpam-runtime â entry 207; AI 100%
+dpkg -s libpam-modules â entry 208; AI 100%
+dpkg-query --status -- libpam-modules â entry 209; AI 100%
+dpkg -s libpam-pwquality â entry 210; AI 100%
+dpkg-query --status -- libpam-pwquality â entry 211; AI 100%
+dpkg-query -s systemd-journal-remote â entry 216; AI 100%
+dpkg-query -s rsyslog â entry 220; AI 100%
+dpkg-query -s auditd â entry 225; AI 100%
+dpkg-query -s audispd-plugins â entry 226; AI 100%
+dpkg-query -s aide â entry 244; AI 100%
+findmnt --kernel /var/tmp â entry 45; AI 100%
+sysctl net.ipv4.ip_forward â entry 48; AI 100%
+sysctl net.ipv6.conf.all.forwarding â entry 49; AI 100%
+findmnt -kn /tmp â entry 56; AI 100%
+findmnt -kn /dev/shm â entry 57; AI 100%
+findmnt -kn /home â entry 58; AI 100%
+findmnt --kernel /var â entry 59; AI 100%
+sysctl net.ipv6.conf.default.forwarding â entry 61; AI 100%
+findmnt --kernel /tmp â entry 114; AI 100%
+findmnt --kernel /dev/shm â entry 115; AI 100%
+sysctl kernel.randomize_va_space â entry 119; AI 100%
+sysctl fs.suid_dumpable â entry 120; AI 100%
+stat /etc/motd â entry 123; AI 100%
+stat /etc/issue â entry 124; AI 100%
+stat /etc/issue.net â entry 125; AI 100%
+nmcli radio wifi â entry 168; AI 100%
+sysctl net.ipv4.conf.all.send_redirects â entry 171; AI 100%
+sysctl net.ipv4.icmp_ignore_bogus_error_responses â entry 172; AI 100%
+sysctl net.ipv4.icmp_echo_ignore_broadcasts â entry 173; AI 100%
+sysctl net.ipv4.conf.all.accept_redirects â entry 174; AI 100%
+sysctl net.ipv4.conf.default.accept_redirects â entry 175; AI 100%
+sysctl net.ipv6.conf.all.accept_redirects â entry 176; AI 100%
+sysctl net.ipv6.conf.default.accept_redirects â entry 177; AI 100%
+sysctl net.ipv4.conf.all.secure_redirects â entry 178; AI 100%
+sysctl net.ipv4.conf.all.rp_filter â entry 179; AI 100%
+sysctl net.ipv4.conf.all.accept_source_route â entry 180; AI 100%
+sysctl net.ipv4.conf.default.accept_source_route â entry 181; AI 100%
+sysctl net.ipv4.conf.all.log_martians â entry 182; AI 100%
+sysctl net.ipv4.tcp_syncookies â entry 183; AI 100%
+sysctl net.ipv6.conf.all.accept_ra â entry 184; AI 100%
+sort -k 4 -g â entry 3; AI 100%
+grep ^tcp â entry 24; AI 100%
+sort â entry 51; AI 100%
+uniq -dc â entry 52; AI 100%
+wc -l â entry 53; AI 100%
+grep ^udp â entry 54; AI 100%
+md5sum â entry 55; AI 100%
+grep -cvE ^root â entry 74; AI 100%
+grep "[^0-9]53 " â entry 76; AI 100%
+grep -cE ^ActiveState=active â entry 185; AI 100%
+grep -cE ^LoadState=loaded â entry 186; AI 100%
+grep \.rules$ â entry 231; AI 100%
+grep -cvE ^(000|040|200|400|600|240|440|640) â entry 235; AI 100%
+grep "[^0-9]22 " â entry 260; AI 100%
+grep "[^0-9]80 " â entry 262; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:631$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 263; AI 100%
+grep "[^0-9]631 " â entry 264; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:37226$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 265; AI 100%
+grep "[^0-9]37226 " â entry 266; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:40580$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 267; AI 100%
+grep "[^0-9]40580 " â entry 268; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:40706$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 269; AI 100%
+grep "[^0-9]40706 " â entry 270; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:40762$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 271; AI 100%
+grep "[^0-9]40762 " â entry 272; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:41886$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 273; AI 100%
+grep "[^0-9]41886 " â entry 274; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:42386$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 275; AI 100%
+grep "[^0-9]42386 " â entry 276; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:47114$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 277; AI 100%
+grep "[^0-9]68 " â entry 286; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:5353$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 287; AI 100%
+grep "[^0-9]5353 " â entry 288; AI 100%
+awk "/^FAIL$/ {e = 1} NF > 1 && $(NF-1) ~ /:41681$/ {f = 1} END {exit (e || NR < 2) ? 2 : !f}" â entry 289; AI 100%
+grep "[^0-9]41681 " â entry 290; AI 100%
+last -n 20 â entry 1; AI 100%
+netstat -tulpn â entry 2; AI 100%
+netstat -an â entry 6; AI 100%
+ss -an --tcp â entry 23; AI 100%
+apparmor_status â entry 25; AI 100%
+/usr/bin/getent passwd 1000 â entry 27; AI 100%
+/usr/bin/getent passwd 1001 â entry 28; AI 100%
+ss -an --udp â entry 42; AI 100%
+ss -lntu â entry 151; AI 100%
+ps -ef â entry 161; AI 100%
+cut -f3 -d: /etc/passwd â entry 253; AI 100%
+cut -f3 -d: /etc/group â entry 254; AI 100%
+cut -f1 -d: /etc/passwd â entry 255; AI 100%
+cut -f1 -d: /etc/group â entry 256; AI 100%
+/bin/ps -e -o pid= â entry 257; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 55 --log-level info --log-target journal-or-kmsg â entry 4; AI 100%
+/usr/lib/systemd/system-environment-generators/snapd-env-generator â entry 7; AI 100%
+/usr/lib/systemd/system-generators/netplan /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 8; AI 100%
+/usr/lib/systemd/system-generators/sshd-socket-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 9; AI 100%
+/usr/lib/systemd/system-generators/systemd-cryptsetup-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 10; AI 100%
+/usr/lib/systemd/system-generators/snapd-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 11; AI 100%
+mkdir -p /run/systemd/generator/openvpn.service.wants â entry 12; AI 100%
+/usr/lib/systemd/system-generators/systemd-debug-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 13; AI 100%
+/usr/lib/systemd/system-generators/systemd-fstab-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 14; AI 100%
+/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 15; AI 100%
+/usr/lib/systemd/system-generators/systemd-getty-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 16; AI 100%
+/usr/lib/systemd/system-generators/systemd-integritysetup-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 17; AI 100%
+/usr/lib/systemd/system-generators/systemd-rc-local-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 18; AI 100%
+/usr/lib/systemd/system-generators/systemd-run-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 19; AI 100%
+/usr/lib/systemd/system-generators/systemd-system-update-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 20; AI 100%
+/usr/lib/systemd/system-generators/systemd-sysv-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 21; AI 100%
+/usr/lib/systemd/system-generators/systemd-veritysetup-generator /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late â entry 22; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 54 --log-level info --log-target journal-or-kmsg â entry 29; AI 100%
+/usr/sbin/anacron -d -q -s â entry 32; AI 100%
+run-parts --report /etc/cron.hourly â entry 44; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 91 --log-level info --log-target journal-or-kmsg â entry 67; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 141 --log-level info --log-target auto â entry 77; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 62 --log-level info --log-target auto â entry 87; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 97 --log-level info --log-target journal-or-kmsg â entry 98; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 92 --log-level info --log-target journal-or-kmsg â entry 102; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 65 --log-level info --log-target journal-or-kmsg â entry 112; AI 100%
+/usr/lib/systemd/systemd-executor --deserialize 19 --log-level info --log-target journal-or-kmsg â entry 113; AI 100%
+/usr/bin/fwupdmgr refresh â entry 43; AI 100%
+/usr/bin/snap run --timer=00:00-24:00/8 firmware-updater.firmware-notifier â entry 78, 88; AI 100%
+/snap/snapd/current/usr/bin/snap run --timer=00:00-24:00/8 firmware-updater.firmware-notifier â entry 79, 89; AI 100%
+/snap/snapd/28332/usr/lib/snapd/snap-confine --base core24 snap.firmware-updater.firmware-notifier /usr/lib/snapd/snap-exec firmware-updater.firmware-notifier â entry 81, 91; AI 100%
+/usr/lib/snapd/snap-exec firmware-updater.firmware-notifier â entry 82, 92; AI 100%
+/snap/firmware-updater/293/bin/firmware-notifier â entry 86, 97; AI 100%
+/usr/libexec/nm-dispatcher â entry 99; AI 100%
+/usr/libexec/packagekitd â entry 100; AI 100%
+ipset add watchpost_internal 169.254.0.0/16 -exist â entry 110; AI 100%
+ipset add watchpost_internal 224.0.0.0/4 -exist â entry 111; AI 100%
+findmnt --kernel /var/log â entry 46; AI 100%
+findmnt --kernel /var/log/audit â entry 47; AI 100%
+systemctl show rsyslog.service â entry 50; AI 100%
+systemctl show cron.service â entry 69; AI 100%
+systemctl show ufw.service nftables.service iptables.service â entry 70; AI 100%
+systemctl is-enabled ufw.service â entry 71; AI 100%
+systemctl is-active ufw â entry 188; AI 100%
+systemctl is-enabled nftables â entry 192; AI 100%
+systemctl is-enabled systemd-journald.service â entry 214; AI 100%
+systemctl is-active systemd-journald.service â entry 215; AI 100%
+systemctl is-enabled systemd-journal-remote.socket systemd-journal-remote.service â entry 218; AI 100%
+systemctl is-active systemd-journal-remote.socket systemd-journal-remote.service â entry 219; AI 100%
+systemctl is-enabled rsyslog â entry 221; AI 100%
+systemctl is-active rsyslog.service â entry 222; AI 100%
+systemctl show systemd-journald.service â entry 223; AI 100%
+systemctl is-enabled auditd â entry 227; AI 100%
+systemctl is-active auditd â entry 228; AI 100%
+systemctl show dailyaidecheck.service â entry 245; AI 100%
+stat -c %a /boot/grub/grub.cfg â entry 118; AI 100%
+stat /etc/crontab â entry 162; AI 100%
+stat /etc/cron.hourly/ â entry 163; AI 100%
+stat /etc/cron.daily/ â entry 164; AI 100%
+stat /etc/cron.weekly/ â entry 165; AI 100%
+stat /etc/cron.monthly/ â entry 166; AI 100%
+stat /etc/cron.d/ â entry 167; AI 100%
+stat /etc/ssh/sshd_config â entry 198; AI 100%
+stat /etc/ssh/ssh_host_rsa_key â entry 199; AI 100%
+stat /etc/ssh/ssh_host_ecdsa_key â entry 200; AI 100%
+stat /etc/ssh/ssh_host_ed25519_key â entry 201; AI 100%
+stat /etc/ssh/ssh_host_rsa_key.pub â entry 202; AI 100%
+stat /etc/ssh/ssh_host_ecdsa_key.pub â entry 203; AI 100%
+stat /etc/ssh/ssh_host_ed25519_key.pub â entry 204; AI 100%
+cat /etc/security/pwquality.conf /etc/security/pwquality.conf.d/*.conf â entry 212; AI 100%
+cat /etc/bashrc /etc/profile /etc/profile.d/01-locale-fix.sh /etc/profile.d/Z99-cloud-locale-test.sh /etc/profile.d/Z99-cloudinit-warnings.sh /etc/profile.d/apps-bin-path.sh /etc/profile.d/bash_completion.sh /etc/profile.d/cedilla-portuguese.sh /etc/profile.d/debuginfod.sh /etc/profile.d/gawk.sh /etc/profile.d/gnome-session_gnomerc.sh /etc/profile.d/im-config_wayland.sh /etc/profile.d/vte-2.91.sh /etc/profile.d/xdg_dirs_desktop_session.sh â entry 213; AI 100%
+find /var/log -type f -ls â entry 224; AI 100%
+awk "\nBEGIN {\n minus_e = \"\";\n minus_D = \"\";\n minus_f = \"\";\n minus_b = \"\";\n rest = 0;\n} {\n sub(/\\r$/, \"\");\n if (length($0) < 1) { next; }\n if (match($0, \"^\\\\s*#\")) { next; }\n if (match($0, \"^\\\\s*-e\")) { minus_e = $0; next; }\n if (match($0, \"^\\\\s*-D\\\\s*$\")) { minus_D = $0; next; }\n if (match($0, \"^\\\\s*-f\")) { minus_f = $0; next; }\n if (match($0, \"^\\\\s*-b\")) { minus_b = $0; next; }\n rules[rest++] = $0;\n}\nEND {\n printf \"%s\\n%s\\n%s\\n\", minus_D, minus_b, minus_f;\n for (i = 0; i < rest; i++) { printf \"%s\\n\", rules[i]; }\n printf \"%s\\n\", minus_e;\n}" â entry 229; AI 100%
+/bin/ls -1v /etc/audit/rules.d â entry 230; AI 100%
+cat /etc/audit/rules.d/99-watchpost.rules â entry 232; AI 100%
+cat /etc/audit/rules.d/audit.rules â entry 233; AI 100%
+find /etc/audit/ -type f ( -name *.conf -o -name *.rules ) -exec stat -Lc %a {} + â entry 234; AI 100%
+stat -Lc %a /etc/audit/audit-stop.rules /etc/audit/rules.d/99-watchpost.rules /etc/audit/rules.d/audit.rules /etc/audit/audit.rules /etc/audit/plugins.d/af_unix.conf /etc/audit/plugins.d/syslog.conf /etc/audit/auditd.conf â entry 236; AI 100%
+find /etc/audit/ -type f ( -name *.conf -o -name *.rules ) -exec stat -Lc %U {} + â entry 237; AI 100%
+stat -Lc %U /etc/audit/audit-stop.rules /etc/audit/rules.d/99-watchpost.rules /etc/audit/rules.d/audit.rules /etc/audit/audit.rules /etc/audit/plugins.d/af_unix.conf /etc/audit/plugins.d/syslog.conf /etc/audit/auditd.conf â entry 238; AI 100%
+find /etc/audit/ -type f ( -name *.conf -o -name *.rules ) -exec stat -Lc %G {} + â entry 239; AI 100%
+stat -Lc %G /etc/audit/audit-stop.rules /etc/audit/rules.d/99-watchpost.rules /etc/audit/rules.d/audit.rules /etc/audit/audit.rules /etc/audit/plugins.d/af_unix.conf /etc/audit/plugins.d/syslog.conf /etc/audit/auditd.conf â entry 240; AI 100%
+stat -c "%n %a" /sbin/auditctl /sbin/aureport /sbin/ausearch /sbin/autrace /sbin/auditd /sbin/augenrules â entry 241; AI 100%
+stat -Lc %U /sbin/auditctl /sbin/aureport /sbin/ausearch /sbin/autrace /sbin/auditd /sbin/augenrules â entry 242; AI 100%
+stat -Lc %G /sbin/auditctl /sbin/aureport /sbin/ausearch /sbin/autrace /sbin/auditd /sbin/augenrules â entry 243; AI 100%
+stat /etc/passwd â entry 246; AI 100%
+stat /etc/passwd- â entry 247; AI 100%
+stat /etc/group â entry 248; AI 100%
+stat /etc/group- â entry 249; AI 100%
+stat /etc/shells â entry 250; AI 100%
+stat -c "%a %U %G" /etc/security/opasswd â entry 251; AI 100%
+stat -c "%a %U %G" /etc/security/opasswd.old â entry 252; AI 100%
+The exact AWK port predicates have equivalent control flow regardless of port number; the differing 0% and 100%
+All Watchpost egress IP-set additions are kept, regardless of whether AI scored them 0% or 100%

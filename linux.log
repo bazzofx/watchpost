@@ -1,1 +1,2167 @@
-.....................E.
+.....................E.............................................................................................[aggregation] FileExistsError: [Errno 17] File exists: '/tmp/tmp1eq9vpzh/aggregated'
+.....EEEEEEEEE..................EEE....................[api] OperationalError: no such table: alert_notes
+................................clear_logs.py failed: Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/scripts/clear_logs.py", line 122, in <module>
+    main()
+  File "/mnt/c/_web_apps_2025/watchpost/scripts/clear_logs.py", line 65, in main
+    names = tables(conn)
+            ^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/scripts/clear_logs.py", line 29, in tables
+    return [r[0] for r in conn.execute(
+                          ^^^^^^^^^^^^^
+sqlite3.OperationalError: locking protocol
+F....Noise Lab warm-up failed: RuntimeError('boom')
+.....................................................................................................................................................................................................................................................2027-01-02T15:23:51 cloudtrail-collector: sent 2 event(s), accepted 2, rejected 0
+2027-01-02T15:23:52 cloudtrail-collector: sent 1 event(s), accepted 1, rejected 0
+2027-01-02T15:23:52 cloudtrail-collector: own account us-east-1: 1 new event(s)
+.2027-01-02T15:23:54 cloudtrail-collector: sent 1 event(s), accepted 1, rejected 0
+2027-01-02T15:23:54 cloudtrail-collector: arn:aws:iam::111111111111:role/WatchpostReadOnly us-east-1: 1 new event(s)
+2027-01-02T15:23:54 cloudtrail-collector: sent 1 event(s), accepted 1, rejected 0
+2027-01-02T15:23:54 cloudtrail-collector: arn:aws:iam::111111111111:role/WatchpostReadOnly eu-west-1: 1 new event(s)
+2027-01-02T15:23:54 cloudtrail-collector: sent 1 event(s), accepted 1, rejected 0
+2027-01-02T15:23:54 cloudtrail-collector: arn:aws:iam::222222222222:role/WatchpostReadOnly us-east-1: 1 new event(s)
+2027-01-02T15:23:54 cloudtrail-collector: sent 1 event(s), accepted 1, rejected 0
+2027-01-02T15:23:54 cloudtrail-collector: arn:aws:iam::222222222222:role/WatchpostReadOnly eu-west-1: 1 new event(s)
+..2027-01-02T15:24:00 cloudtrail-collector: sent 3 event(s), accepted 3, rejected 0
+2027-01-02T15:24:00 cloudtrail-collector: own account us-east-1: 3 new event(s)
+2027-01-02T15:24:01 cloudtrail-collector: sent 1 event(s), accepted 1, rejected 0
+2027-01-02T15:24:01 cloudtrail-collector: own account us-east-1: 1 new event(s)
+.2027-01-02T15:24:04 cloudtrail-collector: own account us-east-1: ThrottlingException (HTTP 400): scripted failure; retrying in 0.8s
+2027-01-02T15:24:04 cloudtrail-collector: own account us-east-1: InternalFailure (HTTP 500): scripted failure; retrying in 1.4s
+2027-01-02T15:24:04 cloudtrail-collector: sent 1 event(s), accepted 1, rejected 0
+2027-01-02T15:24:04 cloudtrail-collector: own account us-east-1: 1 new event(s)
+................EEEEEEEE................[correlation] RuntimeError: boom
+................................................EEEE..........EEEE....E...................................................................FFFFFFF......[stream] RuntimeError: stream down
+...........................................EEEEE........................................................................................EEEE.........................................................................................................EEEEEEE...............................................................................[api] RuntimeError: boom
+.......................................................................................E...........E......................................................................................................EEEEEEE...........................EE..E.E............E...........EEEEEEEEEEEEEEEE...........................................2027-01-02T15:31:10 shipper: /tmp/tmpevp6o15h/auth.log: sent 2 line(s), accepted 2, rejected 0
+2027-01-02T15:31:10 shipper: done: 2 line(s) processed, 0 batch(es) skipped
+.2027-01-02T15:31:13 shipper: /tmp/tmpl9f1kdvf/access.log: sent 2 line(s), accepted 2, rejected 0
+2027-01-02T15:31:13 shipper: done: 2 line(s) processed, 0 batch(es) skipped
+2027-01-02T15:31:14 shipper: /tmp/tmpl9f1kdvf/access.log: sent 2 line(s), accepted 2, rejected 0
+2027-01-02T15:31:14 shipper: done: 2 line(s) processed, 0 batch(es) skipped
+.2027-01-02T15:31:15 shipper: /tmp/tmpeiitbsxl/auth.log: HTTP 503; retrying in 0.9s
+2027-01-02T15:31:15 shipper: /tmp/tmpeiitbsxl/auth.log: HTTP 500; retrying in 1.1s
+2027-01-02T15:31:15 shipper: /tmp/tmpeiitbsxl/auth.log: sent 2 line(s), accepted 2, rejected 0
+.2027-01-02T15:31:15 shipper: /tmp/tmpni_1_4g7/auth.log: sent 3 line(s), accepted 3, rejected 0
+2027-01-02T15:31:15 shipper: /tmp/tmpni_1_4g7/auth.log: sent 3 line(s), accepted 3, rejected 0
+2027-01-02T15:31:15 shipper: /tmp/tmpni_1_4g7/auth.log: sent 1 line(s), accepted 1, rejected 0
+..2027-01-02T15:31:16 shipper: /tmp/tmp2onp3usi/auth.log: sent 1 line(s), accepted 1, rejected 0
+2027-01-02T15:31:16 shipper: /tmp/tmp2onp3usi/auth.log: sent 2 line(s), accepted 2, rejected 0
+2027-01-02T15:31:16 shipper: /tmp/tmp2onp3usi/auth.log: sent 1 line(s), accepted 1, rejected 0
+.2027-01-02T15:31:17 shipper: /tmp/tmp9ka8d5qf/auth.log: sent 1 line(s), accepted 1, rejected 0
+2027-01-02T15:31:17 shipper: /tmp/tmp9ka8d5qf/auth.log: sent 1 line(s), accepted 1, rejected 0
+.2027-01-02T15:31:17 shipper: /tmp/tmpgra13j48/auth.log: server refused a batch of 1 line(s) (422: 1 record(s) rejected); skipping it
+2027-01-02T15:31:17 shipper: /tmp/tmpgra13j48/auth.log: sent 1 line(s), accepted 1, rejected 0
+.2027-01-02T15:31:18 shipper: /tmp/tmpbvgne8sj/auth.log: sent 1 line(s), accepted 1, rejected 0
+.2027-01-02T15:31:18 shipper: /tmp/tmp1r4xlb7l/auth.log: URLError: [Errno 111] Connection refused; retrying in 1.0s
+2027-01-02T15:31:18 shipper: /tmp/tmp1r4xlb7l/auth.log: URLError: [Errno 111] Connection refused; retrying in 1.1s
+.2027-01-02T15:31:18 shipper: /tmp/tmp_2d7r91j/auth.log: sent 1 line(s), accepted 1, rejected 0
+.2027-01-02T15:31:19 shipper: /tmp/tmpylppr68y/auth.log: sent 1 line(s), accepted 1, rejected 0
+.2027-01-02T15:31:19 shipper: /tmp/tmpqp06w_aw/auth.log: sent 3 line(s), accepted 3, rejected 0
+2027-01-02T15:31:19 shipper: /tmp/tmpqp06w_aw/auth.log: sent 2 line(s), accepted 2, rejected 0
+.2027-01-02T15:31:20 shipper: no ingest token: set $WATCHPOST_TOKEN or pass --token-file (tokens start with wp_)
+.....[syslog] could not bind 127.0.0.1:28470: OSError: [Errno 98] Address already in use
+..[syslog] invalid SIEM_SYSLOG_ALLOW entry: 'not-an-ip' does not appear to be an IPv4 or IPv6 network
+...................................[syslog] syslog TLS needs both SIEM_SYSLOG_TLS_CERT and SIEM_SYSLOG_TLS_KEY
+[syslog] syslog TLS needs both SIEM_SYSLOG_TLS_CERT and SIEM_SYSLOG_TLS_KEY
+[syslog] syslog TLS needs both SIEM_SYSLOG_TLS_CERT and SIEM_SYSLOG_TLS_KEY
+[syslog] cannot load the TLS certificate and key: FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmpnanmh9u7/missing.pem'
+[syslog] cannot load the TLS certificate and key: ValueError: the private key is passphrase-protected; Watchpost cannot ask for a passphrase, so it needs an unencrypted key file that only its own user can read
+[syslog] cannot load the TLS certificate and key: SSLError: [X509: KEY_VALUES_MISMATCH] key values mismatch (_ssl.c:3916)
+[syslog] cannot load the TLS client CA: SSLError: [X509: NO_CERTIFICATE_OR_CRL_FOUND] no certificate or crl found (_ssl.c:4146)
+[syslog] plaintext syslog is turned off and no TLS certificate is set, so there is nothing to listen on
+.....E...[syslog] plaintext syslog is turned off and no TLS certificate is set, so there is nothing to listen on
+[syslog] syslog TLS needs both SIEM_SYSLOG_TLS_CERT and SIEM_SYSLOG_TLS_KEY
+......[syslog] could not bind 127.0.0.1:28777: OSError: [Errno 98] Address already in use
+......................F......................................EEEE....................................EE...................................EEEE.E.......................................................[ingest] {"access_token": "[REDACTED]", "refresh_token": "[REDACTED]", "id_token": "[REDACTED]", "client_secret": "[REDACTED]", "private_key": "[REDACTED]", "session_id": "keep-hunter2value", "user": "alice"}
+[ingest] {"api-key": "[REDACTED]", "authorization": "[REDACTED]", "session": "[REDACTED]", "user": "alice"}
+.......................................................................................................................................................................................................................................EEEEEEE.EEEE...............................................................................................................................................EE...............................................................................................................................................................................................................................................................................................................................................................................................[stream] RuntimeError: stream down
+[stream] RuntimeError: stream down
+.......EEE......................................................................................................................................E..........................................................s.......................................[detection] RuleConfigError: unknown parameter(s) for password_spray: threshold. Known parameters: distinct_users, ignore_ips, ignore_users, window_seconds
+.[detection] RuleConfigError: threshold must be an integer between 2 and 10000 (got -5)
+.....[api] OperationalError: no such table: alert_notes
+.
+======================================================================
+ERROR: test_health_is_for_admins_and_adds_up_the_runs (tests.test_agent_api.AgentApiTests.test_health_is_for_admins_and_adds_up_the_runs)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_agent_api.py", line 144, in test_health_is_for_admins_and_adds_up_the_runs
+    self.assertGreater(data["machine"]["ram_total"], 0)
+  File "/usr/lib/python3.12/unittest/case.py", line 1267, in assertGreater
+    if not a > b:
+           ^^^^^
+TypeError: '>' not supported between instances of 'NoneType' and 'int'
+
+======================================================================
+ERROR: test_a_lifted_alert_names_both_severities (tests.test_alert_header.RaisedSeverityTests.test_a_lifted_alert_names_both_severities)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 47, in test_a_lifted_alert_names_both_severities
+    self.assertEqual(self.raised({"base_severity": "high", "severity": "critical"}),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_unraised_alert_stays_a_single_severity (tests.test_alert_header.RaisedSeverityTests.test_an_unraised_alert_stays_a_single_severity) (alert={'base_severity': 'high', 'severity': 'high'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 64, in test_an_unraised_alert_stays_a_single_severity
+    self.assertIsNone(self.raised(alert))
+                      ^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_unraised_alert_stays_a_single_severity (tests.test_alert_header.RaisedSeverityTests.test_an_unraised_alert_stays_a_single_severity) (alert={'base_severity': 'critical', 'severity': 'high'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 64, in test_an_unraised_alert_stays_a_single_severity
+    self.assertIsNone(self.raised(alert))
+                      ^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_unraised_alert_stays_a_single_severity (tests.test_alert_header.RaisedSeverityTests.test_an_unraised_alert_stays_a_single_severity) (alert={'severity': 'high'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 64, in test_an_unraised_alert_stays_a_single_severity
+    self.assertIsNone(self.raised(alert))
+                      ^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_unraised_alert_stays_a_single_severity (tests.test_alert_header.RaisedSeverityTests.test_an_unraised_alert_stays_a_single_severity) (alert={'base_severity': '', 'severity': 'high'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 64, in test_an_unraised_alert_stays_a_single_severity
+    self.assertIsNone(self.raised(alert))
+                      ^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_unraised_alert_stays_a_single_severity (tests.test_alert_header.RaisedSeverityTests.test_an_unraised_alert_stays_a_single_severity) (alert={'base_severity': 'severe', 'severity': 'high'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 64, in test_an_unraised_alert_stays_a_single_severity
+    self.assertIsNone(self.raised(alert))
+                      ^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_unraised_alert_stays_a_single_severity (tests.test_alert_header.RaisedSeverityTests.test_an_unraised_alert_stays_a_single_severity) (alert={'base_severity': 'medium', 'severity': 'urgent'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 64, in test_an_unraised_alert_stays_a_single_severity
+    self.assertIsNone(self.raised(alert))
+                      ^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_unraised_alert_stays_a_single_severity (tests.test_alert_header.RaisedSeverityTests.test_an_unraised_alert_stays_a_single_severity) (alert=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 64, in test_an_unraised_alert_stays_a_single_severity
+    self.assertIsNone(self.raised(alert))
+                      ^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_unraised_alert_stays_a_single_severity (tests.test_alert_header.RaisedSeverityTests.test_an_unraised_alert_stays_a_single_severity) (alert={})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 64, in test_an_unraised_alert_stays_a_single_severity
+    self.assertIsNone(self.raised(alert))
+                      ^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_header.py", line 39, in raised
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_first_visit_names_open_critical_and_high_and_can_reset (tests.test_alert_queue.AlertQueueLabelTests.test_a_first_visit_names_open_critical_and_high_and_can_reset)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_queue.py", line 101, in test_a_first_visit_names_open_critical_and_high_and_can_reset
+    shown = self.run_js({"saved": None})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_queue.py", line 93, in run_js
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_other_filters_stay_visible (tests.test_alert_queue.AlertQueueLabelTests.test_other_filters_stay_visible)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_queue.py", line 115, in test_other_filters_stay_visible
+    active = self.run_js({"saved": "status=open,investigating&severity=critical,high"})
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_queue.py", line 93, in run_js
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_reset_shows_every_alert_and_hides_the_button (tests.test_alert_queue.AlertQueueLabelTests.test_reset_shows_every_alert_and_hides_the_button)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_queue.py", line 109, in test_reset_shows_every_alert_and_hides_the_button
+    shown = self.run_js({"saved": "all"})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_alert_queue.py", line 93, in run_js
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_signed_in_count_names_open_critical_alerts (tests.test_console_title.ConsoleTitleTests.test_a_signed_in_count_names_open_critical_alerts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 49, in test_a_signed_in_count_names_open_critical_alerts
+    self.assertEqual(self.title(True, 2), "Watchpost · 2 critical")
+                     ^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 41, in title
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_sign_out_and_a_missing_count_use_the_public_title (tests.test_console_title.ConsoleTitleTests.test_sign_out_and_a_missing_count_use_the_public_title) (signed_in=False, count=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 64, in test_sign_out_and_a_missing_count_use_the_public_title
+    self.assertEqual(self.title(signed_in, count), PUBLIC)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 41, in title
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_sign_out_and_a_missing_count_use_the_public_title (tests.test_console_title.ConsoleTitleTests.test_sign_out_and_a_missing_count_use_the_public_title) (signed_in=False, count=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 64, in test_sign_out_and_a_missing_count_use_the_public_title
+    self.assertEqual(self.title(signed_in, count), PUBLIC)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 41, in title
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_sign_out_and_a_missing_count_use_the_public_title (tests.test_console_title.ConsoleTitleTests.test_sign_out_and_a_missing_count_use_the_public_title) (signed_in=None, count=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 64, in test_sign_out_and_a_missing_count_use_the_public_title
+    self.assertEqual(self.title(signed_in, count), PUBLIC)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 41, in title
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_sign_out_and_a_missing_count_use_the_public_title (tests.test_console_title.ConsoleTitleTests.test_sign_out_and_a_missing_count_use_the_public_title) (signed_in=True, count=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 64, in test_sign_out_and_a_missing_count_use_the_public_title
+    self.assertEqual(self.title(signed_in, count), PUBLIC)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 41, in title
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_sign_out_and_a_missing_count_use_the_public_title (tests.test_console_title.ConsoleTitleTests.test_sign_out_and_a_missing_count_use_the_public_title) (signed_in=True, count=-1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 64, in test_sign_out_and_a_missing_count_use_the_public_title
+    self.assertEqual(self.title(signed_in, count), PUBLIC)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 41, in title
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_sign_out_and_a_missing_count_use_the_public_title (tests.test_console_title.ConsoleTitleTests.test_sign_out_and_a_missing_count_use_the_public_title) (signed_in=True, count=1.5)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 64, in test_sign_out_and_a_missing_count_use_the_public_title
+    self.assertEqual(self.title(signed_in, count), PUBLIC)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 41, in title
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_sign_out_and_a_missing_count_use_the_public_title (tests.test_console_title.ConsoleTitleTests.test_sign_out_and_a_missing_count_use_the_public_title) (signed_in=True, count='2')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 64, in test_sign_out_and_a_missing_count_use_the_public_title
+    self.assertEqual(self.title(signed_in, count), PUBLIC)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_console_title.py", line 41, in title
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_chip_is_one_line_of_evidence_counts (tests.test_dashboard.CoverageChipTests.test_chip_is_one_line_of_evidence_counts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 567, in test_chip_is_one_line_of_evidence_counts
+    text = self.call(
+           ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 546, in call
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_counts_keep_mapped_and_disabled_out_of_the_gap (tests.test_dashboard.CoverageChipTests.test_counts_keep_mapped_and_disabled_out_of_the_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 553, in test_counts_keep_mapped_and_disabled_out_of_the_gap
+    counts = self.call(
+             ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 546, in call
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_label_waits_and_then_uses_the_counts (tests.test_dashboard.CoverageChipTests.test_label_waits_and_then_uses_the_counts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 584, in test_label_waits_and_then_uses_the_counts
+    self.assertEqual(self.call(names, "coverageChipLabel(input)", {"state": "loading"}), "coverage loading")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 546, in call
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_triage_and_telemetry_hide_the_matrix_and_full_does_not (tests.test_dashboard.CoverageChipTests.test_triage_and_telemetry_hide_the_matrix_and_full_does_not)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 577, in test_triage_and_telemetry_hide_the_matrix_and_full_does_not
+    self.assertTrue(self.call(["layoutHidesMatrix"], "layoutHidesMatrix(input)", triage))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 546, in call
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_disabled_and_unleveled_gap_keep_their_classes (tests.test_dashboard.HeatMatrixLevelTests.test_disabled_and_unleveled_gap_keep_their_classes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 388, in test_disabled_and_unleveled_gap_keep_their_classes
+    svg = self.svg([
+          ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 362, in svg
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_empty_tactic_stays_on_the_kill_chain (tests.test_dashboard.HeatMatrixLevelTests.test_empty_tactic_stays_on_the_kill_chain)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 409, in test_empty_tactic_stays_on_the_kill_chain
+    svg = self.svg([
+          ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 362, in svg
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_mapped_is_not_painted_as_a_gap (tests.test_dashboard.HeatMatrixLevelTests.test_mapped_is_not_painted_as_a_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 376, in test_mapped_is_not_painted_as_a_gap
+    svg = self.svg([{"name": "Initial Access", "short": "Init", "cells": [
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 362, in svg
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_rows_past_max_are_named_instead_of_dropped (tests.test_dashboard.HeatMatrixLevelTests.test_rows_past_max_are_named_instead_of_dropped)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 399, in test_rows_past_max_are_named_instead_of_dropped
+    clipped = self.svg([{"name": "Initial Access", "short": "Init", "cells": cells}], maxRows=4)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 362, in svg
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_geographic_axes_and_shortest_beams (tests.test_dashboard.OrbitGeometryTests.test_geographic_axes_and_shortest_beams)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_dashboard.py", line 489, in test_geographic_axes_and_shortest_beams
+    subprocess.run([shutil.which("node"), "--input-type=module", "-e", script],
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_any_stored_event_hides_the_empty_state (tests.test_empty_dashboard.EmptyDashboardTests.test_any_stored_event_hides_the_empty_state) (events_total=1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 79, in test_any_stored_event_hides_the_empty_state
+    self.assertIsNone(self.copy(events_total, "analyst"))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 43, in copy
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_any_stored_event_hides_the_empty_state (tests.test_empty_dashboard.EmptyDashboardTests.test_any_stored_event_hides_the_empty_state) (events_total=40)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 79, in test_any_stored_event_hides_the_empty_state
+    self.assertIsNone(self.copy(events_total, "analyst"))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 43, in copy
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_any_stored_event_hides_the_empty_state (tests.test_empty_dashboard.EmptyDashboardTests.test_any_stored_event_hides_the_empty_state) (events_total=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 79, in test_any_stored_event_hides_the_empty_state
+    self.assertIsNone(self.copy(events_total, "analyst"))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 43, in copy
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_any_stored_event_hides_the_empty_state (tests.test_empty_dashboard.EmptyDashboardTests.test_any_stored_event_hides_the_empty_state) (events_total='0')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 79, in test_any_stored_event_hides_the_empty_state
+    self.assertIsNone(self.copy(events_total, "analyst"))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 43, in copy
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_zero_events_offers_ingest_only_when_authorized (tests.test_empty_dashboard.EmptyDashboardTests.test_zero_events_offers_ingest_only_when_authorized)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 51, in test_zero_events_offers_ingest_only_when_authorized
+    copy = self.copy(0, "analyst")
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_empty_dashboard.py", line 43, in copy
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_series_is_an_empty_chart (tests.test_entity_days.AlertDayBarTests.test_a_missing_series_is_an_empty_chart)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_entity_days.py", line 152, in test_a_missing_series_is_an_empty_chart
+    model = self.bars(series)
+            ^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_entity_days.py", line 123, in bars
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_bars_scale_to_the_busiest_day_and_name_the_window (tests.test_entity_days.AlertDayBarTests.test_bars_scale_to_the_busiest_day_and_name_the_window)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_entity_days.py", line 130, in test_bars_scale_to_the_busiest_day_and_name_the_window
+    model = self.bars({"days": [
+            ^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_entity_days.py", line 123, in bars
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_older_alerts_outside_the_drawn_window_are_named (tests.test_entity_days.AlertDayBarTests.test_older_alerts_outside_the_drawn_window_are_named)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_entity_days.py", line 147, in test_older_alerts_outside_the_drawn_window_are_named
+    model = self.bars({"omitted": 2, "days": [{"day": "2026-09-15", "count": 1}]})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_entity_days.py", line 123, in bars
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_one_alert_on_one_day_uses_the_singular (tests.test_entity_days.AlertDayBarTests.test_one_alert_on_one_day_uses_the_singular)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_entity_days.py", line 142, in test_one_alert_on_one_day_uses_the_singular
+    model = self.bars({"days": [{"day": "2026-09-15", "count": 1}]})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_entity_days.py", line 123, in bars
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_live_stream_adds_no_feed_sentence (tests.test_feed_poll.FeedPollNoteTests.test_a_live_stream_adds_no_feed_sentence) (mode='live')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 52, in test_a_live_stream_adds_no_feed_sentence
+    self.assertEqual(self.note(mode), "")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 38, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_live_stream_adds_no_feed_sentence (tests.test_feed_poll.FeedPollNoteTests.test_a_live_stream_adds_no_feed_sentence) (mode='reconnecting')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 52, in test_a_live_stream_adds_no_feed_sentence
+    self.assertEqual(self.note(mode), "")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 38, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_live_stream_adds_no_feed_sentence (tests.test_feed_poll.FeedPollNoteTests.test_a_live_stream_adds_no_feed_sentence) (mode='off')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 52, in test_a_live_stream_adds_no_feed_sentence
+    self.assertEqual(self.note(mode), "")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 38, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_live_stream_adds_no_feed_sentence (tests.test_feed_poll.FeedPollNoteTests.test_a_live_stream_adds_no_feed_sentence) (mode='')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 52, in test_a_live_stream_adds_no_feed_sentence
+    self.assertEqual(self.note(mode), "")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 38, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_live_stream_adds_no_feed_sentence (tests.test_feed_poll.FeedPollNoteTests.test_a_live_stream_adds_no_feed_sentence) (mode=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 52, in test_a_live_stream_adds_no_feed_sentence
+    self.assertEqual(self.note(mode), "")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 38, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_live_stream_adds_no_feed_sentence (tests.test_feed_poll.FeedPollNoteTests.test_a_live_stream_adds_no_feed_sentence) (mode='POLL')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 52, in test_a_live_stream_adds_no_feed_sentence
+    self.assertEqual(self.note(mode), "")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 38, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_polling_names_the_three_second_interval (tests.test_feed_poll.FeedPollNoteTests.test_polling_names_the_three_second_interval)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 47, in test_polling_names_the_three_second_interval
+    self.assertEqual(self.note("poll"), "polling every 3s")
+                     ^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_feed_poll.py", line 38, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_server_sentence_is_trimmed_and_a_blank_one_is_dropped (tests.test_health_means.HealthMeansPageTests.test_a_server_sentence_is_trimmed_and_a_blank_one_is_dropped)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_health_means.py", line 125, in test_a_server_sentence_is_trimmed_and_a_blank_one_is_dropped
+    self.assertEqual(self.means({"means": sentence}), sentence)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_health_means.py", line 116, in means
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_sample_reads_this_machine (tests.test_host_health.HostHealthTest.test_sample_reads_this_machine)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_host_health.py", line 10, in test_sample_reads_this_machine
+    self.assertGreater(out["ram_total"], out["ram_used"])
+  File "/usr/lib/python3.12/unittest/case.py", line 1267, in assertGreater
+    if not a > b:
+           ^^^^^
+TypeError: '>' not supported between instances of 'NoneType' and 'NoneType'
+
+======================================================================
+ERROR: test_a_hit_and_a_partial_zero_add_no_sentence (tests.test_hunt_timechart_empty.TimechartEmptyNoteTests.test_a_hit_and_a_partial_zero_add_no_sentence)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 129, in test_a_hit_and_a_partial_zero_add_no_sentence
+    self.assertEqual(self.note(hit), "")
+                     ^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 105, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_query_or_span_stays_generic (tests.test_hunt_timechart_empty.TimechartEmptyNoteTests.test_a_missing_query_or_span_stays_generic) (data={'span': '1h', 'rows': []})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 144, in test_a_missing_query_or_span_stays_generic
+    self.assertEqual(self.note(data), "No matching events.")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 105, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_query_or_span_stays_generic (tests.test_hunt_timechart_empty.TimechartEmptyNoteTests.test_a_missing_query_or_span_stays_generic) (data={'query': '   ', 'span': '1h', 'rows': []})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 144, in test_a_missing_query_or_span_stays_generic
+    self.assertEqual(self.note(data), "No matching events.")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 105, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_query_or_span_stays_generic (tests.test_hunt_timechart_empty.TimechartEmptyNoteTests.test_a_missing_query_or_span_stays_generic) (data={'query': 'user:nobody | timechart span=1h', 'span': '2h', 'rows': []})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 144, in test_a_missing_query_or_span_stays_generic
+    self.assertEqual(self.note(data), "No matching events.")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 105, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_query_or_span_stays_generic (tests.test_hunt_timechart_empty.TimechartEmptyNoteTests.test_a_missing_query_or_span_stays_generic) (data={'query': 'user:nobody | timechart span=1h', 'rows': []})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 144, in test_a_missing_query_or_span_stays_generic
+    self.assertEqual(self.note(data), "No matching events.")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 105, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_query_or_span_stays_generic (tests.test_hunt_timechart_empty.TimechartEmptyNoteTests.test_a_missing_query_or_span_stays_generic) (data=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 144, in test_a_missing_query_or_span_stays_generic
+    self.assertEqual(self.note(data), "No matching events.")
+                     ^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 105, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_empty_result_names_the_query_and_the_bucket (tests.test_hunt_timechart_empty.TimechartEmptyNoteTests.test_an_empty_result_names_the_query_and_the_bucket)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 115, in test_an_empty_result_names_the_query_and_the_bucket
+    self.note({"query": query, "span": "1h", "rows": []}),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_hunt_timechart_empty.py", line 105, in note
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_missing_technique_leaves_tactic_tags_only (tests.test_incident_board.IncidentBoardTagTests.test_missing_technique_leaves_tactic_tags_only)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_board.py", line 115, in test_missing_technique_leaves_tactic_tags_only
+    self.assertEqual(self.tags(["Impact"], None), [{"kind": "tactic", "text": "Impact"}])
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_board.py", line 96, in tags
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_technique_id_sits_ahead_of_four_tactic_tags (tests.test_incident_board.IncidentBoardTagTests.test_technique_id_sits_ahead_of_four_tactic_tags)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_board.py", line 104, in test_technique_id_sits_ahead_of_four_tactic_tags
+    tags = self.tags(
+           ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_board.py", line 96, in tags
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_fired_stages_keep_their_technique_ids_and_the_rest_stay_empty (tests.test_incident_killchain.IncidentKillChainTests.test_fired_stages_keep_their_technique_ids_and_the_rest_stay_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_killchain.py", line 51, in test_fired_stages_keep_their_technique_ids_and_the_rest_stay_empty
+    chain = self.chain(tactics, {
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_killchain.py", line 39, in chain
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_unknown_stage_is_appended_and_an_empty_incident_is_all_quiet (tests.test_incident_killchain.IncidentKillChainTests.test_unknown_stage_is_appended_and_an_empty_incident_is_all_quiet)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_killchain.py", line 73, in test_unknown_stage_is_appended_and_an_empty_incident_is_all_quiet
+    extra = self.chain(tactics, {
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_killchain.py", line 39, in chain
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_server_sentence_is_shown_and_a_blank_one_falls_back (tests.test_incident_rule.CorrelationRulePageTests.test_a_server_sentence_is_shown_and_a_blank_one_falls_back)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_rule.py", line 102, in test_a_server_sentence_is_shown_and_a_blank_one_falls_back
+    self.assertEqual(self.rule({"correlation_rule": RULE}), RULE)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_rule.py", line 94, in rule
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_destination_is_marked_only_when_it_is_the_listed_end (tests.test_incident_workbench.AlertModelTests.test_a_destination_is_marked_only_when_it_is_the_listed_end)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 206, in test_a_destination_is_marked_only_when_it_is_the_listed_end
+    model = self.model(evidence, threat_matches=matches)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 185, in model
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_drawn_groups_are_capped_and_the_rest_counted (tests.test_incident_workbench.AlertModelTests.test_drawn_groups_are_capped_and_the_rest_counted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 226, in test_drawn_groups_are_capped_and_the_rest_counted
+    model = self.model([raw(n, dest_ip=f"198.51.100.{n}") for n in range(1, 10)])
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 185, in model
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_empty_evidence_draws_only_a_center (tests.test_incident_workbench.AlertModelTests.test_empty_evidence_draws_only_a_center)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 239, in test_empty_evidence_draws_only_a_center
+    model = self.model([])
+            ^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 185, in model
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_events_are_grouped_by_log_source_and_destination (tests.test_incident_workbench.AlertModelTests.test_events_are_grouped_by_log_source_and_destination)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 191, in test_events_are_grouped_by_log_source_and_destination
+    model = self.model([raw(1, dest_ip="38.17.125.28", dest_port=80),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 185, in model
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_evidence_without_a_destination_still_makes_a_step (tests.test_incident_workbench.AlertModelTests.test_evidence_without_a_destination_still_makes_a_step)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 232, in test_evidence_without_a_destination_still_makes_a_step
+    model = self.model([raw(1, source=None, event_type="file_access", src_ip=None)])
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 185, in model
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_nearby_destinations_leave_out_evidence_ones_and_stop_at_three (tests.test_incident_workbench.AlertModelTests.test_nearby_destinations_leave_out_evidence_ones_and_stop_at_three)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 217, in test_nearby_destinations_leave_out_evidence_ones_and_stop_at_three
+    model = self.model([raw(1, dest_ip="38.17.125.28", dest_port=80)], timeline=[
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 185, in model
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_hosts_own_address_is_merged_when_it_only_appears_as_that_hosts_egress (tests.test_incident_workbench.WorkbenchModelTests.test_a_hosts_own_address_is_merged_when_it_only_appears_as_that_hosts_egress)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 77, in test_a_hosts_own_address_is_merged_when_it_only_appears_as_that_hosts_egress
+    model = self.model(
+            ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 63, in model
+    return self.run_js("iwModel(input)", incident)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_actors_come_from_entities_and_fall_back_to_the_messages (tests.test_incident_workbench.WorkbenchModelTests.test_actors_come_from_entities_and_fall_back_to_the_messages)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 104, in test_actors_come_from_entities_and_fall_back_to_the_messages
+    named = self.model(entities={"host": ["db01"], "user": ["carol"], "src_ip": ["203.0.113.5"]},
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 63, in model
+    return self.run_js("iwModel(input)", incident)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_attackers_address_stays_an_actor (tests.test_incident_workbench.WorkbenchModelTests.test_an_attackers_address_stays_an_actor)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 90, in test_an_attackers_address_stays_an_actor
+    self.assertEqual(center_and_actors("10.0.1.66", [inbound]), ("fw01", ["10.0.1.66"]))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 86, in center_and_actors
+    model = self.model(entities={"host": ["fw01"], "src_ip": [ip]}, events=events)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 63, in model
+    return self.run_js("iwModel(input)", incident)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_empty_incident_draws_only_a_center (tests.test_incident_workbench.WorkbenchModelTests.test_an_empty_incident_draws_only_a_center)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 142, in test_an_empty_incident_draws_only_a_center
+    self.assertEqual(self.model(), {
+                     ^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 63, in model
+    return self.run_js("iwModel(input)", incident)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_drawn_alerts_and_sources_are_capped_and_the_rest_counted (tests.test_incident_workbench.WorkbenchModelTests.test_drawn_alerts_and_sources_are_capped_and_the_rest_counted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 133, in test_drawn_alerts_and_sources_are_capped_and_the_rest_counted
+    model = self.model(
+            ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 63, in model
+    return self.run_js("iwModel(input)", incident)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_each_step_takes_its_label_and_indicator_from_its_own_evidence (tests.test_incident_workbench.WorkbenchModelTests.test_each_step_takes_its_label_and_indicator_from_its_own_evidence)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 113, in test_each_step_takes_its_label_and_indicator_from_its_own_evidence
+    model = self.model(
+            ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 63, in model
+    return self.run_js("iwModel(input)", incident)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_long_labels_are_cut_to_the_limit (tests.test_incident_workbench.WorkbenchModelTests.test_long_labels_are_cut_to_the_limit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 151, in test_long_labels_are_cut_to_the_limit
+    self.assertEqual(self.run_js("input.map((t) => iwCut(t, 5))", ["", "abcde", "abcdef"]),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_private_addresses_are_told_from_public_ones (tests.test_incident_workbench.WorkbenchModelTests.test_private_addresses_are_told_from_public_ones)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 159, in test_private_addresses_are_told_from_public_ones
+    self.assertEqual(self.run_js("input.map(iwPrivateIp)", private + public),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_rows_are_centred_on_the_height (tests.test_incident_workbench.WorkbenchModelTests.test_rows_are_centred_on_the_height)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 147, in test_rows_are_centred_on_the_height
+    self.assertEqual(self.run_js("input.map((a) => iwRows(...a))", [[0, 300, 90], [1, 300, 90], [3, 300, 90]]),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_the_center_is_the_host_then_the_source_ip_then_the_account_then_the_title (tests.test_incident_workbench.WorkbenchModelTests.test_the_center_is_the_host_then_the_source_ip_then_the_account_then_the_title)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 67, in test_the_center_is_the_host_then_the_source_ip_then_the_account_then_the_title
+    self.assertEqual(self.model(entities=entities)["center"], {"label": "web01", "kind": "host"})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 63, in model
+    return self.run_js("iwModel(input)", incident)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_incident_workbench.py", line 57, in run_js
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(value),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_idle_close_leaves_nothing_unread_on_the_senders_socket (tests.test_live_ingest.SyslogTlsTests.test_idle_close_leaves_nothing_unread_on_the_senders_socket)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_live_ingest.py", line 770, in test_idle_close_leaves_nothing_unread_on_the_senders_socket
+    with socket.socket(fileno=os.dup(tls.fileno())) as tcp:  # the TCP socket under the session
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/socket.py", line 233, in __init__
+    _socket.socket.__init__(self, family, type, proto, fileno)
+OSError: [Errno 92] Protocol not available
+
+======================================================================
+ERROR: test_a_blank_id_is_skipped (tests.test_matrix_text.MatrixTextTests.test_a_blank_id_is_skipped)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 90, in test_a_blank_id_is_skipped
+    lines = self.lines([
+            ^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 43, in lines
+    return self.call(
+           ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 36, in call
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_clipped_cells_and_a_second_tactic_stay_in_the_list (tests.test_matrix_text.MatrixTextTests.test_clipped_cells_and_a_second_tactic_stay_in_the_list)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 79, in test_clipped_cells_and_a_second_tactic_stay_in_the_list
+    lines = self.lines([
+            ^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 43, in lines
+    return self.call(
+           ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 36, in call
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_disabled_stays_disabled_and_an_unleveled_cover_is_validated (tests.test_matrix_text.MatrixTextTests.test_disabled_stays_disabled_and_an_unleveled_cover_is_validated)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 66, in test_disabled_stays_disabled_and_an_unleveled_cover_is_validated
+    lines = self.lines([
+            ^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 43, in lines
+    return self.call(
+           ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 36, in call
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_each_cell_names_id_tactic_and_evidence_level (tests.test_matrix_text.MatrixTextTests.test_each_cell_names_id_tactic_and_evidence_level)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 49, in test_each_cell_names_id_tactic_and_evidence_level
+    lines = self.lines([
+            ^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 43, in lines
+    return self.call(
+           ^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_matrix_text.py", line 36, in call
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_colour_with_nothing_open_has_no_badge (tests.test_nav_counts.NavBadgeScriptTests.test_a_colour_with_nothing_open_has_no_badge)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_nav_counts.py", line 54, in test_a_colour_with_nothing_open_has_no_badge
+    self.assertEqual(self.badges({"medium": 2}), [("yellow", 2)])
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_nav_counts.py", line 44, in badges
+    out = subprocess.run([self.node, "-e", self.script], input=json.dumps(counts),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_severities_group_into_three_colours (tests.test_nav_counts.NavBadgeScriptTests.test_severities_group_into_three_colours)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_nav_counts.py", line 50, in test_severities_group_into_three_colours
+    self.assertEqual(self.badges({"critical": 1, "high": 2, "medium": 3, "low": 4, "info": 5}),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_nav_counts.py", line 44, in badges
+    out = subprocess.run([self.node, "-e", self.script], input=json.dumps(counts),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_strip_does_not_invent_a_score (tests.test_noise_lab.NoiseStripUiTests.test_a_missing_strip_does_not_invent_a_score) (strip=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 756, in test_a_missing_strip_does_not_invent_a_score
+    self.assertIsNone(self.facts(strip))
+                      ^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 732, in facts
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(strip),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_strip_does_not_invent_a_score (tests.test_noise_lab.NoiseStripUiTests.test_a_missing_strip_does_not_invent_a_score) (strip={})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 756, in test_a_missing_strip_does_not_invent_a_score
+    self.assertIsNone(self.facts(strip))
+                      ^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 732, in facts
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(strip),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_strip_does_not_invent_a_score (tests.test_noise_lab.NoiseStripUiTests.test_a_missing_strip_does_not_invent_a_score) (strip={'scenarios': 1})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 756, in test_a_missing_strip_does_not_invent_a_score
+    self.assertIsNone(self.facts(strip))
+                      ^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 732, in facts
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(strip),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_strip_does_not_invent_a_score (tests.test_noise_lab.NoiseStripUiTests.test_a_missing_strip_does_not_invent_a_score) (strip={'verdict': 'pass'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 756, in test_a_missing_strip_does_not_invent_a_score
+    self.assertIsNone(self.facts(strip))
+                      ^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 732, in facts
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(strip),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_the_strip_names_scenarios_detected_attacks_and_false_positives (tests.test_noise_lab.NoiseStripUiTests.test_the_strip_names_scenarios_detected_attacks_and_false_positives)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 738, in test_the_strip_names_scenarios_detected_attacks_and_false_positives
+    self.assertEqual(self.facts({
+                     ^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_noise_lab.py", line 732, in facts
+    out = subprocess.run([self.node, "-e", script], input=json.dumps(strip),
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_command_can_be_decided_while_learning (tests.test_radial_menu.RadialMenuTests.test_a_command_can_be_decided_while_learning)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 114, in test_a_command_can_be_decided_while_learning
+    review, learning, approved = self.js("""
+                                 ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_direction_means_the_same_on_a_log_and_an_alert (tests.test_radial_menu.RadialMenuTests.test_a_direction_means_the_same_on_a_log_and_an_alert)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 73, in test_a_direction_means_the_same_on_a_log_and_an_alert
+    log, alert = self.js("""
+                 ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_pool_finding_offers_only_what_it_can_still_take (tests.test_radial_menu.RadialMenuTests.test_a_pool_finding_offers_only_what_it_can_still_take)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 104, in test_a_pool_finding_offers_only_what_it_can_still_take
+    pending, decided = self.js("""
+                       ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_action_is_told_which_row_it_was_picked_on (tests.test_radial_menu.RadialMenuTests.test_an_action_is_told_which_row_it_was_picked_on)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 67, in test_an_action_is_told_which_row_it_was_picked_on
+    self.assertEqual(self.js("""
+                     ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_app_js_can_reach_the_menu_through_the_global_object (tests.test_radial_menu.RadialMenuTests.test_app_js_can_reach_the_menu_through_the_global_object)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 42, in test_app_js_can_reach_the_menu_through_the_global_object
+    self.assertEqual(self.js("return typeof globalThis.Radial?.attach;"), "function")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_missing_fields_are_greyed_in_place (tests.test_radial_menu.RadialMenuTests.test_missing_fields_are_greyed_in_place)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 83, in test_missing_fields_are_greyed_in_place
+    greyed = self.js("return off(RadialMenus.event({ id: 1 }, null));")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_roles (tests.test_radial_menu.RadialMenuTests.test_roles)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 88, in test_roles
+    analyst, viewer = self.js("""
+                      ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_the_hub_and_outside_the_ring_pick_nothing (tests.test_radial_menu.RadialMenuTests.test_the_hub_and_outside_the_ring_pick_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 51, in test_the_hub_and_outside_the_ring_pick_nothing
+    self.assertEqual(self.js("""
+                     ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_the_status_wedge_follows_the_alert (tests.test_radial_menu.RadialMenuTests.test_the_status_wedge_follows_the_alert)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 98, in test_the_status_wedge_follows_the_alert
+    self.assertEqual(self.js("""
+                     ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_the_wheel_runs_clockwise_from_north (tests.test_radial_menu.RadialMenuTests.test_the_wheel_runs_clockwise_from_north)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 45, in test_the_wheel_runs_clockwise_from_north
+    self.assertEqual(self.js("""
+                     ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_the_wheel_stays_on_the_mouse_and_is_pushed_inside_at_an_edge (tests.test_radial_menu.RadialMenuTests.test_the_wheel_stays_on_the_mouse_and_is_pushed_inside_at_an_edge)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 56, in test_the_wheel_stays_on_the_mouse_and_is_pushed_inside_at_an_edge
+    middle, left, corner, small = self.js("""
+                                  ^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_radial_menu.py", line 34, in js
+    out = subprocess.run([self.node, "-"], input=script, capture_output=True, text=True,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_built_in_rule_keeps_the_lab_verdict_and_summary (tests.test_rule_verdict.RuleLabMarkTests.test_a_built_in_rule_keeps_the_lab_verdict_and_summary)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_rule_verdict.py", line 48, in test_a_built_in_rule_keeps_the_lab_verdict_and_summary
+    self.assertEqual(self.mark({"id": "data_exfil_volume"}, lab), {
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_rule_verdict.py", line 38, in mark
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_imported_rules_and_unknown_words_stay_unmarked (tests.test_rule_verdict.RuleLabMarkTests.test_imported_rules_and_unknown_words_stay_unmarked)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_rule_verdict.py", line 64, in test_imported_rules_and_unknown_words_stay_unmarked
+    self.assertIsNone(self.mark({"id": "sigma_web", "sigma": {"source": "title: x"}}, lab))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_rule_verdict.py", line 38, in mark
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_a_missing_dashboard_is_three_skeletons_and_not_em_dashes (tests.test_strip_skeleton.StripSkeletonTests.test_a_missing_dashboard_is_three_skeletons_and_not_em_dashes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_strip_skeleton.py", line 67, in test_a_missing_dashboard_is_three_skeletons_and_not_em_dashes
+    got = self.run_tiles(summary, {"state": "loading"})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_strip_skeleton.py", line 58, in run_tiles
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_an_incidents_error_keeps_the_last_value (tests.test_strip_skeleton.StripSkeletonTests.test_an_incidents_error_keeps_the_last_value)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_strip_skeleton.py", line 104, in test_an_incidents_error_keeps_the_last_value
+    got = self.run_tiles(None, {"state": "error", "error": "offline"})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_strip_skeleton.py", line 58, in run_tiles
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_dashboard_numbers_replace_the_skeletons_and_critical_can_run_hot (tests.test_strip_skeleton.StripSkeletonTests.test_dashboard_numbers_replace_the_skeletons_and_critical_can_run_hot)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_strip_skeleton.py", line 83, in test_dashboard_numbers_replace_the_skeletons_and_critical_can_run_hot
+    got = self.run_tiles(summary, {
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_strip_skeleton.py", line 58, in run_tiles
+    out = subprocess.run(
+          ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: '/usr/bin/node'
+
+======================================================================
+ERROR: test_late_success_and_failure_cannot_commit (tests.test_ui_a11y.PanelReadTests.test_late_success_and_failure_cannot_commit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_ui_a11y.py", line 96, in test_late_success_and_failure_cannot_commit
+    subprocess.run(["node", "-e", helper + script], check=True)
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+OSError: [Errno 8] Exec format error: 'node'
+
+======================================================================
+FAIL: test_admin_clears_logs_and_keeps_a_backup (tests.test_api_clear_logs.ClearLogsApiTest.test_admin_clears_logs_and_keeps_a_backup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_api_clear_logs.py", line 32, in test_admin_clears_logs_and_keeps_a_backup
+    self.assertEqual(status, 200, body)
+AssertionError: 500 != 200 : {'error': 'clearing the logs failed: sqlite3.OperationalError: locking protocol'}
+
+======================================================================
+FAIL: test_launcher_examples (tests.test_demo.DemoTests.test_launcher_examples) (sample=[])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_demo.py", line 25, in test_launcher_examples
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 2 != 0 : /mnt/c/_web_apps_2025/watchpost/start.sh: line 3: set: pipefail
+: invalid option name
+
+
+======================================================================
+FAIL: test_launcher_examples (tests.test_demo.DemoTests.test_launcher_examples) (sample=['windows'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_demo.py", line 25, in test_launcher_examples
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 2 != 0 : /mnt/c/_web_apps_2025/watchpost/start.sh: line 3: set: pipefail
+: invalid option name
+
+
+======================================================================
+FAIL: test_launcher_examples (tests.test_demo.DemoTests.test_launcher_examples) (sample=['firewall'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_demo.py", line 25, in test_launcher_examples
+    self.assertEqual(result.returncode, 0, result.stderr)
+AssertionError: 2 != 0 : /mnt/c/_web_apps_2025/watchpost/start.sh: line 3: set: pipefail
+: invalid option name
+
+
+======================================================================
+FAIL: test_caddy_domain_is_checked_before_installation (tests.test_deploy_domain.DeployDomainTests.test_caddy_domain_is_checked_before_installation) (domain='demo-1.example.org')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_deploy_domain.py", line 23, in test_caddy_domain_is_checked_before_installation
+    self.assertEqual(result.returncode, code)
+AssertionError: 2 != 1
+
+======================================================================
+FAIL: test_caddy_domain_is_checked_before_installation (tests.test_deploy_domain.DeployDomainTests.test_caddy_domain_is_checked_before_installation) (domain='demo.example\nlab')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_deploy_domain.py", line 24, in test_caddy_domain_is_checked_before_installation
+    self.assertIn("invalid domain" if code == 2 else "run as root", result.stderr)
+AssertionError: 'invalid domain' not found in '/mnt/c/_web_apps_2025/watchpost/deploy/install.sh: line 19: set: pipefail\n: invalid option name\n'
+
+======================================================================
+FAIL: test_caddy_domain_is_checked_before_installation (tests.test_deploy_domain.DeployDomainTests.test_caddy_domain_is_checked_before_installation) (domain='demo..example')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_deploy_domain.py", line 24, in test_caddy_domain_is_checked_before_installation
+    self.assertIn("invalid domain" if code == 2 else "run as root", result.stderr)
+AssertionError: 'invalid domain' not found in '/mnt/c/_web_apps_2025/watchpost/deploy/install.sh: line 19: set: pipefail\n: invalid option name\n'
+
+======================================================================
+FAIL: test_caddy_domain_is_checked_before_installation (tests.test_deploy_domain.DeployDomainTests.test_caddy_domain_is_checked_before_installation) (domain='xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.example')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_deploy_domain.py", line 24, in test_caddy_domain_is_checked_before_installation
+    self.assertIn("invalid domain" if code == 2 else "run as root", result.stderr)
+AssertionError: 'invalid domain' not found in '/mnt/c/_web_apps_2025/watchpost/deploy/install.sh: line 19: set: pipefail\n: invalid option name\n'
+
+======================================================================
+FAIL: test_every_viewer_route_is_free_of_usernames_and_internal_ips (tests.test_masking.MaskingServerTests.test_every_viewer_route_is_free_of_usernames_and_internal_ips)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_masking.py", line 356, in test_every_viewer_route_is_free_of_usernames_and_internal_ips
+    paths = self.fill(pattern, ids)
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/_web_apps_2025/watchpost/tests/test_masking.py", line 299, in fill
+    self.fail(f"no sample values for {group} in {pattern.pattern}")
+AssertionError: no sample values for ([a-z0-9_]+) in ^/api/rules/([a-z0-9_]+)/history$
+
+----------------------------------------------------------------------
+Ran 2561 tests in 1997.379s
+
+FAILED (failures=9, errors=105, skipped=1)
