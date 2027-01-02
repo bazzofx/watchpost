@@ -382,7 +382,7 @@ class CloudSigmaPackTests(unittest.TestCase):
         for label in ("root-display", "root-unnamed", "root-named", "console-native-failure", "console-ok"):
             seen = by_id[stored[label]["id"]]
             self.assertNotIn("raw", seen)
-            self.assertNotIn("outcome", seen)
+            self.assertEqual(seen["outcome"], stored[label]["outcome"])
             text = " ".join(str(value) for value in seen.values() if value is not None)
             self.assertNotIn("Root", text, label)
             self.assertNotIn(":root", text, label)
