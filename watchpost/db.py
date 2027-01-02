@@ -869,6 +869,17 @@ CREATE TABLE IF NOT EXISTS suppression_stats (
     last_matched TEXT NOT NULL,
     PRIMARY KEY (exception_id, host)
 );
+
+-- What each Trained Telemetry Pool rule matched (trained_pool.py): dropped in mode on, only counted in shadow.
+CREATE TABLE IF NOT EXISTS trained_pool_stats (
+    rule_id TEXT NOT NULL,
+    host TEXT NOT NULL COLLATE NOCASE,
+    mode TEXT NOT NULL,
+    matched INTEGER NOT NULL,
+    first_matched TEXT NOT NULL,
+    last_matched TEXT NOT NULL,
+    PRIMARY KEY (rule_id, host, mode)
+);
 """
 
 # Columns added after 1.0. Existing databases gain them in place on startup.

@@ -10,6 +10,7 @@ audit log and security settings.
 | [API tokens](api-tokens.md) | Tokens for programmatic ingestion and read-only access. |
 | [Audit log](audit-log.md) | The tamper-evident record of what users and admins did. |
 | [Security settings](security-settings.md) | Reviewed settings such as lockout, viewer masking and playbook automation. |
+| [Trained Telemetry Pool](trained-telemetry.md) | The shipped list of routine commands that need not be stored. |
 
 Administration requires an **admin** account. The Account view is available to
 any analyst or admin with a personal account.

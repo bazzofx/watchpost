@@ -19,7 +19,8 @@ from datetime import datetime
 from pathlib import Path
 
 LOGS = ["events", "ingest_batches", "detection_runs", "alert_events", "error_log", "process_patterns",
-        "suppression_stats", "crs_matches", "crs_counts"]
+        "suppression_stats", "trained_pool_stats",
+        "crs_matches", "crs_counts"]
 ALERTS = ["alerts", "alert_notes", "alert_activity", "alert_group_keys", "incidents", "incident_alerts",
           "playbook_runs", "playbook_steps", "playbook_outbox",
           "agent_findings", "agent_runs"]

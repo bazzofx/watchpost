@@ -60,10 +60,10 @@ async function admin() {
   if (viewerRedirect()) return;
   if (!can("admin")) return render(el("p", {}, "Admins only."), el("p", {}, el("a", { href: "#dashboard" }, "← Dashboard")));
   const result = await readView("admin", () => Promise.all([api("/api/tokens"), api("/api/audit"), api("/api/assets"), api("/api/audit/verify"), api("/api/sessions"), api("/api/retention"), api("/api/threat-intel"), api("/api/users"), api("/api/settings"),
-    ...["/api/agents", "/api/live-feed/settings", "/api/theme/settings"].map((path) =>
+    ...["/api/agents", "/api/live-feed/settings", "/api/theme/settings", "/api/trained-pool"].map((path) =>
       api(path).catch((e) => { if (e.status === 404) return null; throw e; }))]));  // 404: the server was not restarted after an update
   if (!result) return;
-  const [tokens, audit, inventory, chain, sessions, kept, intel, users, settings, agents, feed, theme] = result;
+  const [tokens, audit, inventory, chain, sessions, kept, intel, users, settings, agents, feed, theme, trained] = result;
   const tokenOut = el("div");
   const tokenExpired = (t) => Boolean(t.expires_at) && new Date(t.expires_at) <= new Date();
   const tokenForm = el("form", { class: "row token-form" },
@@ -119,6 +119,7 @@ async function admin() {
       ...(agents ? [{ id: "installers", label: "Agent installers", content: [agentsCard(agents)] }] : []),
       { id: "assets", label: "Assets", content: [inventoryCard] },
       { id: "intel", label: "Threat Intel", content: threatCards(intel) },
+      ...(trained ? [{ id: "trained", label: "Trained telemetry", content: trainedCards(trained) }] : []),
       { id: "access", label: "Access & audit", content: [
         usersCard(users, admin),
         securitySettingsCard(settings),

@@ -53,3 +53,11 @@ _Avoid_: aggregate event, combined log
 **Aggregated**:
 Counted and written to an archive file, not stored as a row. Unlike Suppressed, the line is kept.
 _Avoid_: suppressed, dropped
+
+**Trained Telemetry Pool**:
+Reviewed commands shipped with Watchpost. While it is on, matching events are Suppressed on every server.
+_Avoid_: global whitelist, trained model
+
+**Shadow mode**:
+The pool counts what it would suppress and stores every event.
+_Avoid_: dry run, monitor mode

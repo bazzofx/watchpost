@@ -23,6 +23,10 @@ An event is dropped only when all of these hold. Anything unclear is stored.
   recognised health check (health_checks.py) under an exception learned on this server that names the same parent.
   With `override`: its outcome is the one that was learned.
 - No enabled Sigma rule or promoted search matches it.
+
+The Trained Telemetry Pool (trained_pool.py) is a second, shipped source of commands, off until an admin turns it
+on. It is read after the exceptions, never overrides the advice, and also stores what an enabled runtime rule
+matches. In shadow mode it only counts.
 """
 
 import copy
@@ -34,7 +38,8 @@ import shlex
 import threading
 from collections import OrderedDict
 
-from . import auditd, endpoints, health_checks, process_groups, recommendations, search_rules, sigma
+from . import (auditd, endpoints, health_checks, process_groups, recommendations, runtime_rules, search_rules, sigma,
+               trained_pool)
 from .db import audit, now_iso, parse_iso, transaction
 from .endpoints import EndpointError, fold
 
@@ -247,6 +252,51 @@ def _custom_matchers(conn):
     return out
 
 
+def _runtime_matchers(conn):
+    """[(rule name, event -> bool)] for the enabled runtime rules, which _custom_matchers does not hold."""
+    out = []
+    for row in conn.execute("SELECT id, name, params FROM rules WHERE enabled = 1"):
+        if not runtime_rules.is_runtime(row["id"]):
+            continue
+        try:
+            params = json.loads(row["params"])
+            out.append((row["name"], lambda event, i=row["id"], p=params:
+                        runtime_rules.explain(i, event, p)[1] is None))
+        except Exception:
+            out.append((row["name"], lambda event: True))   # a rule that cannot be read keeps everything
+    return out
+
+
+def _pool_rule(pool, settings, event, f, matchers):
+    """The trained pool rule that may drop this run, or None. The same checks as an exception without override."""
+    rule = pool.match(f["exe"], f["args"])
+    if (rule is None or not trained_pool.enabled(rule, settings) or never_reason(event, f)
+            or recommendations.keep_reason(f["exe"], f["args"])
+            or _rule_matching(matchers, {**event, "parent_exe": f.get("parent")})):
+        return None
+    return rule
+
+
+def trained_preview(conn, limit=200000):
+    """What the enabled pool rules would drop among the newest stored executions, whatever the mode. Reads only."""
+    pool, settings = trained_pool.load(), trained_pool.load_settings(conn)
+    matchers = _custom_matchers(conn) + _runtime_matchers(conn)
+    scanned, hosts, categories, rules = 0, {}, {}, {}
+    for row in conn.execute("SELECT * FROM events WHERE syscall IN ('execve', 'execveat') ORDER BY id DESC LIMIT ?",
+                            (limit,)):
+        scanned += 1
+        if not pool.wants(row["exe"]):
+            continue
+        event = dict(row)
+        f = facts(event)
+        rule = f and _pool_rule(pool, settings, event, f, matchers)
+        if rule:
+            for counter, key in ((hosts, event["host"]), (categories, rule["category"]), (rules, rule["id"])):
+                counter[key] = counter.get(key, 0) + 1
+    return {"scanned": scanned, "matched": sum(rules.values()), "hosts": hosts, "categories": categories,
+            "rules": rules, "limit": limit}
+
+
 def _rule_matching(matchers, event):
     for name, matches in matchers:
         try:
@@ -272,6 +322,7 @@ class Screen:
         self.any_args = {}     # exe -> exceptions that cover every run of a program
         self.store, self.parents, self.vouchers, self._matchers = "", {}, {}, None
         self.earlier = ({}, {})   # parents and vouchers from the latest uploads
+        self.pool, self.pool_settings, self.pool_hits, self._pool_matchers = None, None, {}, None
 
     def load(self):
         """Read the learning period and the active exceptions once."""
@@ -296,6 +347,9 @@ class Screen:
                 self.normalised.setdefault(conditions["exe"], []).append(option)
             else:
                 self.exceptions.setdefault((conditions["exe"], _command(conditions["args"])), []).append(option)
+        settings = trained_pool.load_settings(conn)
+        if settings["mode"] != "off":
+            self.pool, self.pool_settings = trained_pool.load(), settings
         self.store = conn.execute("PRAGMA database_list").fetchone()[2]
         with _recent_lock:
             # Copied, so that an upload that is rolled back uses up no voucher.
@@ -319,8 +373,10 @@ class Screen:
         options = (self.exceptions.get((event.get("exe"), event.get("cmdline")), [])
                    + self.normalised.get(event.get("exe"), []))
         wild = self.any_args.get(event.get("exe"), [])
-        if not (options or wild) or not _is_execution(event) or fold(event.get("host")) != fold(self.host):
+        pooled = self.pool is not None and self.pool.wants(event.get("exe"))
+        if not (options or wild or pooled) or not _is_execution(event) or fold(event.get("host")) != fold(self.host):
             return False
+        f = None
         found = next((i for i, c, _ in wild if _any_args_covers(event, c)), None)
         if found is None and options:
             f = facts(event)
@@ -328,12 +384,31 @@ class Screen:
                 f["parent"] = parent
                 found = self._match(event, f, options)
         if found is None:
-            return False
+            return pooled and self._pooled(event, parent, f)
         if self._matchers is None:
             self._matchers = _custom_matchers(self.conn)
         if _rule_matching(self._matchers, event):
             return False
         self.hits[found] = self.hits.get(found, 0) + 1
+        self.suppressed += 1
+        self.dropped_keys.add(event["dedup_key"])
+        return True
+
+    def _pooled(self, event, parent, f):
+        """Whether the trained pool drops this event. Shadow mode counts the match and keeps it."""
+        f = f or facts(event)
+        if f is None:
+            return False
+        f["parent"] = parent
+        if self._pool_matchers is None:
+            self._pool_matchers = _custom_matchers(self.conn) + _runtime_matchers(self.conn)
+        rule = _pool_rule(self.pool, self.pool_settings, event, f, self._pool_matchers)
+        if rule is None:
+            return False
+        key = (rule["id"], self.pool_settings["mode"])
+        self.pool_hits[key] = self.pool_hits.get(key, 0) + 1
+        if self.pool_settings["mode"] != "on":
+            return False
         self.suppressed += 1
         self.dropped_keys.add(event["dedup_key"])
         return True
@@ -443,6 +518,12 @@ class Screen:
                 " VALUES (?,?,?,?,?) ON CONFLICT(exception_id, host) DO UPDATE SET"
                 " suppressed = suppressed + excluded.suppressed, last_matched = excluded.last_matched",
                 (exception_id, self.learning_host(), n, self.now, self.now))
+        for (rule_id, mode), n in self.pool_hits.items():
+            conn.execute(
+                "INSERT INTO trained_pool_stats(rule_id, host, mode, matched, first_matched, last_matched)"
+                " VALUES (?,?,?,?,?,?) ON CONFLICT(rule_id, host, mode) DO UPDATE SET"
+                " matched = matched + excluded.matched, last_matched = excluded.last_matched",
+                (rule_id, self.learning_host(), mode, n, self.now, self.now))
         if not self.seen:
             return
         host = self.learning_host()

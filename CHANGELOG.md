@@ -2,6 +2,13 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: Trained Telemetry Pool
+
+- **Admin → Trained telemetry**: 233 reviewed routine commands shipped with Watchpost, with an Off / Shadow / On
+  switch, category and rule switches, match counts and a preview on stored events. It starts **Off**. On means matching
+  events are not stored, whoever runs the command. Restart and browser refresh needed.
+- `scripts/ttp_add.py` adds rows to `watchpost/trained_pool.json`.
+
 ## Unreleased: open counts in the menu
 
 - **Alerts** and **Incidents** in the left menu show how many are not resolved, one badge per colour: red for

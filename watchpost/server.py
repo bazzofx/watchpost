@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, unquote, unquote_plus, urlparse
 
 from . import (__version__, agent_api, agent_chat, agent_memory, agent_notes, agent_remarks, briefing, aggcache, aggregation, agent_bundle, agent_process, crs_detect, alert_map, assets, attack, auth, case_record, dashboard_views, ecs, endpoint_removal, endpoints, engine, entities, geo, graph, host_health, hunt, improve, incidents,
                live_feed, masking, playback, playbooks, portability, process_ai, process_learning, public, queries, report, retention, search_rules, sigma, simulate, sources, static_assets, storyline, stream, theme,
-               threat_intel, triage)
+               threat_intel, trained_pool, triage)
 from . import backtest as backtest_mod
 from . import rules as rules_mod
 from . import runtime_rules
@@ -1726,6 +1726,26 @@ def rule_suppression_end(req, window_id):
 def suppression_revoke(req, suppression_id):
     """End an approved exception before it expires; it stops applying from the next detection run."""
     return improve.revoke_suppression(req.conn, int(suppression_id), req.user["username"])
+
+
+# Trained Telemetry Pool: the shipped rules, their off/shadow/on switch and what they matched (trained_pool.py).
+
+@route("GET", "/api/trained-pool", role="admin")
+def trained_pool_overview(req):
+    return trained_pool.overview(req.conn)
+
+
+@route("GET", "/api/trained-pool/preview", role="admin")
+def trained_pool_preview(req):
+    return process_learning.trained_preview(req.conn)
+
+
+@route("POST", "/api/trained-pool", role="admin")
+def trained_pool_save(req):
+    try:
+        return trained_pool.save_settings(req.conn, req.user["username"], body_json(req))
+    except ValueError as exc:
+        raise ApiError(400, str(exc))
 
 
 @route("GET", "/api/noise-lab")
