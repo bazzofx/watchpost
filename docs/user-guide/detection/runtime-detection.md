@@ -68,6 +68,12 @@ remove the sensor. **The sensor has not been run on a real server.**
 
 The page waits for the Noise Lab before it redraws, so a switch can take a few seconds to show.
 
+## Failed operations
+
+A runtime rule needs the record to say the operation succeeded: a refused command, write or module load raises
+nothing, and neither does a record with no result. Network rules are different: they report the attempt, because a
+connection can be reported as failed and still go through.
+
 ## Exceptions
 
 These are the same controls as on the **Rules** tab, and an admin approves each one. An exception covers one group key,

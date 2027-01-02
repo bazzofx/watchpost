@@ -12,8 +12,7 @@
 - When a server is installed and we have records of it existing and sending logs to the server and it stops, at the moment the endpoint dissapers completelly from the "Endpoint page", lets instead show the endpoint as offline for cases like this.
 
 # Alerts
-- Bugs alerts showing as "resolved" still showing in the counter top of the page as "Open alerts" 
+- [x] Bugs alerts showing as "resolved" still showing in the counter top of the page as "Open alerts" 
 
 # install
  Add info about each flag on the page so user can decide
- 

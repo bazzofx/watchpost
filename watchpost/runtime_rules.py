@@ -91,13 +91,18 @@ def _under(path, entries):
     return None
 
 
+def succeeded(event):
+    """Auditd and Docker records state the result. A record without one does not show the operation happened."""
+    return event.get("outcome") == "success"
+
+
 def _executed(event, params):
-    if event.get("operation") == "Process Executed" and event.get("outcome") != "failure":
+    if event.get("operation") == "Process Executed" and succeeded(event):
         return "operation", "Process Executed", "a program was started"
 
 
 def _wrote(event, params):
-    if event.get("operation") in _WRITES and event.get("outcome") != "failure" \
+    if event.get("operation") in _WRITES and succeeded(event) \
             and not _NOISE_FILE.search(event.get("file_path") or ""):
         return "operation", event["operation"], "a file was changed"
 
@@ -189,7 +194,7 @@ _HISTORY = (".bash_history", ".zsh_history", ".sh_history")
 def _log_removal(event, params):
     logs = [p for p in params["watch_paths"] if p.endswith("/")]
     hit = lambda path: bool(_under(path, logs)) or (path or "").endswith(_HISTORY)
-    if event.get("operation") == "File Deleted" and event.get("outcome") != "failure" and hit(event.get("file_path")):
+    if event.get("operation") == "File Deleted" and succeeded(event) and hit(event.get("file_path")):
         return "file_path", event["file_path"], "a log or shell history file was deleted"
     if not _executed(event, params):
         return None
@@ -203,7 +208,7 @@ def _log_removal(event, params):
 
 def _tool_stopped(event, params):
     services = params["security_services"]
-    if event.get("operation") == "Service Stopped" and (event.get("unit") or "").lower() in services:
+    if event.get("operation") == "Service Stopped" and succeeded(event) and (event.get("unit") or "").lower() in services:
         return "unit", event["unit"], "a logging or security service stopped"
     if not _executed(event, params):
         return None
@@ -224,7 +229,7 @@ def _tool_stopped(event, params):
 
 
 def _module_loaded(event, params):
-    if event.get("operation") == "Kernel Module Loaded" and event.get("outcome") != "failure":
+    if event.get("operation") == "Kernel Module Loaded" and succeeded(event):
         return "operation", event["operation"], "a kernel module was loaded"
 
 

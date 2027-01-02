@@ -31,7 +31,7 @@ EVENT_COLUMNS = ["ts", "source", "host", "event_type", "outcome", "severity",
                  "file_path", "related_paths", "exit_code", "protocol", "dedup_key", "partial",
                  *WEB_FIELDS]
 # Fields detection rules can read. source and ingested_at let a backtest replay log_source_silent's gaps.
-RULE_EVENT_FIELDS = ("id, ts, event_type, user, src_ip, host, dest_ip, dest_port, bytes, message, synthetic,"
+RULE_EVENT_FIELDS = ("id, ts, event_type, outcome, user, src_ip, host, dest_ip, dest_port, bytes, message, synthetic,"
                      " source, ingested_at, threat")
 
 # Detection runs are serialized so concurrent ingests cannot create duplicate alerts.
@@ -471,6 +471,14 @@ def active_rule_suppressions(conn):
         " WHERE starts_at <= ? AND expires_at > ? AND ended_at IS NULL", (now, now))}
 
 
+def enrich(conn, rules, events):
+    """Attach what the scanned rows do not hold: dropped-line counts, CRS matches and the runtime rules' columns."""
+    aggregation.add_dropped(conn, events)
+    crs_detect.add_matches(conn, events)
+    if any(runtime_rules.is_runtime(r["id"]) for r in rules):
+        runtime_rules.add_fields(conn, events)
+
+
 def scan_events(conn, rules, max_id, start=None, end=None):
     """The stored events a detection run of `rules` over [start, end] reads (default: all events).
 
@@ -479,22 +487,15 @@ def scan_events(conn, rules, max_id, start=None, end=None):
     Shared by run_detection and the rule backtest, so a backtest reads what detection reads.
     """
     sql, args = f"SELECT {RULE_EVENT_FIELDS} FROM events WHERE id <= ?", [max_id]
-    runtime = any(runtime_rules.is_runtime(r["id"]) for r in rules)
     if not (start and end):
         events = [dict(r) for r in conn.execute(sql, args)]
-        aggregation.add_dropped(conn, events)
-        crs_detect.add_matches(conn, events)
-        if runtime:
-            runtime_rules.add_fields(conn, events)
+        enrich(conn, rules, events)
         return events, [], None
     pad = timedelta(seconds=rules_mod.lookback_seconds(rules))
     scan_start = iso(parse_iso(start) - pad)
     events = [dict(r) for r in conn.execute(sql + " AND ts >= ? AND ts <= ?",
                                             args + [scan_start, iso(parse_iso(end) + pad)])]
-    aggregation.add_dropped(conn, events)
-    crs_detect.add_matches(conn, events)
-    if runtime:
-        runtime_rules.add_fields(conn, events)
+    enrich(conn, rules, events)
     # Rules that compare with earlier activity also get the span before the scan window, but only
     # the event types they read: a week of every event per batch was most of the ingest time.
     history_events = []

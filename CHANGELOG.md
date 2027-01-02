@@ -2,6 +2,13 @@
 
 All bundled data is synthetic. PR numbers refer to https://github.com/talalkashar/watchpost.
 
+## Unreleased: failed operations no longer count as successful
+
+- Fixed: detection did not read an event's outcome, so a refused command or file write raised runtime alerts as if
+  it had worked. Runtime rules now need a recorded success; network rules still report attempts.
+- Fixed: a failed VPN login or failed `sudo` no longer counts as a success in the login and escalation rules.
+- Fixed: backtesting a runtime rule found nothing. Restart needed.
+
 ## Unreleased: open alert count after resolving
 
 - Fixed: **Open alerts** and **Critical** at the top of the page kept counting an alert for up to about 30 seconds

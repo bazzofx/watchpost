@@ -553,7 +553,7 @@ class CloudLoggingDisabledTests(unittest.TestCase):
     def test_projected_denied_success_and_maintenance(self):
         p = params("cloud_logging_disabled")
         denied_event = projected_cloudtrail("StopLogging", error="AccessDenied")
-        self.assertNotIn("outcome", denied_event)
+        self.assertEqual(denied_event["outcome"], "failure")
         self.assertIn("(AccessDenied)", denied_event["message"])
         denied = rules.cloud_logging_disabled(make([denied_event]), p)
         self.assertEqual(len(denied), 1)

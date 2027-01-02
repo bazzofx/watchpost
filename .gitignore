@@ -6,3 +6,21 @@ initial_credentials.txt
 __pycache__/
 *.pyc
 watchpost-agent/data/
+
+# Environment credentials
+.env
+.env.*
+!.env.example
+
+# Private keys and certificates
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Local credential files
+credentials.json
+secrets.json
+config.local.json

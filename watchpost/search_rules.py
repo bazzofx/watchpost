@@ -53,7 +53,7 @@ SEVERITIES = ("low", "medium", "high", "critical")
 TUNABLE = ("threshold", "window_seconds")
 PARAM_KEYS = {"title", "query", "terms", "group_by", "threshold", "window_seconds"}
 DEFINITION_KEYS = {"name", "group_by", "threshold", "window_minutes", "severity", "techniques"}
-# Hunt fields the engine's event dicts do not carry, so a rule could never match them.
+# Hunt fields a search rule cannot use. The engine loads outcome for the built-in rules; search rules do not offer it.
 NOT_LOADED = ("outcome", "severity", "batch_id", "status_code", "method", "url", "user_agent", "referer",
               "http_version", "cf_ip", "xff")
 TIME_FIELDS = ("last", "since", "until")

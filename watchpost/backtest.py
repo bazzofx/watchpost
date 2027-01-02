@@ -232,6 +232,7 @@ def backtest(conn, rule_id, new_params, window_days=DEFAULT_WINDOW_DAYS, max_eve
              {"id": rule_id, "params": proposed, "grouping": grouping}]
     loaded = _budget(conn, rules, max_id, end, requested, max_events)
     events, history = loaded["events"], loaded["history"]
+    engine.enrich(conn, rules, events)
     scan_start, finding_start = loaded["scan_start"], loaded["finding_start"]
     scanned = events + history
     events_by_id = {e["id"]: e for e in scanned}
@@ -326,6 +327,7 @@ def preview_new_rule(conn, rule_id, params, matches, window_days=DEFAULT_WINDOW_
     requested = end_dt - timedelta(days=window_days)
     loaded = _budget(conn, [rule], max_id, end, requested, max_events)
     events, history, scan_start = loaded["events"], loaded["history"], loaded["scan_start"]
+    engine.enrich(conn, [rule], events)
     start = loaded["finding_start"]
     findings, _ = engine.rule_findings(rule, events, history, scan_start, set())
     findings = [f for f in findings if start <= f["last_seen"] <= end]

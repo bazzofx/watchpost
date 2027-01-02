@@ -17,7 +17,6 @@ import re
 from . import runtime_rules as rt
 from .attack import techniques
 
-_OK = lambda event: event.get("outcome") != "failure"
 _DELETES = ("File Deleted", "Directory Deleted", "File Renamed")
 _CHANGES = (*rt._WRITES, *_DELETES, "Directory Created")
 _BIN_DIRS = ["/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/usr/local/bin/", "/usr/local/sbin/"]
@@ -34,8 +33,8 @@ def _when(failed, test):
 
 
 def _op(*operations, allow_failure=False):
-    return _when(f"not a {' or '.join(operations)} event", lambda e, p: ("operation", e["operation"], "the activity")
-                 if e.get("operation") in operations and (allow_failure or _OK(e)) else None)
+    return _when(f"not a {'' if allow_failure else 'successful '}{' or '.join(operations)} event", lambda e, p: ("operation", e["operation"], "the activity")
+                 if e.get("operation") in operations and (allow_failure or rt.succeeded(e)) else None)
 
 
 def _program(meaning="a listed program"):

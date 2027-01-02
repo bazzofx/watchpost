@@ -477,6 +477,16 @@ def covers(param, entries, event):
     return (event.get("user") or "").lower() in entries
 
 
+def _failed(event):
+    outcome = event.get("outcome")
+    return isinstance(outcome, str) and _ascii_fold(outcome.strip()) == "failure"
+
+
+def _succeeding(events, params, event_type):
+    """_filtered, without events recorded as failed. Many log lines state no outcome, and those count."""
+    return [e for e in _filtered(events, params, event_type) if not _failed(e)]
+
+
 def _filtered(events, params, event_type):
     types = {event_type} if isinstance(event_type, str) else set(event_type)
     ignore_ips = {list_entry("ignore_ips", v) for v in params.get("ignore_ips", [])}
@@ -634,7 +644,7 @@ def success_after_failures(events, params):
     # spelling but the last, so a success can miss failures that still count.
     failures = _group_users(_filtered(events, params, "auth_failure"))
     findings = []
-    for success in _filtered(events, params, LOGIN_SUCCESS_TYPES):
+    for success in _succeeding(events, params, LOGIN_SUCCESS_TYPES):
         user = _ascii_fold(success.get("user") or "")
         if not user or user not in failures:
             continue
@@ -661,7 +671,7 @@ def off_hours_privileged_login(events, params):
     privileged = {list_entry("privileged_users", u) for u in params["privileged_users"]}
     start, end = params["business_start_hour"], params["business_end_hour"]
     findings = []
-    for event in _filtered(events, params, LOGIN_SUCCESS_TYPES):
+    for event in _succeeding(events, params, LOGIN_SUCCESS_TYPES):
         # ASCII only, the same fold covers already used, so ÉRIN and érin are two alerts.
         user = _ascii_fold(event.get("user") or "")
         if not covers("privileged_users", privileged, event):
@@ -724,7 +734,7 @@ def firewall_port_sweep(events, params):
 def impossible_geo_login(events, params):
     max_speed, min_km, window = params["max_speed_kmh"], params["min_distance_km"], params["window_seconds"]
     findings = []
-    for user, group in _group_users(_filtered(events, params, LOGIN_SUCCESS_TYPES)).items():
+    for user, group in _group_users(_succeeding(events, params, LOGIN_SUCCESS_TYPES)).items():
         previous = None
         for login in group:
             where = geo.locate(login.get("src_ip"))
@@ -751,9 +761,9 @@ def impossible_geo_login(events, params):
 def privilege_escalation_after_login(events, params):
     needed, window, reach = params["failures"], params["window_seconds"], params["escalation_seconds"]
     failures = _group_users(_filtered(events, params, "auth_failure"))
-    logins = _group_users(_filtered(events, params, LOGIN_SUCCESS_TYPES))
+    logins = _group_users(_succeeding(events, params, LOGIN_SUCCESS_TYPES))
     findings = []
-    for esc in _filtered(events, params, "privilege_escalation"):
+    for esc in _succeeding(events, params, "privilege_escalation"):
         user = _ascii_fold(esc.get("user") or "")
         t = _epoch(esc)
         recent = [l for l in logins.get(user, []) if 0 <= t - _epoch(l) <= reach]
@@ -928,11 +938,9 @@ def _request_denied(event):
 
     Detection does not receive the raw event. A CloudTrail error code survives as a
     single-token parenthetical at the end of the message. A note with a space, such as
-    "(change ticket)", is not an error code. `outcome` is not a detection field; it
-    counts only when a caller still attached it.
+    "(change ticket)", is not an error code. An outcome of "failure" also means denied.
     """
-    outcome = event.get("outcome")
-    if isinstance(outcome, str) and _ascii_fold(outcome.strip()) == "failure":
+    if _failed(event):
         return True
     _, found, rest = (event.get("message") or "").partition(" on ")
     if not found or not rest.endswith(")"):
@@ -1148,7 +1156,7 @@ def local_account_created(events, params):
 def privileged_account_creation(events, params):
     window = params["window_seconds"]
     commands, sessions = defaultdict(list), defaultdict(list)
-    for event in _filtered(events, params, "privilege_escalation"):
+    for event in _succeeding(events, params, "privilege_escalation"):
         found = _USERADD_COMMAND.search(event.get("message") or "")
         if found and event.get("host"):
             commands[_ascii_fold(event["host"])].append((event, set(_COMMAND_WORDS.split(found["args"]))))
